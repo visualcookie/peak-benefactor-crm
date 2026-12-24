@@ -125,9 +125,7 @@ export function Cars() {
                       <CarThumb car={car} />
                     </td>
                     <td className={td}>
-                      {car.category === 'exchange' ? (
-                      <td className={`${td} text-right text-white/50`}>je Fahrzeug</td>
-                    ) : management ? (
+                      {management ? (
                         <a href={`/fahrzeuge/${car.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(car); }}
                           className="font-medium text-white hover:text-gold focus-visible:text-gold">{car.name}</a>
                       ) : <span className="font-medium text-white">{car.name}</span>}
@@ -136,7 +134,10 @@ export function Cars() {
                     <td className={`${td} text-white/70`}>{car.klass}</td>
                     <td className={`${td} text-white/70`}>{CATEGORY[car.category]}</td>
                     <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
-                    {management ? (
+                    {/* Börse: the margin is chosen per unit, the model's own margin has no effect. */}
+                    {car.category === 'exchange' ? (
+                      <td className={`${td} text-right text-white/50`}>je Fahrzeug</td>
+                    ) : management ? (
                       <td className={`${td} cursor-default text-right`} onClick={(e) => e.stopPropagation()}>
                         <MarginCell car={car} onSave={(m) => saveMargin(car, m)} />
                       </td>
