@@ -117,6 +117,7 @@ export interface Sale {
   customerName: string; phone: string; plate: string; note: string;
   salePrice: number; listPrice: number; costPrice: number; status: SaleStatus;
   approval: Approval; approvalReason: string; weekStart: string; fromQuota: boolean; restock: boolean;
+  catalogOrder: boolean;
   createdAt: string; payoutId: number | null;
   /** Deadline of a reservation; reservationExpired once it has passed while still reserved. */
   reservedUntil: string | null; reservationExpired: boolean;

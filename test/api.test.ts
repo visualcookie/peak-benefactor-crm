@@ -1514,6 +1514,60 @@ describe('merkliste', () => {
   });
 });
 
+describe('catalogue order', () => {
+  const rowOf = async (id: number) => (await call(admin, 'GET', '/api/sales')).body.find((s: any) => s.id === id);
+
+  test('a car outside the week without a unit is a catalogue order', async () => {
+    const carId = await addCar({ name: 'Catalogue Order Car', category: 'core', costPrice: 10_000, margin: 300 });
+    const res = await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 15_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal((await rowOf(res.body.id)).catalogOrder, true);
+  });
+
+  test('a week car and a showroom unit are not', async () => {
+    const weekCar = await addCar({ name: 'Catalogue Week Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${weekCar}`, { quota: 2 })).status, 204);
+    const a = await call(admin, 'POST', '/api/sales', sale(weekCar, { salePrice: 15_000 }));
+    assert.equal(a.status, 201, JSON.stringify(a.body));
+    assert.equal((await rowOf(a.body.id)).catalogOrder, false);
+
+    const unitCar = await addCar({ name: 'Catalogue Unit Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await addUnit(unitCar, 9_000)).status, 204);
+    const unitId = (await call(admin, 'GET', '/api/catalog')).body.find((c: any) => c.id === unitCar).units[0].id;
+    const b = await call(admin, 'POST', '/api/sales', sale(unitCar, { salePrice: 15_000, showroomUnitId: unitId }));
+    assert.equal(b.status, 201, JSON.stringify(b.body));
+    assert.equal((await rowOf(b.body.id)).catalogOrder, false);
+  });
+
+  test('an order of a Lagerfahrzeug outside the week (unit not chosen) is not', async () => {
+    const carId = await addCar({ name: 'Catalogue Stock Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await addUnit(carId, 9_000)).status, 204);
+    const res = await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 13_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal((await rowOf(res.body.id)).catalogOrder, false);
+  });
+
+  test('a restock of a week car with its quota used up is not', async () => {
+    const carId = await addCar({ name: 'Catalogue Restock Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 1 })).status, 204);
+    const first = await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 15_000 }));
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const res = await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 15_000, customerName: 'Restock Kunde' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const row = await rowOf(res.body.id);
+    assert.equal(row.restock, true);
+    assert.equal(row.catalogOrder, false);
+  });
+
+  test('a business-price sale of a car outside the week without units is one', async () => {
+    const carId = await addCar({ name: 'Catalogue Business Car', category: 'core', costPrice: 10_000, margin: 300, businessPrice: 14_000 });
+    const res = await call(admin, 'POST', '/api/sales',
+      sale(carId, { salePrice: 14_000, businessPrice: true, licenceShown: true, status: 'ordered' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal((await rowOf(res.body.id)).catalogOrder, true);
+  });
+});
+
 describe('seller name', () => {
   const db = () => createClient({ url: `file:${join(dir, 'test.db').replaceAll('\\', '/')}` });
   /** VK Woche 12 000 (EK 10 000, 20 %), sold at list price: no approval. */

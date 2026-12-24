@@ -2,6 +2,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { DISCOUNT_APPROVAL_FROM, discountedPrice, unitOnly } from '../../../src/domain/rules.ts';
 import { api, useApi, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
@@ -52,7 +53,7 @@ export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-5">
             {car && soldOut(car) ? <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." />
-              : car ? <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} onDone={onClose} />
+              : car ? <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} />
               : loading ? <Loading />
               : <Empty text="Dieses Fahrzeug ist nicht verfügbar." />}
           </div>
@@ -62,8 +63,10 @@ export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
   );
 }
 
-function SaleForm({ car, unitId, onDone }: { car: CatalogCar; unitId: number | null; onDone: () => void }) {
+/** After saving it goes to the Dashboard, where the new sale pulses (router state `highlightSale`). */
+function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const { user } = useSession();
+  const navigate = useNavigate();
   const management = isManagement(user);
   const { act, busy } = useAct();
 
@@ -138,6 +141,7 @@ function SaleForm({ car, unitId, onDone }: { car: CatalogCar; unitId: number | n
     setErrors(next);
     if (Object.keys(next).length > 0 || price === null) return;
 
+    let saleId: number | undefined;
     const ok = await act(async () => {
       const result = await api<{ id: number; approval: string }>('sales', 'POST', {
         carId: car.id,
@@ -153,9 +157,10 @@ function SaleForm({ car, unitId, onDone }: { car: CatalogCar; unitId: number | n
         businessPrice: business || undefined,
         licenceShown: business ? licenceShown : undefined,
       });
+      saleId = result.id;
       toast.success(result.approval === 'pending' ? 'Gespeichert. Wartet auf Freigabe der Leitung.' : 'Verkauf gespeichert.');
     });
-    if (ok) onDone();
+    if (ok) navigate('/', { replace: true, state: { highlightSale: saleId } });
   };
 
   return (

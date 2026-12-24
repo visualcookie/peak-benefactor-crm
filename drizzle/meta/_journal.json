@@ -78,6 +78,13 @@
       "when": 1798147264656,
       "tag": "0010_fine_invaders",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798150519857,
+      "tag": "0011_white_maximus",
+      "breakpoints": true
     }
   ]
 }

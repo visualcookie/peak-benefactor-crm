@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { after, test } from 'node:test';
-import { createClient } from '@libsql/client';
 import { resolveTarget } from '../dist/import/import-all.js';
 import { berlinDay } from '../dist/domain/rules.js';
 
@@ -41,6 +40,8 @@ const files: Record<string, string[]> = {
     `Jane Doe,Panto,XY1,,${today},Bezahlt,Brian,8000,FALSE,,,OFFEN,1,8000,,,`,
     'Klaus Tahler,Dubsta,AB1,,01.11.2026,Ausgeliefert,Gerd,60000,FALSE,,,ERFOLGT,1,60000,50000,,',
     'Derek Ofsmaw,Washington,,,,Ausgeliefert,,,FALSE,,Eigenbedarf,ERFOLGT,1,,,,',
+    `Cat Alog,Dubsta,CA1,,${today},Bezahlt,Brian,60000,FALSE,,,OFFEN,1,60000,50000,,`,
+    `Show Room,Dubsta,SR1,,${today},Bezahlt,Brian,60000,FALSE,,Aussteller,OFFEN,1,60000,50000,,`,
   ],
   'merkliste.csv': [
     'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
@@ -62,17 +63,23 @@ async function importAll(args: string[], env: Record<string, string | undefined>
   }
 }
 
+// Queries run in a child process: a libSQL client in this process keeps the file locked on Windows for a while after
+// close(), and the next import could not delete the probe database ("EPERM").
 async function query(sql: string) {
-  const c = createClient({ url: `file:${dbPath.replaceAll('\\', '/')}` });
-  const { rows } = await c.execute(sql);
-  c.close();
-  return rows.map((r) => ({ ...r }));
+  const script = `const { createClient } = require('@libsql/client');
+    const c = createClient({ url: process.argv[1] });
+    c.execute(process.argv[2]).then(({ rows }) => { console.log(JSON.stringify(rows.map((r) => ({ ...r })))); c.close(); });`;
+  const { stdout } = await run(process.execPath, ['-e', script, `file:${dbPath.replaceAll('\\', '/')}`, sql]);
+  return JSON.parse(stdout) as Record<string, any>[];
 }
 
-const counts = async () => Object.fromEntries(await Promise.all(
-  ['users', 'customers', 'cars', 'weekly_cars', 'showroom_units', 'sales', 'payouts', 'wishes', 'wish_cars']
-    .map(async (t) => [t, (await query(`select count(*) n from ${t}`))[0].n]),
-));
+const counts = async () => {
+  const out: Record<string, unknown> = {};
+  for (const t of ['users', 'customers', 'cars', 'weekly_cars', 'showroom_units', 'sales', 'payouts', 'wishes', 'wish_cars']) {
+    out[t] = (await query(`select count(*) n from ${t}`))[0].n;
+  }
+  return out;
+};
 
 let firstReport = '';
 
@@ -90,8 +97,8 @@ test('imports everything into the target database', async () => {
 
   const sales = await query(`select s.*, u.name account, u.active account_active, c.name car_name, c.removed_at, c.maker
     from sales s join users u on u.id = s.seller_id join cars c on c.id = s.car_id order by s.id`);
-  assert.equal(sales.length, 3);
-  const [jane, klaus, derek] = sales;
+  assert.equal(sales.length, 5);
+  const [jane, klaus, derek, catalog, showroom] = sales;
 
   assert.equal(derek.account, 'Ehemalige');
   assert.equal(derek.seller_name, 'Unbekannt');
@@ -111,6 +118,10 @@ test('imports everything into the target database', async () => {
 
   assert.equal(jane.account, 'Brian');
   assert.equal(jane.from_quota, 1);
+  assert.equal(jane.catalog_order, 0, 'a week car is no catalogue order');
+  assert.equal(klaus.catalog_order, 0, 'a settled sale is no catalogue order');
+  assert.equal(catalog.catalog_order, 1, 'an open sale of a car outside the week this week');
+  assert.equal(showroom.catalog_order, 0, 'an open showroom sale of a car outside the week');
   assert.equal(jane.payout_id, null);
   assert.equal(jane.cost_price, 6_000, 'missing EK is the car EK');
   assert.equal(jane.list_price, 8_000);
@@ -133,7 +144,7 @@ test('imports everything into the target database', async () => {
   assert.equal(klausCustomer.phone, '015-111');
   assert.equal((await query('select * from wishes')).length, 1);
 
-  assert.match(r.out, /Topf.*500 \$/);
+  assert.match(r.out, /Topf.*5\.500 \$/);
   assert.match(r.out, /davon auf dem deaktivierten Konto Gerd: 1\n/);
   assert.match(r.out, /davon auf „Ehemalige“: 1\n/);
   assert.match(r.out, /Old Man/);

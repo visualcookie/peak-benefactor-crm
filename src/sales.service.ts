@@ -114,6 +114,8 @@ export class SalesService {
         weekStart: week,
         fromQuota: check.fromQuota,
         restock: check.restock,
+        // A Lagerfahrzeug order (free unit, unit not chosen) sells at VK Woche: no catalogue order.
+        catalogOrder: !unit && !car.inWeek && car.units.length === 0,
         createdAt: new Date(now).toISOString(),
       }).returning({ id: sales.id, approval: sales.approval });
       // The client's Merkliste entry for this car is done (a later rejection doesn't reopen it).

@@ -124,6 +124,8 @@ export const sales = sqliteTable('sales', {
   fromQuota: integer('from_quota', { mode: 'boolean' }).notNull(),
   /** Sold after the weekly quota ran out: price and EK include the restock share. */
   restock: integer('restock', { mode: 'boolean' }).notNull().default(false),
+  /** Ordered from the catalogue (car outside the week, no showroom unit): delivery takes 7 days. */
+  catalogOrder: integer('catalog_order', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
   payoutId: integer('payout_id').references(() => payouts.id),
   /** Who brought the car from the port to the dealership, and when. A control for management. */

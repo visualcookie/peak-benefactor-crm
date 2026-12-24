@@ -288,6 +288,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
         salePrice, costPrice: row.costPrice ?? car.costPrice, listPrice: salePrice,
         status: row.status, approval: 'none', weekStart: saleWeek,
         fromQuota: saleWeek === currentWeek && weekCarIds.has(car.id) && !row.showroomSale,
+        catalogOrder: !row.settled && saleWeek === currentWeek && !weekCarIds.has(car.id) && !row.showroomSale,
         createdAt, reservedUntil: null,
       }).returning();
       if (row.settled) settledIds.push(made.id);
