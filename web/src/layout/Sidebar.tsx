@@ -40,8 +40,25 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
   );
 }
 
-/** Left navigation. `onNavigate` closes the mobile drawer. */
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+/** A chevron pointing left (collapse) or right (expand). */
+function Chevron({ right = false }: { right?: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden className={`h-4 w-4 ${right ? 'rotate-180' : ''}`}>
+      <path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const toggleClass = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 text-white/55 transition '
+  + 'hover:border-white/30 hover:text-white focus-visible:outline-2 focus-visible:outline-gold';
+
+/**
+ * Left navigation. `onNavigate` closes the mobile drawer. On desktop `onToggle` collapses it to a
+ * narrow rail that keeps only the expand arrow and the number of open items.
+ */
+export function Sidebar({ onNavigate, collapsed = false, onToggle }: {
+  onNavigate?: () => void; collapsed?: boolean; onToggle?: () => void;
+}) {
   const { user, logout } = useSession();
   const { act, busy } = useAct();
   const management = isManagement(user);
@@ -59,11 +76,33 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/team', label: 'Team' },
   ];
 
+  if (collapsed) {
+    const waiting = pending + approved;
+    return (
+      <div className="flex h-full flex-col items-center gap-4 pt-6">
+        <button type="button" onClick={onToggle} className={toggleClass} aria-label="Seitenleiste ausklappen" title="Seitenleiste ausklappen">
+          <Chevron right />
+        </button>
+        {waiting > 0 && (
+          <span title={management ? 'Offene Freigaben und Reservierungen' : 'Freigegeben – Kunde kontaktieren'}
+            className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink">{waiting}</span>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
-      <div className="px-4 pt-6 pb-8">
-        <p className="font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
-        <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
+      <div className="flex items-start justify-between gap-2 px-4 pt-6 pb-8">
+        <div>
+          <p className="font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
+          <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
+        </div>
+        {onToggle && (
+          <button type="button" onClick={onToggle} className={toggleClass} aria-label="Seitenleiste einklappen" title="Seitenleiste einklappen">
+            <Chevron />
+          </button>
+        )}
       </div>
       <nav className="flex-1 space-y-7 overflow-y-auto" aria-label="Hauptnavigation">
         <Group title="Verkauf" items={verkauf} onNavigate={onNavigate} />

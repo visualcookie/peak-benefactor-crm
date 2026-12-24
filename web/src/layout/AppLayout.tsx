@@ -1,23 +1,31 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Loading } from '../ui/display.tsx';
 import { Sidebar } from './Sidebar.tsx';
+
+const SIDEBAR_KEY = 'sidebar';
 
 /** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right. */
 export function AppLayout() {
   const { user } = useSessionState();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Desktop only: the sidebar collapsed to a narrow rail, remembered in this browser.
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === 'collapsed');
+  useEffect(() => {
+    if (collapsed) localStorage.setItem(SIDEBAR_KEY, 'collapsed'); else localStorage.removeItem(SIDEBAR_KEY);
+  }, [collapsed]);
 
   if (user === undefined) return <Loading />;
   if (user === null) return <Navigate to="/anmelden" replace state={{ from: location.pathname + location.search }} />;
 
   return (
-    <div className="min-h-screen lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-white/10 bg-black/40 backdrop-blur lg:block">
-        <Sidebar />
+    <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? 'lg:pl-14' : 'lg:pl-64'}`}>
+      <aside className={`fixed inset-y-0 left-0 hidden overflow-hidden border-r border-white/10 bg-black/40 backdrop-blur transition-[width] duration-200 lg:block ${
+        collapsed ? 'w-14' : 'w-64'}`}>
+        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
       </aside>
 
       <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-ink/90 px-4 py-3 backdrop-blur lg:hidden">
