@@ -37,9 +37,9 @@ The sheet categories "Sondermodell" and "Börse" become Sondermodell and Börse 
 
 ## Import the Börse list
 Export the tab "Autobörse" as CSV and run `npm run import:boerse -- path/to/file.csv --dry-run`, then
-without `--dry-run`. Columns are found by their header: `Fahrzeugname`, `Hersteller`, `Spawnname`,
-`Preis EK`. In the sheet the headers of columns C–E are shifted (C holds the EK, D the category, E the
-spawn name): fix the header row before exporting, or the rows are read wrong. New models become Börse
+without `--dry-run`. Columns are found by their header (`Fahrzeug`, `Hersteller`, `EK`, `Spawnname`;
+the older names `Fahrzeugname` and `Preis EK` work too), so the title and summary rows above it do not
+matter. Rows without an EK (e.g. "N/V") are listed and skipped. New models become Börse
 cars with margin 0 (each unit gets its own margin when it is added); existing cars only get the spawn
 name and, if they have no category, "Börse". Cars removed from the list are marked `(entfernt)`.
 In Docker: `node dist/import/import-boerse.js /app/data/file.csv`.

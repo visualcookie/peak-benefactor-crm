@@ -44,3 +44,17 @@ test('duplicate names are a problem', () => {
 test('a file that is not the Börse list is refused', () => {
   assert.throws(() => parseBoerseCsv('Kunde,Telefon\nMax,555'), /Kopfzeile/);
 });
+
+test('reads the new tab layout: title, note and summary rows, then "Fahrzeug … EK"', () => {
+  const { cars, problems } = parseBoerseCsv([
+    'BENEFACTOR CARS  |  AUTOBÖRSE  •  FAHRZEUGE VON DER BÖRSE,,,,,',
+    '"🔵 Diese Liste füllt sich automatisch, hier nichts eintragen.",,,,,',
+    'Fahrzeuge gesamt,Hersteller,Durchschnitt EK,Günstigster EK,Teuerster EK,',
+    '51,21,"92.505$","16.000$","275.000$",',
+    'Fahrzeug,Hersteller,EK,Kategorie,Spawnname,Händler',
+    '10F,Obey,"130.000$",Kernmodell,tenf,Autobörse',
+    'Kamacho,Canis,N/V,,kamacho,Autobörse',
+  ].join('\n'));
+  assert.deepEqual(cars, [{ line: 6, name: '10F', maker: 'Obey', spawnName: 'tenf', costPrice: 130_000 }]);
+  assert.deepEqual(problems.map((p) => [p.line, p.name]), [[7, 'Kamacho']]);
+});
