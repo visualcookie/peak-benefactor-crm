@@ -41,14 +41,14 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
 }
 
 /**
- * The round arrow button on the middle of the sidebar's right border (desktop). It sits outside the
+ * The round arrow button on the sidebar's right border, level with the logo (desktop). It sits outside the
  * sidebar, which clips its content while it shrinks.
  */
 export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const label = collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen';
   return (
     <button type="button" onClick={onToggle} aria-label={label} title={label} aria-expanded={!collapsed}
-      className={`fixed top-1/2 z-30 hidden h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 shadow-lg shadow-black/40 transition-[left,color,border-color] duration-200 hover:border-gold/60 hover:text-gold focus-visible:outline-2 focus-visible:outline-gold lg:flex ${
+      className={`fixed top-[38px] z-30 hidden h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 shadow-lg shadow-black/40 transition-[left,color,border-color] duration-200 hover:border-gold/60 hover:text-gold focus-visible:outline-2 focus-visible:outline-gold lg:flex ${
         collapsed ? 'left-14' : 'left-64'}`}>
       <svg viewBox="0 0 16 16" aria-hidden className={`h-3.5 w-3.5 transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}>
         <path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
