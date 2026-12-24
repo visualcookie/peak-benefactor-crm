@@ -1207,7 +1207,14 @@ describe('showroom unit details', () => {
     assert.equal(after.restock, false);
     assert.equal(after.quotaLeft, 0);
     assert.equal(after.units.length, 0);
-    assert.equal((await call(anna, 'GET', '/api/catalog')).body.some((c: any) => c.id === carId), false);
+    // Sold out, it stays in the salesman's week grid (as "Ausverkauft"), but cannot be sold.
+    const listed = (await call(anna, 'GET', '/api/catalog')).body.find((c: any) => c.id === carId);
+    assert.ok(listed);
+    assert.equal(listed.quotaLeft, 0);
+    assert.equal(listed.restock, false);
+    const again = await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 13_000 }));
+    assert.equal(again.status, 400);
+    assert.equal(again.body.message, 'Nur als Aussteller verfügbar.');
     const order = await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 13_000, status: 'ordered' }));
     assert.equal(order.status, 400);
     assert.equal(order.body.message, 'Nur als Aussteller verfügbar.');

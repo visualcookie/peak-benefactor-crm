@@ -41,8 +41,9 @@ export function Sell() {
   const catalog = data ?? (lastCatalog?.userId === user.id ? lastCatalog.cars : undefined);
 
   // Salesmen see what they can sell (restocks included); management also sees cars on request.
+  // A Sondermodell or Börse car without a unit cannot be ordered: shown only while in the week (as sold out).
   const visible = useMemo(
-    () => (catalog ?? []).filter((car) => management || sellable(car)),
+    () => (catalog ?? []).filter((car) => sellable(car) || (management && onRequest(car))),
     [catalog, management],
   );
 

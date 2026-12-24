@@ -40,10 +40,10 @@ export const imageUrl = (file: string | null) => (file ? `/media/cars/${file}` :
 export const listed = isNull(cars.removedAt);
 
 /**
- * A salesman can sell it: in this week (with quota left or as a restock), or a free showroom unit (Lagerfahrzeug).
- * Sondermodelle and Börse cars only with a free unit.
+ * A salesman sees it: in this week (with quota left or as a restock), or a free showroom unit (Lagerfahrzeug).
+ * A sold-out Sondermodell or Börse car stays in the week (shown as "Ausverkauft"); the sale itself is refused.
  */
-export const sellableBySalesman = (e: CatalogEntry) => e.units.length > 0 || (e.inWeek && !unitOnly(e.category));
+export const sellableBySalesman = (e: CatalogEntry) => e.inWeek || e.units.length > 0;
 
 
 @Injectable()

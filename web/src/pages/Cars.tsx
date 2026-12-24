@@ -1,7 +1,7 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { DEFAULT_CATALOG_MARKUP, weekPrice } from '../../../src/domain/rules.ts';
+import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
 import { api, useApi, type CatalogCar, type Category, type Settings } from '../lib/api.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
@@ -11,6 +11,7 @@ import { SearchInput } from '../ui/fields.tsx';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { row, table, td, th } from '../ui/styles.ts';
 import { MarkupDialog } from './MarkupDialog.tsx';
+import { AnkaufTag, unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
 type Filter = 'all' | Category;
 const CATEGORIES = Object.keys(CATEGORY) as Category[];
@@ -54,7 +55,7 @@ export function Cars() {
     const q = query.trim().toLowerCase();
     return (cars ?? [])
       .filter((c) => filter === 'all' || c.category === filter)
-      .filter((c) => !q || c.name.toLowerCase().includes(q) || c.maker.toLowerCase().includes(q))
+      .filter((c) => !q || `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q))
       .map((c) => (margins[c.id] === undefined ? c : { ...c, margin: margins[c.id], weekPrice: weekPrice(c.costPrice, margins[c.id]) }));
   }, [cars, filter, query, margins]);
 
@@ -138,13 +139,17 @@ export function Cars() {
                         <MarginCell car={car} onSave={(m) => saveMargin(car, m)} />
                       </td>
                     ) : <td className={`${td} text-right tabular-nums`}>{percent(car.margin)}</td>}
-                    <td className={`${td} text-right tabular-nums text-white`}>{money(car.weekPrice)}</td>
+                    <td className={`${td} text-right tabular-nums text-white`}>
+                      {/* Sondermodell/Börse: each unit has its own VK. */}
+                      {unitOnly(car.category) ? <UnitPrices car={car} /> : money(car.weekPrice)}
+                    </td>
                     <td className={`${td} text-right tabular-nums`}>{car.catalogPrice == null ? '—' : money(car.catalogPrice)}</td>
                     <td className={`${td} text-right tabular-nums text-white/70`}>{car.businessPrice === null ? '—' : money(car.businessPrice)}</td>
                     <td className={td}>
                       <div className="flex flex-wrap gap-1">
                         {car.inWeek && <Badge tone="gold">Woche</Badge>}
                         {car.units.length > 0 && <Badge tone="blue">Aussteller ×{car.units.length}</Badge>}
+                        {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
                       </div>
                     </td>
                     {management && (
@@ -167,6 +172,12 @@ export function Cars() {
       {management && <MarkupDialog open={markupOpen} onOpenChange={setMarkupOpen} markup={markup} />}
     </>
   );
+}
+
+/** VK of a Sondermodell/Börse car: its free units' prices ("ab" the lowest), else none to sell. */
+function UnitPrices({ car }: { car: CatalogCar }) {
+  const range = unitPriceRange(car);
+  return range ? <>{unitPriceText(range)}</> : <span className="text-white/40" title="Kein freies Fahrzeug vorhanden">—</span>;
 }
 
 /** The small picture; hovering or focusing it shows the large one. Cars without a picture get no preview. */

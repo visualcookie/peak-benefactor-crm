@@ -99,6 +99,8 @@ export interface ShowroomUnit {
 /** GET /api/catalog. margin in tenths of a percent. Salesmen see EK too (they must not tell customers). */
 export interface CatalogCar {
   id: number; name: string; maker: string; klass: string; category: Category;
+  /** The name to spawn the car with in the game ('' when unknown). */
+  spawnName: string;
   costPrice: number; margin: number;
   weekPrice: number; catalogPrice: number | null; listPrice: number;
   /** Quota used up, no free showroom unit: a sale is a restock, listPrice includes restockShare. */

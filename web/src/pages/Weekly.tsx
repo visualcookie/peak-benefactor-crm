@@ -28,7 +28,7 @@ export function Weekly() {
     const cars = data ?? [];
     const available = cars.filter((c) => !c.inWeek).sort(byName);
     const q = query.trim().toLowerCase();
-    const matches = q ? available.filter((c) => `${c.name} ${c.maker}`.toLowerCase().includes(q)) : available;
+    const matches = q ? available.filter((c) => `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q)) : available;
     return { available, matches, chosen: cars.filter((c) => c.inWeek).sort(byName) };
   }, [data, query]);
 
