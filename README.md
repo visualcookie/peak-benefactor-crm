@@ -10,6 +10,19 @@ TypeScript 7, Node 26 in Docker.
 4. `npm run dev` starts API and web together (or run `npm run dev:api` and `npm run dev:web` separately)
 5. Open http://localhost:5173, request a link for `ADMIN_EMAIL`, take it from the API console.
 
+## Look at the database
+`npm run db:studio` opens Drizzle Studio on https://local.drizzle.studio for the database in `DATABASE_URL`
+(default `data/benefactor.db`). It writes straight into the database: be careful with edits and deletes.
+
+## Start with an empty database
+1. Stop the API.
+2. Delete `data/benefactor.db` and the pictures in `data/images/cars` (the new database knows none of them).
+3. Start the API (`npm run dev`): it creates the tables and the management account from `ADMIN_EMAIL`.
+4. Import, in this order: cars, Börse, pictures (sections below).
+
+The sheet exports used so far are in `data/import/` (not in git): `gesamtsortiment-2.0.csv` and
+`autoboerse.csv`.
+
 ## Import cars from the sheet
 Export the tab "Gesamtsortiment 2.0" as CSV (Google Sheets: File → Download → CSV), then
 `npm run import:cars -- path/to/file.csv --dry-run` to preview and the same without `--dry-run` to save.
@@ -20,6 +33,16 @@ differs from the calculated one are listed as `Abweichung VK Woche`.
 In Docker: `node dist/import/import-cars.js /app/data/file.csv`.
 
 After updating from a version without margins, run the import once more: until then every margin is 0.
+The sheet categories "Sondermodell" and "Börse" become Sondermodell and Börse cars (only sold as units).
+
+## Import the Börse list
+Export the tab "Autobörse" as CSV and run `npm run import:boerse -- path/to/file.csv --dry-run`, then
+without `--dry-run`. Columns are found by their header: `Fahrzeugname`, `Hersteller`, `Spawnname`,
+`Preis EK`. In the sheet the headers of columns C–E are shifted (C holds the EK, D the category, E the
+spawn name): fix the header row before exporting, or the rows are read wrong. New models become Börse
+cars with margin 0 (each unit gets its own margin when it is added); existing cars only get the spawn
+name and, if they have no category, "Börse". Cars removed from the list are marked `(entfernt)`.
+In Docker: `node dist/import/import-boerse.js /app/data/file.csv`.
 
 ## Car pictures
 Pictures live in `data/images/cars` (`IMAGES_DIR` overrides `data/images`) and are served at `/media/cars/`.
