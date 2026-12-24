@@ -40,25 +40,28 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
   );
 }
 
-/** A chevron pointing left (collapse) or right (expand). */
-function Chevron({ right = false }: { right?: boolean }) {
+/**
+ * The round arrow button on the middle of the sidebar's right border (desktop). It sits outside the
+ * sidebar, which clips its content while it shrinks.
+ */
+export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const label = collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen';
   return (
-    <svg viewBox="0 0 16 16" aria-hidden className={`h-4 w-4 ${right ? 'rotate-180' : ''}`}>
-      <path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <button type="button" onClick={onToggle} aria-label={label} title={label} aria-expanded={!collapsed}
+      className={`fixed top-1/2 z-30 hidden h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 shadow-lg shadow-black/40 transition-[left,color,border-color] duration-200 hover:border-gold/60 hover:text-gold focus-visible:outline-2 focus-visible:outline-gold lg:flex ${
+        collapsed ? 'left-14' : 'left-64'}`}>
+      <svg viewBox="0 0 16 16" aria-hidden className={`h-3.5 w-3.5 transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}>
+        <path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
   );
 }
 
-const toggleClass = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 text-white/55 transition '
-  + 'hover:border-white/30 hover:text-white focus-visible:outline-2 focus-visible:outline-gold';
-
 /**
- * Left navigation. `onNavigate` closes the mobile drawer. On desktop `onToggle` collapses it to a
- * narrow rail that keeps only the expand arrow and the number of open items.
+ * Left navigation. `onNavigate` closes the mobile drawer. Collapsed (desktop) it is a narrow rail that
+ * keeps only the number of open items; SidebarToggle opens and closes it.
  */
-export function Sidebar({ onNavigate, collapsed = false, onToggle }: {
-  onNavigate?: () => void; collapsed?: boolean; onToggle?: () => void;
-}) {
+export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useSession();
   const { act, busy } = useAct();
   const management = isManagement(user);
@@ -80,9 +83,6 @@ export function Sidebar({ onNavigate, collapsed = false, onToggle }: {
     const waiting = pending + approved;
     return (
       <div className="flex h-full flex-col items-center gap-4 pt-6">
-        <button type="button" onClick={onToggle} className={toggleClass} aria-label="Seitenleiste ausklappen" title="Seitenleiste ausklappen">
-          <Chevron right />
-        </button>
         {waiting > 0 && (
           <span title={management ? 'Offene Freigaben und Reservierungen' : 'Freigegeben – Kunde kontaktieren'}
             className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink">{waiting}</span>
@@ -93,16 +93,9 @@ export function Sidebar({ onNavigate, collapsed = false, onToggle }: {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-2 px-4 pt-6 pb-8">
-        <div>
-          <p className="font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
-          <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
-        </div>
-        {onToggle && (
-          <button type="button" onClick={onToggle} className={toggleClass} aria-label="Seitenleiste einklappen" title="Seitenleiste einklappen">
-            <Chevron />
-          </button>
-        )}
+      <div className="px-4 pt-6 pb-8">
+        <p className="font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
+        <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
       </div>
       <nav className="flex-1 space-y-7 overflow-y-auto" aria-label="Hauptnavigation">
         <Group title="Verkauf" items={verkauf} onNavigate={onNavigate} />

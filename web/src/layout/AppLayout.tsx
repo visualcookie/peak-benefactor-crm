@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Loading } from '../ui/display.tsx';
-import { Sidebar } from './Sidebar.tsx';
+import { Sidebar, SidebarToggle } from './Sidebar.tsx';
 
 const SIDEBAR_KEY = 'sidebar';
 
@@ -25,8 +25,9 @@ export function AppLayout() {
     <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? 'lg:pl-14' : 'lg:pl-64'}`}>
       <aside className={`fixed inset-y-0 left-0 hidden overflow-hidden border-r border-white/10 bg-black/40 backdrop-blur transition-[width] duration-200 lg:block ${
         collapsed ? 'w-14' : 'w-64'}`}>
-        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+        <Sidebar collapsed={collapsed} />
       </aside>
+      <SidebarToggle collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
 
       <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-ink/90 px-4 py-3 backdrop-blur lg:hidden">
         <Dialog.Root open={menuOpen} onOpenChange={(o) => setMenuOpen(o)}>
