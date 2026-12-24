@@ -9,6 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build web",
     "start": "node --env-file-if-exists=.env dist/main.js",
+    "start:probe": "npm run build && node --env-file-if-exists=.env scripts/start-probe.mjs",
     "dev": "concurrently --kill-others --names api,web --prefix-colors cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsc -p tsconfig.json && node --env-file-if-exists=.env --watch dist/main.js",
     "dev:web": "vite web",
@@ -19,6 +20,7 @@
     "import:cars": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-cars.js",
     "import:boerse": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-boerse.js",
     "import:merkliste": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-wishes.js",
+    "import:all": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-all.js",
     "import:images": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-images.js"
   },
   "dependencies": {

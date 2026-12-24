@@ -104,6 +104,8 @@ export const customers = sqliteTable('customers', {
 export const sales = sqliteTable('sales', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   sellerId: integer('seller_id').notNull().references(() => users.id),
+  /** The seller's name as at the sale; carries former sellers of the import. Empty: use the account's name. */
+  sellerName: text('seller_name').notNull().default(''),
   carId: integer('car_id').notNull().references(() => cars.id),
   showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
   /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */

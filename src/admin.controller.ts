@@ -211,6 +211,10 @@ export class AdminController {
     @CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: ActiveDto,
   ) {
     if (id === me.id) throw new BadRequestException('Du kannst dich nicht selbst sperren.');
+    if (body.active) {
+      const [target] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, id));
+      if (target?.email.endsWith('@benefactor.invalid')) throw new BadRequestException('Dieses Konto kann nicht entsperrt werden.');
+    }
     await this.db.update(users).set({ active: body.active }).where(eq(users.id, id));
     if (!body.active) await this.db.delete(sessions).where(eq(sessions.userId, id));
   }

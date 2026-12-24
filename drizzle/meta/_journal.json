@@ -71,6 +71,13 @@
       "when": 1798145390896,
       "tag": "0009_shallow_praxagora",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798147264656,
+      "tag": "0010_fine_invaders",
+      "breakpoints": true
     }
   ]
 }

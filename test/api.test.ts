@@ -201,6 +201,16 @@ describe('permissions', () => {
     assert.equal(users.find((u: any) => u.id === id).active, false);
   });
 
+  test('the stand-in account for former sellers cannot be unlocked', async () => {
+    const res = await call(admin, 'POST', '/api/users', { email: 'ehemalige@benefactor.invalid', name: 'Ehemalige', role: 'sales' });
+    assert.equal(res.status < 300, true);
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'ehemalige@benefactor.invalid').id;
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+    const again = await call(admin, 'PATCH', `/api/users/${id}`, { active: true });
+    assert.equal(again.status, 400);
+    assert.match(JSON.stringify(again.body), /nicht entsperrt/);
+  });
+
   test('management cannot deactivate itself', async () => {
     const me = (await call(admin, 'GET', '/api/auth/me')).body;
     assert.equal((await call(admin, 'PATCH', `/api/users/${me.id}`, { active: false })).status, 400);
@@ -1501,5 +1511,34 @@ describe('merkliste', () => {
     assert.equal(await entryOf(wishId), undefined);
     // The name is free again, also for a new entry.
     await add(anna, { customerName: 'Wish Leaver', carIds: [otherCar] });
+  });
+});
+
+describe('seller name', () => {
+  const db = () => createClient({ url: `file:${join(dir, 'test.db').replaceAll('\\', '/')}` });
+  /** VK Woche 12 000 (EK 10 000, 20 %), sold at list price: no approval. */
+  const sellOne = async (carName: string, customerName: string) => {
+    const carId = await addCar({ name: carName, category: 'core', costPrice: 10_000, margin: 200 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 1 })).status, 204);
+    const res = await call(anna, 'POST', '/api/sales', sale(carId, { customerName, salePrice: 12_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+
+  test("a new sale stores its seller's name", async () => {
+    const id = await sellOne('Seller Name Car A', 'Seller Name Kunde A');
+    const client = db();
+    const rs = await client.execute({ sql: 'SELECT seller_name FROM sales WHERE id = ?', args: [id] });
+    client.close();
+    assert.equal(rs.rows[0].seller_name, 'Anna');
+  });
+
+  test('a stored seller name wins over the account name in the list', async () => {
+    const id = await sellOne('Seller Name Car B', 'Seller Name Kunde B');
+    const client = db();
+    await client.execute({ sql: "UPDATE sales SET seller_name = 'Hank' WHERE id = ?", args: [id] });
+    client.close();
+    const s = (await call(admin, 'GET', '/api/sales')).body.find((x: any) => x.id === id);
+    assert.equal(s.sellerName, 'Hank');
   });
 });

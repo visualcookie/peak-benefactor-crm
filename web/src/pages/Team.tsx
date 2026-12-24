@@ -67,9 +67,11 @@ export function Team() {
                   </div>
                   <Badge tone={u.role === 'management' ? 'gold' : 'neutral'}>{ROLE[u.role]}</Badge>
                   <Badge tone={active ? 'green' : 'red'}>{active ? 'Aktiv' : 'Gesperrt'}</Badge>
-                  <Button size="sm" variant={active ? 'danger' : 'outline'} disabled={lock.busy} onClick={() => toggle(u)}>
-                    {active ? 'Sperren' : 'Entsperren'}
-                  </Button>
+                  {(active || !u.email.endsWith('@benefactor.invalid')) && (
+                    <Button size="sm" variant={active ? 'danger' : 'outline'} disabled={lock.busy} onClick={() => toggle(u)}>
+                      {active ? 'Sperren' : 'Entsperren'}
+                    </Button>
+                  )}
                 </li>
               );
             })}

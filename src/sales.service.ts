@@ -96,6 +96,7 @@ export class SalesService {
 
       const [row] = await this.db.insert(sales).values({
         sellerId: user.id,
+        sellerName: user.name,
         carId: car.id,
         showroomUnitId: unit?.id,
         customerId: customer.id,
@@ -135,11 +136,11 @@ export class SalesService {
       .leftJoin(picker, eq(sales.pickedUpBy, picker.id))
       .where(filter.customerId !== undefined ? eq(sales.customerId, filter.customerId) : undefined)
       .orderBy(desc(sales.createdAt));
-    return rows.map(({ sale, carName, sellerName, pickedUpByName }) => {
+    return rows.map(({ sale, carName, sellerName: accountName, pickedUpByName }) => {
       const { pickedUpBy, pickedUpAt, ...rest } = sale;
       const management = user.role === 'management';
       return {
-        ...rest, carName, sellerName, reservationExpired: reservationExpired(sale),
+        ...rest, carName, sellerName: sale.sellerName || accountName, reservationExpired: reservationExpired(sale),
         ...(management ? { pickedUpBy, pickedUpByName, pickedUpAt } : {}),
       };
     });

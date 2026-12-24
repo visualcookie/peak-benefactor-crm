@@ -45,7 +45,12 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
    Börse done: `npm run import:boerse -- <Autobörse.csv> [--dry-run]` (`src/import/boerse-sheet.ts`, `import-boerse.ts`).
    Merkliste done: `npm run import:merkliste -- <Reservierungen 2.0.csv> [--dry-run]` (`src/import/wishes-sheet.ts`, `import-wishes.ts`); re-running merges into existing entries.
    `import:cars` maps Sondermodell → special, Börse → exchange; re-running it moves cars that are `none` today.
-   Still open: showroom units (tab "Aussteller"), this week's catalogue, users and sales.
+   Trial run done: `npm run import:all -- <folder> [--db <file>]` (`src/import/import-all.ts`, report in `reconcile.ts`)
+   rebuilds `data/probe.db` with cars, Börse, staff, clients, this week, units (Lager Kapital), all sales of
+   Kundenkartei Gesamt and the Merkliste, and compares it with the sheet; `npm run start:probe` serves it on :3001.
+   CSVs from the xlsx: `python -I scripts/export-sheet.py <xlsx> <folder>`. Former sellers: account "Ehemalige"
+   plus `sales.sellerName`. The single CLIs export `runCars`, `runBoerse`, `runWishes` for it.
+   Still open: the real cut-over into the live database (import:all only fills a trial database).
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
 6. Rate-limit `POST /api/auth/link`; clean up expired tokens and sessions.
 7. Split `AppModule` into feature modules.
