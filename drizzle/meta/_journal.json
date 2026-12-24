@@ -57,6 +57,13 @@
       "when": 1798116875927,
       "tag": "0007_remove_cars",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798119302253,
+      "tag": "0008_short_stone_men",
+      "breakpoints": true
     }
   ]
 }

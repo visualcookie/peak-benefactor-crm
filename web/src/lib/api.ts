@@ -77,15 +77,24 @@ export function useApi<T>(path: string | null) {
 }
 
 export type Role = 'sales' | 'management';
-export type Category = 'core' | 'upscale' | 'top' | 'none';
+export type Category = 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchange';
+export type { Tuning } from '../../../src/domain/rules.ts';
+import type { Tuning } from '../../../src/domain/rules.ts';
 export type { SaleStatus } from '../../../src/domain/rules.ts';
 import type { SaleStatus } from '../../../src/domain/rules.ts';
 export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface User { id: number; name: string; email: string; role: Role; active?: boolean }
 
-/** removable: false when a sale (also a rejected one) refers to the unit. Management only. */
-export interface ShowroomUnit { id: number; carId: number; boughtAt: string; costPrice: number; removable?: boolean }
+/**
+ * removable: false when a sale (also a rejected one) refers to the unit. Management only.
+ * margin: the unit's own margin in tenths of a percent, null = the car's. listPrice: its VK.
+ */
+export interface ShowroomUnit {
+  id: number; carId: number; boughtAt: string; costPrice: number;
+  plate: string; tuning: Tuning; margin: number | null; usedPurchase: boolean; listPrice: number;
+  removable?: boolean;
+}
 
 /** GET /api/catalog. margin in tenths of a percent. Salesmen see EK too (they must not tell customers). */
 export interface CatalogCar {

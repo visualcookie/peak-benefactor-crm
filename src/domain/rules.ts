@@ -1,6 +1,11 @@
 // Pure business rules. No imports, so the tests run without a build.
 
-export type Category = "core" | "upscale" | "top" | "none";
+export type Category = "core" | "upscale" | "top" | "none" | "special" | "exchange";
+/** Sondermodelle and Börsenfahrzeuge are sold from showroom units only, never ordered. */
+export const unitOnly = (category: Category) => category === "special" || category === "exchange";
+
+export const TUNINGS = ["stock", "stage1", "stage2", "stage3", "stage4"] as const;
+export type Tuning = (typeof TUNINGS)[number];
 /**
  * reserved: the customer pays later, or the sale waits for approval (48 h, see RESERVATION_MS).
  * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),
@@ -47,13 +52,22 @@ export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus =>
 
 export const PROVISION_RATE = 0.25;
 export const DISCOUNT_APPROVAL_FROM = 0.1;
-export const WEEKLY_QUOTA: Record<Category, number> = { top: 1, upscale: 3, core: 5, none: 0 };
+export const WEEKLY_QUOTA: Record<Category, number> = {
+  top: 1,
+  upscale: 3,
+  core: 5,
+  none: 0,
+  special: 0,
+  exchange: 0,
+};
 /** What one restock (a new batch the size of the weekly quota) costs, per category. Only management restocks. */
 export const RESTOCK_PRICE: Record<Category, number> = {
   top: 40_000,
   upscale: 20_000,
   core: 10_000,
   none: 0,
+  special: 0,
+  exchange: 0,
 };
 
 /**
@@ -129,6 +143,8 @@ export interface SaleCheck {
   salePrice: number;
   listPrice: number;
   costPrice: number;
+  /** The car is a Sondermodell or Börsenfahrzeug: only a unit can be sold. */
+  unitOnly: boolean;
 }
 
 export function checkSale(
@@ -139,11 +155,14 @@ export function checkSale(
   if (c.businessPrice && !c.licenceShown)
     return { ok: false, error: "Gewerbeschein muss vorgezeigt werden." };
 
-  const fromQuota = !c.sellsShowroomUnit && c.inWeek && c.quotaLeft > 0;
+  if (c.unitOnly && !c.sellsShowroomUnit)
+    return { ok: false, error: "Nur als Aussteller verfügbar." };
+
+  const fromQuota = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft > 0;
   // Lagerfahrzeuge can be ordered without quota, also outside the weekly catalogue.
   // A weekly car whose quota is used up (and that has no free showroom unit) is a restock.
-  const restock = !c.sellsShowroomUnit && c.inWeek && c.quotaLeft <= 0 && !c.inStock;
-  const sellable = fromQuota || c.inStock || restock;
+  const restock = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft <= 0 && !c.inStock;
+  const sellable = fromQuota || c.inStock || restock || c.sellsShowroomUnit;
   if (!sellable && !c.isManagement)
     return { ok: false, error: "Fahrzeug ist nur auf Anfrage verfügbar." };
   if (!c.isManagement && c.salePrice < c.costPrice) {
@@ -151,7 +170,6 @@ export function checkSale(
   }
 
   const reasons: string[] = [];
-  if (c.sellsShowroomUnit) reasons.push("Verkauf des Ausstellers");
   if (c.salePrice <= c.listPrice * (1 - DISCOUNT_APPROVAL_FROM)) reasons.push("Rabatt ab 10 %");
   const approval: Approval =
     reasons.length === 0 ? "none" : c.isManagement ? "approved" : "pending";
@@ -166,6 +184,12 @@ export const DEFAULT_CATALOG_MARKUP = 625;
 /** VK Woche: EK plus margin, rounded up to the next 1,000. */
 export const weekPrice = (costPrice: number, margin: number) =>
   Math.ceil((costPrice * (1000 + margin)) / 1_000_000) * 1000;
+
+/** VK of a showroom unit: its own EK and margin, else the car's margin. */
+export const unitPrice = (
+  unit: { costPrice: number; margin: number | null },
+  car: { margin: number },
+) => weekPrice(unit.costPrice, unit.margin ?? car.margin);
 
 /** VK Katalog: EK plus markup, rounded up to the next 10,000. Only cars with a weekly quota have one. */
 export const catalogPrice = (

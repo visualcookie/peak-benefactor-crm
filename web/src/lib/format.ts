@@ -1,5 +1,5 @@
 import { berlinDay as berlinDayOf } from '../../../src/domain/rules.ts';
-import type { Approval, Category, SaleStatus } from './api.ts';
+import type { Approval, Category, SaleStatus, Tuning } from './api.ts';
 
 export const money = (n: number) => `${n.toLocaleString('de-DE')} $`;
 
@@ -54,6 +54,9 @@ export const APPROVAL: Record<Approval, string> = {
   none: '', pending: 'Wartet auf Freigabe', approved: 'Freigegeben', rejected: 'Abgelehnt',
 };
 export const CATEGORY: Record<Category, string> = {
-  core: 'Kernmodell', upscale: 'Gehoben', top: 'Topmodell', none: 'Sondermodell',
+  core: 'Kernmodell', upscale: 'Gehoben', top: 'Topmodell', none: 'Ohne Kategorie', special: 'Sondermodell', exchange: 'Börse',
+};
+export const TUNING: Record<Tuning, string> = {
+  stock: 'Serie', stage1: 'Stufe 1', stage2: 'Stufe 2', stage3: 'Stufe 3', stage4: 'Stufe 4',
 };
 export const ROLE = { sales: 'Verkauf', management: 'Leitung' } as const;

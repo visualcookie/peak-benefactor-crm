@@ -9,7 +9,7 @@ import { Database } from './db/database.js';
 import { cars, payouts, payoutShares, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
 import {
   checkSale, computePool, countsForPool, holdsCar, listPrice as carListPrice, needsPlate, paidStatus, pickedUp, PLATE_MISSING,
-  RESERVATION_MS, reservationExpired, SaleStatus, weekStart,
+  RESERVATION_MS, reservationExpired, SaleStatus, unitOnly, weekStart,
 } from './domain/rules.js';
 
 export interface NewSale {
@@ -79,6 +79,7 @@ export class SalesService {
         salePrice: input.salePrice,
         listPrice,
         costPrice,
+        unitOnly: unitOnly(car.category),
       });
       if (!check.ok) throw new BadRequestException(check.error);
       const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
@@ -215,7 +216,7 @@ export class SalesService {
         inWeek: true, quotaLeft: 1, inStock: true,
         sellsShowroomUnit: sale.showroomUnitId !== null,
         businessPrice: false, licenceShown: false,
-        salePrice, listPrice: sale.listPrice, costPrice: sale.costPrice,
+        salePrice, listPrice: sale.listPrice, costPrice: sale.costPrice, unitOnly: false,
       });
       if (!check.ok) throw new BadRequestException(check.error);
       // The rejection ended the reservation; taking the car again is a new one of 48 h.
