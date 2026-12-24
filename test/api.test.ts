@@ -1297,3 +1297,209 @@ describe('showroom unit details', () => {
     assert.equal(stored.listPrice, 13_000);
   });
 });
+
+describe('merkliste', () => {
+  let exchangeCar = 0;
+  let coreCar = 0;
+  let otherCar = 0;
+  let removedCar = 0;
+  let firstId = 0;
+  const list = async (cookie = anna) => {
+    const res = await call(cookie, 'GET', '/api/merkliste');
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body as { entries: any[]; mostWanted: { carId: number; name: string; count: number }[] };
+  };
+  const entryOf = async (id: number) => (await list()).entries.find((e) => e.id === id);
+  const add = async (cookie: string, body: Record<string, unknown>) => {
+    const res = await call(cookie, 'POST', '/api/merkliste', body);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+  const day = (offset: number) => {
+    const d = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date())}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + offset);
+    return d.toISOString().slice(0, 10);
+  };
+
+  before(async () => {
+    exchangeCar = await addCar({ name: 'Wish Börse Car', category: 'exchange', costPrice: 10_000, margin: 0 });
+    // VK Woche 20 000: the default sale price needs no approval.
+    coreCar = await addCar({ name: 'Wish Core Car', category: 'core', costPrice: 10_000, margin: 1000 });
+    otherCar = await addCar({ name: 'Wish Other Car', category: 'core', costPrice: 10_000, margin: 1000 });
+    removedCar = await addCar({ name: 'Wish Removed Car', category: 'core', costPrice: 10_000, margin: 1000 });
+  });
+
+  test('salesmen add an entry with up to 3 cars; it lists names, seller and availability', async () => {
+    firstId = await add(anna, { customerName: 'Wish Client A', phone: '555-0900', carIds: [exchangeCar], budget: 15_000, note: 'Rot' });
+    const e = await entryOf(firstId);
+    assert.equal(e.customerName, 'Wish Client A');
+    assert.equal(e.phone, '555-0900');
+    assert.equal(e.sellerId, annaId);
+    assert.equal(e.sellerName, 'Anna');
+    assert.deepEqual(e.cars, [{ id: exchangeCar, name: 'Wish Börse Car', available: false }]);
+    assert.equal(e.budget, 15_000);
+    assert.equal(e.status, 'open');
+    assert.equal(e.callbackOn, null);
+    assert.equal(e.note, 'Rot');
+    assert.ok(Date.now() - Date.parse(e.createdAt) < 60_000);
+    assert.equal(e.due, null);
+  });
+
+  test('a second entry for the same client is a conflict', async () => {
+    const res = await call(ben, 'POST', '/api/merkliste', { customerName: ' wish client a ', carIds: [coreCar] });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.message, 'Für diesen Kunden gibt es schon einen Eintrag.');
+  });
+
+  test('a free Börse unit makes the entry due', async () => {
+    assert.equal((await addUnit(exchangeCar, 10_000, { margin: 100 })).status, 204);
+    const e = await entryOf(firstId);
+    assert.equal(e.due, 'available');
+    assert.equal(e.cars[0].available, true);
+  });
+
+  test('contacted with a later callback is quiet, a callback today is due', async () => {
+    const patch = (body: unknown) => call(anna, 'PATCH', `/api/merkliste/${firstId}`, body);
+    assert.equal((await patch({ status: 'contacted', callbackOn: day(1) })).status, 204);
+    let e = await entryOf(firstId);
+    assert.equal(e.status, 'contacted');
+    assert.equal(e.callbackOn, day(1));
+    assert.equal(e.due, null);
+    assert.equal((await patch({ callbackOn: day(0) })).status, 204);
+    assert.equal((await entryOf(firstId)).due, 'callback');
+    assert.equal((await patch({ callbackOn: null, budget: null })).status, 204);
+    e = await entryOf(firstId);
+    assert.equal(e.due, 'available');
+    assert.equal(e.callbackOn, null);
+    assert.equal(e.budget, null);
+    // An empty body changes nothing but still needs the entry.
+    assert.equal((await patch({})).status, 204);
+    assert.equal((await call(anna, 'PATCH', '/api/merkliste/99999', {})).status, 404);
+    assert.equal((await call(anna, 'PATCH', '/api/merkliste/99999', { note: 'x' })).status, 404);
+  });
+
+  test('a removed car stays listed by name, never available, and cannot be chosen', async () => {
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${removedCar}`, { quota: 5 })).status, 204);
+    const id = await add(anna, { customerName: 'Wish Client Removed', carIds: [removedCar, exchangeCar] });
+    let e = await entryOf(id);
+    assert.deepEqual(e.cars.map((c: any) => [c.name, c.available]), [['Wish Removed Car', true], ['Wish Börse Car', true]]);
+    assert.equal((await call(admin, 'DELETE', `/api/cars/${removedCar}`)).status, 204);
+    e = await entryOf(id);
+    assert.deepEqual(e.cars.map((c: any) => [c.name, c.available]), [['Wish Removed Car', false], ['Wish Börse Car', true]]);
+    assert.equal((await call(admin, 'DELETE', `/api/merkliste/${id}`)).status, 204);
+  });
+
+  test('bad input is refused', async () => {
+    const post = (body: Record<string, unknown>) =>
+      call(anna, 'POST', '/api/merkliste', { customerName: 'Wish Client Bad', carIds: [coreCar], ...body });
+    const patch = (body: unknown) => call(anna, 'PATCH', `/api/merkliste/${firstId}`, body);
+    for (const carIds of [[], [exchangeCar, coreCar, otherCar, removedCar], [coreCar, coreCar], undefined, [String(coreCar)]]) {
+      assert.equal((await post({ carIds })).status, 400, JSON.stringify(carIds));
+    }
+    for (const carIds of [[], [coreCar, coreCar], null]) {
+      assert.equal((await patch({ carIds })).status, 400, JSON.stringify(carIds));
+    }
+    for (const carIds of [[99_999], [removedCar]]) {
+      const res = await post({ carIds });
+      assert.equal(res.status, 400, JSON.stringify(carIds));
+      assert.equal(res.body.message, 'Fahrzeug nicht gefunden.');
+      assert.equal((await patch({ carIds: [coreCar, ...carIds] })).status, 400);
+    }
+    for (const callbackOn of ['24.12.2026', '2026-13-01', '2026-12-32', 20261224]) {
+      assert.equal((await post({ callbackOn })).status, 400, String(callbackOn));
+      assert.equal((await patch({ callbackOn })).status, 400, String(callbackOn));
+    }
+    for (const budget of [-1, 1.5, '100']) {
+      assert.equal((await post({ budget })).status, 400, String(budget));
+      assert.equal((await patch({ budget })).status, 400, String(budget));
+    }
+    assert.equal((await post({ budget: null })).status, 400, 'null is only for clearing');
+    assert.equal((await patch({ status: 'done' })).status, 400);
+    assert.equal((await patch({ status: null })).status, 400);
+    assert.equal((await patch({ note: 'x'.repeat(501) })).status, 400);
+    // Unknown fields are dropped (whitelist): the entry keeps its customer and seller.
+    assert.equal((await patch({ customerId: 1, sellerId: benId })).status, 204);
+    assert.equal((await post({ customerName: '' })).status, 400);
+    assert.equal((await post({ customerId: 99_999 })).status, 404);
+    // Nothing was created and the entry is unchanged.
+    assert.equal((await list()).entries.some((e) => e.customerName === 'Wish Client Bad'), false);
+    const kept = await entryOf(firstId);
+    assert.deepEqual(kept.cars.map((c: any) => c.id), [exchangeCar]);
+    assert.equal(kept.customerName, 'Wish Client A');
+    assert.equal(kept.sellerId, annaId);
+  });
+
+  test('everyone sees and edits every entry; only management deletes', async () => {
+    assert.ok((await list(ben)).entries.some((e) => e.id === firstId));
+    assert.equal((await call(ben, 'PATCH', `/api/merkliste/${firstId}`, { carIds: [coreCar, exchangeCar], note: 'Ben war hier' })).status, 204);
+    const e = await entryOf(firstId);
+    assert.deepEqual(e.cars.map((c: any) => c.id), [coreCar, exchangeCar], 'in the given order');
+    assert.equal(e.note, 'Ben war hier');
+    assert.equal(e.sellerName, 'Anna', 'the seller stays');
+    assert.equal((await call(ben, 'DELETE', `/api/merkliste/${firstId}`)).status, 403);
+    assert.equal((await call(admin, 'DELETE', `/api/merkliste/${firstId}`)).status, 204);
+    assert.equal(await entryOf(firstId), undefined);
+    assert.equal((await call(admin, 'DELETE', `/api/merkliste/${firstId}`)).status, 404);
+  });
+
+  test('most wanted counts open entries per car', async () => {
+    await add(anna, { customerName: 'Wish Fan 1', carIds: [exchangeCar] });
+    await add(ben, { customerName: 'Wish Fan 2', carIds: [otherCar, exchangeCar] });
+    const cancelled = await add(ben, { customerName: 'Wish Fan 3', carIds: [exchangeCar] });
+    assert.equal((await call(ben, 'PATCH', `/api/merkliste/${cancelled}`, { status: 'cancelled' })).status, 204);
+    const { mostWanted, entries } = await list();
+    const wanted = mostWanted.find((m) => m.carId === exchangeCar);
+    assert.deepEqual(wanted, { carId: exchangeCar, name: 'Wish Börse Car', count: 2 });
+    assert.ok(mostWanted.findIndex((m) => m.carId === exchangeCar) < mostWanted.findIndex((m) => m.carId === otherCar));
+    for (let i = 1; i < mostWanted.length; i++) {
+      const [a, b] = [mostWanted[i - 1], mostWanted[i]];
+      assert.ok(a.count > b.count || (a.count === b.count && a.name.localeCompare(b.name) <= 0));
+    }
+    // Due entries first, then the longest waiting.
+    const due = entries.findIndex((e) => e.due === null);
+    assert.ok(due === -1 || entries.slice(due).every((e) => e.due === null));
+    assert.equal((await entryOf(cancelled)).due, null, 'a closed entry is never due');
+  });
+
+  test('selling a wished car to the client marks the entry sold; other cars or closed entries stay', async () => {
+    for (const id of [coreCar, otherCar]) {
+      assert.equal((await call(admin, 'PUT', `/api/weekly/${id}`, { quota: 10 })).status, 204);
+    }
+    const wishId = await add(anna, { customerName: 'Wish Buyer', carIds: [coreCar] });
+    const buyer = (await entryOf(wishId)).customerId;
+    assert.equal((await entryOf(wishId)).due, 'available');
+    const sell = async (carId: number, customerId: number) => {
+      const res = await call(ben, 'POST', '/api/sales', sale(carId, { customerId, customerName: 'x' }));
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+    };
+    await sell(otherCar, buyer);
+    assert.equal((await entryOf(wishId)).status, 'open');
+    await sell(coreCar, buyer);
+    const sold = await entryOf(wishId);
+    assert.equal(sold.status, 'sold');
+    assert.equal(sold.due, null);
+
+    const closedId = await add(anna, { customerName: 'Wish Quitter', carIds: [coreCar] });
+    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${closedId}`, { status: 'cancelled' })).status, 204);
+    await sell(coreCar, (await entryOf(closedId)).customerId);
+    assert.equal((await entryOf(closedId)).status, 'cancelled');
+  });
+
+  test('the customer page shows the entry; deleting the customer deletes it', async () => {
+    const wishId = await add(anna, { customerName: 'Wish Leaver', carIds: [coreCar, otherCar] });
+    const customerId = (await entryOf(wishId)).customerId;
+    const page = await call(ben, 'GET', `/api/customers/${customerId}`);
+    assert.equal(page.status, 200);
+    assert.equal(page.body.wish.id, wishId);
+    assert.deepEqual(page.body.wish.cars.map((c: any) => c.id), [coreCar, otherCar]);
+
+    await call(anna, 'POST', '/api/sales', sale(otherCar, { customerName: 'Wish Nobody' }));
+    const nobody = (await call(anna, 'GET', '/api/customers')).body.find((c: any) => c.name === 'Wish Nobody');
+    assert.equal((await call(anna, 'GET', `/api/customers/${nobody.id}`)).body.wish, null);
+
+    assert.equal((await call(admin, 'DELETE', `/api/customers/${customerId}`)).status, 204);
+    assert.equal(await entryOf(wishId), undefined);
+    // The name is free again, also for a new entry.
+    await add(anna, { customerName: 'Wish Leaver', carIds: [otherCar] });
+  });
+});

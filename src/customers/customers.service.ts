@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { Database } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
-import { customers, sales } from '../db/schema.js';
+import { customers, sales, wishCars, wishes } from '../db/schema.js';
 import { discountPercent, reservationExpired } from '../domain/rules.js';
 
 /** How a name is compared: "  vera LOYAL " is Vera Loyal. */
@@ -76,9 +76,15 @@ export class CustomersService {
     return c;
   }
 
-  /** Removes the customer from the list. Their sales stay, with the name as at the sale, unlinked. */
+  /**
+   * Removes the customer from the list. Their sales stay, with the name as at the sale, unlinked.
+   * Their Merkliste entry goes with them (the connection doesn't enforce the cascade, so explicitly).
+   */
   async remove(id: number) {
     await this.db.transaction(async (tx) => {
+      const own = tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, id));
+      await tx.delete(wishCars).where(inArray(wishCars.wishId, own));
+      await tx.delete(wishes).where(eq(wishes.customerId, id));
       await tx.update(sales).set({ customerId: null }).where(eq(sales.customerId, id));
       const [row] = await tx.delete(customers).where(eq(customers.id, id)).returning({ id: customers.id });
       if (!row) throw new NotFoundException('Kunde nicht gefunden.');

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { api, useApi, type CatalogCar } from '../lib/api.ts';
+import { api, useApi, type CatalogCar, type WishList } from '../lib/api.ts';
 import { money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -50,6 +50,9 @@ export function Boerse() {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [buying, setBuying] = useState<number | null>(null);
+  // How many open Merkliste entries want each car, to judge what to buy at the auction.
+  const wishes = useApi<WishList>('merkliste');
+  const interest = useMemo(() => new Map(wishes.data?.mostWanted.map((m) => [m.carId, m.count])), [wishes.data]);
 
   const shown = useMemo(() => {
     const q = text.trim().toLowerCase();
@@ -96,6 +99,9 @@ export function Boerse() {
                     <td className={td}>
                       <div className="font-semibold text-white">{car.name}</div>
                       <div className="text-xs text-white/50">{car.maker}</div>
+                      {interest.get(car.id) ? (
+                        <div className="mt-0.5 text-xs text-gold">{interest.get(car.id)} Interessent{interest.get(car.id) === 1 ? '' : 'en'}</div>
+                      ) : null}
                     </td>
                     <td className={`${td} font-mono text-xs text-white/70`}>{car.spawnName || '—'}</td>
                     <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>

@@ -1,5 +1,5 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { TUNINGS } from '../domain/rules.js';
+import { TUNINGS, WISH_STATUSES } from '../domain/rules.js';
 
 // Money is stored as whole dollars. Dates are ISO strings, expiry times are epoch ms.
 // Migrations are generated from this file: npm run db:generate.
@@ -130,3 +130,23 @@ export const sales = sqliteTable('sales', {
   /** Deadline of a reservation (ISO). Kept after payment; only matters while status is reserved. */
   reservedUntil: text('reserved_until'),
 });
+
+/** A client's wish list entry (Merkliste), one per customer. Its cars are in wish_cars. */
+export const wishes = sqliteTable('wishes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  customerId: integer('customer_id').notNull().unique().references(() => customers.id, { onDelete: 'cascade' }),
+  sellerId: integer('seller_id').references(() => users.id),
+  budget: integer('budget'),
+  status: text('status', { enum: WISH_STATUSES }).notNull().default('open'),
+  /** YYYY-MM-DD, compared with berlinDay(). */
+  callbackOn: text('callback_on'),
+  note: text('note').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+});
+
+/** The 1-3 catalogue cars of a wish; position is 0-2. */
+export const wishCars = sqliteTable('wish_cars', {
+  wishId: integer('wish_id').notNull().references(() => wishes.id, { onDelete: 'cascade' }),
+  carId: integer('car_id').notNull().references(() => cars.id),
+  position: integer('position').notNull(),
+}, (t) => [primaryKey({ columns: [t.wishId, t.carId] })]);

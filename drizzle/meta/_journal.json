@@ -64,6 +64,13 @@
       "when": 1798119302253,
       "tag": "0008_short_stone_men",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798145390896,
+      "tag": "0009_shallow_praxagora",
+      "breakpoints": true
     }
   ]
 }

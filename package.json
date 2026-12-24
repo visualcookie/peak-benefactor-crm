@@ -18,6 +18,7 @@
     "db:studio": "drizzle-kit studio",
     "import:cars": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-cars.js",
     "import:boerse": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-boerse.js",
+    "import:merkliste": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-wishes.js",
     "import:images": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-images.js"
   },
   "dependencies": {

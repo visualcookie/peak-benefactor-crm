@@ -82,6 +82,8 @@ export type { Tuning } from '../../../src/domain/rules.ts';
 import type { Tuning } from '../../../src/domain/rules.ts';
 export type { SaleStatus } from '../../../src/domain/rules.ts';
 import type { SaleStatus } from '../../../src/domain/rules.ts';
+export type { WishStatus } from '../../../src/domain/rules.ts';
+import type { WishStatus } from '../../../src/domain/rules.ts';
 export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface User { id: number; name: string; email: string; role: Role; active?: boolean }
@@ -136,6 +138,20 @@ export interface Customer {
   avgDiscount: number | null; lastPurchase: string | null; plates: string[];
 }
 /** GET /api/customers/:id */
-export interface CustomerDetail extends Customer { sales: Sale[] }
+export interface CustomerDetail extends Customer { sales: Sale[]; wish: Wish | null }
+
+/**
+ * A Merkliste entry. Imported entries may have no cars and no seller. A removed car keeps its name and
+ * is never available. callbackOn is YYYY-MM-DD (Berlin day); due says why the client should be called now.
+ */
+export interface Wish {
+  id: number; customerId: number; customerName: string; phone: string;
+  sellerId: number | null; sellerName: string | null;
+  cars: { id: number; name: string; available: boolean }[];
+  budget: number | null; status: WishStatus; callbackOn: string | null; note: string; createdAt: string;
+  due: 'callback' | 'available' | null;
+}
+/** GET /api/merkliste: due entries first, then the longest waiting; mostWanted counts open entries. */
+export interface WishList { entries: Wish[]; mostWanted: { carId: number; name: string; count: number }[] }
 
 export interface Settings { catalogMarkup: number }

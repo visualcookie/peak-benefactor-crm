@@ -43,6 +43,7 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
    Cars done: `npm run import:cars -- <Gesamtsortiment 2.0.csv> [--dry-run]` (`src/import/`).
    Pictures done: `npm run import:images -- <graphics app URL>`.
    Börse done: `npm run import:boerse -- <Autobörse.csv> [--dry-run]` (`src/import/boerse-sheet.ts`, `import-boerse.ts`).
+   Merkliste done: `npm run import:merkliste -- <Reservierungen 2.0.csv> [--dry-run]` (`src/import/wishes-sheet.ts`, `import-wishes.ts`); re-running merges into existing entries.
    `import:cars` maps Sondermodell → special, Börse → exchange; re-running it moves cars that are `none` today.
    Still open: showroom units (tab "Aussteller"), this week's catalogue, users and sales.
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.

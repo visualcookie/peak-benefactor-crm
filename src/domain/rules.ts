@@ -6,6 +6,24 @@ export const unitOnly = (category: Category) => category === "special" || catego
 
 export const TUNINGS = ["stock", "stage1", "stage2", "stage3", "stage4"] as const;
 export type Tuning = (typeof TUNINGS)[number];
+
+export const WISH_STATUSES = ["open", "contacted", "sold", "cancelled"] as const;
+export type WishStatus = (typeof WISH_STATUSES)[number];
+export const wishOpen = (status: WishStatus) => status === "open" || status === "contacted";
+
+/** A catalogue car can be sold now: a free showroom unit, or a regular car in this week's catalogue. */
+export const carAvailable = (c: { category: Category; inWeek: boolean; freeUnits: number }) =>
+  c.freeUnits > 0 || (c.inWeek && !unitOnly(c.category));
+
+/** Why a wish is due for a call: its callback day has come, or a wished car is available and no later callback is set. */
+export function wishDue(
+  w: { status: WishStatus; callbackOn: string | null; anyAvailable: boolean },
+  today: string,
+): "callback" | "available" | null {
+  if (!wishOpen(w.status)) return null;
+  if (w.callbackOn !== null) return w.callbackOn <= today ? "callback" : null;
+  return w.anyAvailable ? "available" : null;
+}
 /**
  * reserved: the customer pays later, or the sale waits for approval (48 h, see RESERVATION_MS).
  * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),

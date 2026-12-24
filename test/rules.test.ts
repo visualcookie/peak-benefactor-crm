@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  berlinDay, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, type PoolSale, type SaleCheck,
+  berlinDay, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishDue, type PoolSale, type SaleCheck,
 } from '../src/domain/rules.ts';
 
 const sale = (o: Partial<PoolSale>): PoolSale => ({
@@ -158,4 +158,22 @@ test('10 % off via the percent field needs approval, 9.9 % does not', () => {
   const below = check(discountedPrice(265_000, 9.9));
   assert.ok(ten.ok && ten.approval === 'pending');
   assert.ok(below.ok && below.approval === 'none');
+});
+
+test('a car is available with a free unit, or as a regular car in the week', () => {
+  assert.equal(carAvailable({ category: 'exchange', inWeek: false, freeUnits: 1 }), true);
+  assert.equal(carAvailable({ category: 'core', inWeek: true, freeUnits: 0 }), true);
+  assert.equal(carAvailable({ category: 'special', inWeek: true, freeUnits: 0 }), false);
+  assert.equal(carAvailable({ category: 'core', inWeek: false, freeUnits: 0 }), false);
+});
+
+test('a wish is due when its callback day has come, or when a car is there and no later callback is set', () => {
+  const today = '2026-12-24';
+  assert.equal(wishDue({ status: 'open', callbackOn: null, anyAvailable: true }, today), 'available');
+  assert.equal(wishDue({ status: 'open', callbackOn: null, anyAvailable: false }, today), null);
+  assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-27', anyAvailable: true }, today), null);
+  assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-24', anyAvailable: false }, today), 'callback');
+  assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-20', anyAvailable: true }, today), 'callback');
+  assert.equal(wishDue({ status: 'sold', callbackOn: '2026-12-20', anyAvailable: true }, today), null);
+  assert.equal(wishDue({ status: 'cancelled', callbackOn: null, anyAvailable: true }, today), null);
 });
