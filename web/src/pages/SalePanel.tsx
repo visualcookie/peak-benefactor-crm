@@ -189,7 +189,7 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
       {errors.unit && <p className="text-xs text-red-300">{errors.unit}</p>}
       {car.units.length <= 1 && newOrderHint && !sellsUnit && <p className="text-xs text-white/45">{newOrderHint}</p>}
 
-      {car.businessPrice !== null && (
+      {car.businessPrice !== null && car.category !== 'exchange' && (
         <div className={`${panel} flex flex-col gap-2.5 px-3.5 py-3`}>
           <Switch checked={business} onCheckedChange={chooseBusiness}>
             Gewerbepreis <span className="tabular-nums text-white/45">{money(car.businessPrice)}</span>

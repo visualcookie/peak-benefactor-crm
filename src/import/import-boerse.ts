@@ -49,7 +49,8 @@ for (const row of rows) {
     notes.push('category: none → exchange');
   }
   if (!notes.length) continue;
-  changed.push(`${row.name} (${notes.join(', ')})`);
+  const hidden = old.removedAt ? ' (entfernt)' : '';
+  changed.push(`${row.name}${hidden} (${notes.join(', ')})`);
   statements.push(db.update(cars).set(set).where(eq(cars.name, row.name)));
 }
 

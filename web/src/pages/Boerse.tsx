@@ -15,7 +15,7 @@ type Filter = 'all' | 'available';
 function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void }) {
   const { act, busy } = useAct();
   const [draft, setDraft] = useState<UnitDraft>({
-    cost: car.costPrice, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin / 10,
+    cost: car.costPrice, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin > 0 ? car.margin / 10 : null,
   });
   const [errors, setErrors] = useState<UnitErrors>({});
   const set = <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => {
@@ -105,7 +105,8 @@ export function Boerse() {
                           {car.units.map((u) => (
                             <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               <UnitTags unit={u} />
-                              <span className="ml-auto tabular-nums text-white">VK {money(u.listPrice)}</span>
+                              <span className="ml-auto tabular-nums text-white/60">EK {money(u.costPrice)}</span>
+                              <span className="tabular-nums text-white">VK {money(u.listPrice)}</span>
                             </li>
                           ))}
                         </ul>

@@ -68,7 +68,7 @@ export function CarCard({ car, selected, onSelect }: { car: CatalogCar; selected
             </p>
           </div>
           <span className="flex shrink-0 flex-col items-end pt-0.5">
-            {gone ? <span className="text-sm font-semibold text-white/55">Ausverkauft</span>
+            {gone ? <span className="text-sm text-white/40">–</span>
               : range ? <span className="text-sm font-semibold tabular-nums text-gold">{unitPriceText(range)}</span>
               : <span className={`text-sm font-semibold tabular-nums ${car.restock ? 'text-red-200' : 'text-gold'}`}>{money(car.listPrice)}</span>}
             {car.restock && <span className="text-[11px] tabular-nums text-white/45">inkl. {money(car.restockShare)} Restock</span>}

@@ -1163,7 +1163,7 @@ describe('showroom unit details', () => {
     assert.equal(res.body.message, 'Bitte das Kennzeichen angeben.');
     const ok = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 13_000, plate: ' ls 9 ' }));
     assert.equal(ok.status, 201, JSON.stringify(ok.body));
-    assert.equal((await saleById(ok.body.id)).plate, 'ls 9');
+    assert.equal((await saleById(ok.body.id)).plate, 'LS 9');
   });
 
   test('a Sondermodell is sold only as a unit, also by management', async () => {
@@ -1187,6 +1187,16 @@ describe('showroom unit details', () => {
     const stored = await saleById(res.body.id);
     assert.equal(stored.listPrice, 132_000);
     assert.equal(stored.costPrice, 120_000);
+  });
+
+  test('a Börse unit has no Gewerbepreis', async () => {
+    const carId = await addCar({ name: 'Börse Gewerbe Car', category: 'exchange', costPrice: 10_000, margin: 0, businessPrice: 14_000 });
+    assert.equal((await addUnit(carId, 10_000, { margin: 300 })).status, 204);
+    const [unit] = await unitsOf(carId);
+    const res = await call(anna, 'POST', '/api/sales',
+      sale(carId, { showroomUnitId: unit.id, salePrice: 14_000, businessPrice: true, licenceShown: true }));
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Kein Gewerbepreis für Börsenfahrzeuge.');
   });
 
   test('a unit-only car in the week sells out without restock', async () => {

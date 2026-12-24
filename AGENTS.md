@@ -24,9 +24,10 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
 - Sondermodell (`special`) and Börse (`exchange`) cars are sold only as showroom units, never ordered or restocked
   (no quota, no catalogue order, also not by management). They may be in the week while a unit is free;
-  sold out they stay faded "Ausverkauft" for salesmen. Units are priced from their own EK and margin.
+  sold out they stay faded "Ausverkauft" for salesmen. Börse units are priced from their own EK and margin, other units from their own EK
+  (Sondermodell: plus the model's margin; regular units sell at the model's VK Woche). No Gewerbepreis on Börse cars.
 - Selling a unit needs no approval; only a discount from 10 % does.
-- Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes them over.
+- Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes over the unit's Kennzeichen.
 - Ankauf (second-hand purchase): management only, added as a unit with the purchase price as EK and
   `usedPurchase` (tag "Ankauf"). No special EK on the sale form.
 - Börse page `/boerse` (`GET /api/boerse`, everyone); management adds a won unit there ("Ersteigert").

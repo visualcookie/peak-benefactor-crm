@@ -92,7 +92,8 @@ Earlier app choices: a Python app and PocketBase were dropped in favour of NestJ
 ## Management screens
 Sales and profit per person with date filter, pool and shares, payout history,
 approvals, weekly catalogue (pick cars, runs Monday to Monday), car list with
-prices, showroom cars, users and invites.
+prices, showroom cars, Börse (models that can come up at the auction; management adds a
+won unit with "Ersteigert"), users and invites.
 
 ## Language
 Screens in German, like the sheet. Code and comments in English.

@@ -125,7 +125,9 @@ export function Cars() {
                       <CarThumb car={car} />
                     </td>
                     <td className={td}>
-                      {management ? (
+                      {car.category === 'exchange' ? (
+                      <td className={`${td} text-right text-white/50`}>je Fahrzeug</td>
+                    ) : management ? (
                         <a href={`/fahrzeuge/${car.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(car); }}
                           className="font-medium text-white hover:text-gold focus-visible:text-gold">{car.name}</a>
                       ) : <span className="font-medium text-white">{car.name}</span>}

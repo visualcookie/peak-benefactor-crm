@@ -199,7 +199,7 @@ export function CarEdit() {
                     <div className="text-xs text-white/50">VK Katalog</div>
                     <div className="font-display text-3xl text-white tabular-nums">{liveCatalog === null ? '—' : money(liveCatalog)}</div>
                     <div className="text-[11px] text-white/40">
-                      {liveCatalog === null ? 'Ohne Kategorie kein Katalogpreis.' : `EK + ${percent(markup)}, aufgerundet auf 10.000 $`}
+                      {form.category === 'none' ? 'Ohne Kategorie kein Katalogpreis.' : `EK + ${percent(markup)}, aufgerundet auf 10.000 $`}
                     </div>
                   </div>
                 )}

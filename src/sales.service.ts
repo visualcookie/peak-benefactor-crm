@@ -53,8 +53,11 @@ export class SalesService {
       if (input.showroomUnitId && !unit) throw new ConflictException('Aussteller ist nicht mehr verfügbar.');
       // A paid showroom unit is already at the dealership; it brings its own Kennzeichen (old units have none).
       const requested = input.status === 'paid' ? paidStatus(Boolean(unit)) : input.status;
-      const plate = (input.plate ?? '').trim() || (unit?.plate ?? '');
+      const plate = (input.plate ?? '').trim().toUpperCase() || (unit?.plate ?? '');
       if (needsPlate(requested) && !plate) throw new BadRequestException(PLATE_MISSING);
+      if (input.businessPrice && car.category === 'exchange') {
+        throw new BadRequestException('Kein Gewerbepreis für Börsenfahrzeuge.');
+      }
       if (input.businessPrice && car.businessPrice === null) {
         throw new BadRequestException('Kein Gewerbepreis für dieses Fahrzeug.');
       }
@@ -155,7 +158,7 @@ export class SalesService {
         if (sale.approval === 'rejected') throw new ConflictException('Die Leitung hat abgelehnt.');
       }
 
-      const plate = plateInput === undefined ? sale.plate : plateInput.trim();
+      const plate = plateInput === undefined ? sale.plate : plateInput.trim().toUpperCase();
       if (needsPlate(status) && !plate) throw new BadRequestException(PLATE_MISSING);
       // A showroom unit is already in our garage: nobody picks it up at the port.
       const pickup = !pickedUp(status)
