@@ -86,8 +86,8 @@ Management must see which models can come up at the Börse (the sheet tab "Autob
 - Management can add a unit-only car to the week only while it has a free unit (the API refuses
   otherwise: "Kein freies Fahrzeug vorhanden."). The quota field is hidden for them; the row shows
   "N frei" instead.
-- Once the last unit is sold the car stays in the week grid, faded, as "ausverkauft" (no restock
-  price, unlike regular cars).
+- Once the last unit is sold a Sondermodell stays in the week grid, faded, as "ausverkauft" (no
+  restock price, unlike regular cars). A Börse car is no longer shown in Verkaufen (user, 2026-12-24).
 
 ### Ankauf (a showroom unit)
 - `showroom_units.usedPurchase` (boolean, default false), set in the unit form with a checkbox

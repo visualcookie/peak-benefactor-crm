@@ -121,7 +121,8 @@ Folder layout, component library, styling, exact table design.
 Details: `2026-12-24-special-and-exchange-cars-design.md`.
 - Categories `special` (Sondermodell) and `exchange` (Börse) are sold only as showroom units: never
   ordered, no quota, no restock, also not by management. They may be in the week while a unit is
-  free; when the last one is sold they show as "Ausverkauft".
+  free; when the last one is sold a Sondermodell shows as "Ausverkauft" and a Börse car is no longer
+  shown in Verkaufen.
 - Every unit has a Kennzeichen and a Tuningstand (Serie, Stufe 1-4). A Börse or Sondermodell unit is
   priced from its own EK and margin (the EK varies per unit).
 - Ankauf: a car of our range bought second-hand is added by management only (they hold the account)

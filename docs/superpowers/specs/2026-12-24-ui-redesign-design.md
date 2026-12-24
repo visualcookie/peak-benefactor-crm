@@ -112,8 +112,8 @@ Unknown addresses show a "Seite nicht gefunden" page with a link back.
   (management) Auf Anfrage. Opens on Wochensortiment when it has cars.
 - A grid of cards: 16:9 picture, name, maker, list price, and a badge: "Woche · noch 2/5",
   "Kontingent erschöpft", "Aussteller vor Ort" (with how many), or "Auf Anfrage".
-  Cars a salesman cannot sell are not shown to them, except a Sondermodell/Börse car in the week
-  that is sold out: it stays faded as "Ausverkauft" and cannot be opened.
+  Cars a salesman cannot sell are not shown to them, except a Sondermodell in the week that is
+  sold out: it stays faded as "Ausverkauft" and cannot be opened. A sold-out Börse car is not shown.
 - Clicking a card opens the sale form in a panel on the right and puts the car in the address,
   so back closes it. The form is the current one, restyled: showroom unit choice (by purchase
   date when there are several; each unit shows Kennzeichen, Tuningstand, a tag "Ankauf" and, for

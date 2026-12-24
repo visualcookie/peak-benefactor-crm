@@ -7,6 +7,7 @@ import { Empty, ErrorState, Loading, PageHeader, Segmented, type SegmentOption }
 import { input } from '../ui/styles.ts';
 import { CarCard, onRequest, orderable, sellable } from './CarCard.tsx';
 import { SalePanel } from './SalePanel.tsx';
+import { soldOut } from './UnitParts.tsx';
 
 type Filter = 'alle' | 'woche' | 'lager' | 'anfrage';
 const FILTERS: Filter[] = ['alle', 'woche', 'lager', 'anfrage'];
@@ -47,9 +48,11 @@ export function Sell() {
   const catalog = data ?? (lastCatalog?.userId === user.id ? lastCatalog.cars : undefined);
 
   // Salesmen see what they can sell (restocks included); management also sees cars on request.
-  // A Sondermodell or Börse car without a unit cannot be ordered: shown only while in the week (as sold out).
+  // A Sondermodell without a unit cannot be ordered: shown only while in the week (as sold out).
+  // A Börse car without a unit is gone (every unit is a single auction car).
   const visible = useMemo(
-    () => (catalog ?? []).filter((car) => sellable(car) || (management && onRequest(car))),
+    () => (catalog ?? []).filter((car) => !(car.category === 'exchange' && soldOut(car))
+      && (sellable(car) || (management && onRequest(car)))),
     [catalog, management],
   );
 
