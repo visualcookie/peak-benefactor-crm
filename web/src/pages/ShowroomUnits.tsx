@@ -1,37 +1,12 @@
 import { useState } from 'react';
-import { TUNINGS, unitOnly, unitPrice, type Tuning } from '../../../src/domain/rules.ts';
+import { unitOnly, unitPrice } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar } from '../lib/api.ts';
-import { date, money, TUNING } from '../lib/format.ts';
+import { date, money } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox, Empty } from '../ui/display.tsx';
-import { NumberField, Select, TextField } from '../ui/fields.tsx';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
-import { MarginPriceFields, UnitTags } from './UnitParts.tsx';
-
-const TUNING_OPTIONS = TUNINGS.map((value) => ({ value, label: TUNING[value] }));
-/** Kennzeichen as stored by the API (upper case, at most 12 characters). */
-const PLATE_MAX = 12;
-
-interface Draft {
-  cost: number | null; plate: string; tuning: Tuning; usedPurchase: boolean;
-  /** Börse only: the unit's own margin in percent as typed (22.5). */
-  margin: number | null;
-}
-type DraftErrors = Partial<Record<'cost' | 'plate' | 'margin', string>>;
-
-function validate(d: Draft, exchange: boolean): DraftErrors {
-  const errors: DraftErrors = {};
-  if (d.cost === null) errors.cost = 'Bitte einen EK eingeben.';
-  else if (d.cost < 0) errors.cost = 'Der EK darf nicht negativ sein.';
-  if (!d.plate.trim()) errors.plate = 'Bitte das Kennzeichen angeben.';
-  if (exchange) {
-    if (d.margin === null) errors.margin = 'Bitte eine Marge angeben.';
-    else if (d.margin < 0) errors.margin = 'Der VK liegt unter dem EK.';
-    else if (d.margin > 1000) errors.margin = 'Höchstens 1.000 %.';
-  }
-  return errors;
-}
+import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type UnitErrors } from './UnitParts.tsx';
 
 /** The car's free showroom units (Aussteller): add and remove. Each has a Kennzeichen and a Tuningstand. */
 export function ShowroomUnits({ car }: { car: CatalogCar }) {
@@ -39,12 +14,12 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
   const confirm = useConfirm();
   const only = unitOnly(car.category);
   const exchange = car.category === 'exchange';
-  const fresh = (): Draft => ({ cost: car.costPrice ?? null, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin / 10 });
+  const fresh = (): UnitDraft => ({ cost: car.costPrice ?? null, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin / 10 });
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState<Draft>(fresh);
-  const [errors, setErrors] = useState<DraftErrors>({});
+  const [draft, setDraft] = useState<UnitDraft>(fresh);
+  const [errors, setErrors] = useState<UnitErrors>({});
 
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+  const set = <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
   };
@@ -56,14 +31,10 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
   };
 
   const add = async () => {
-    const found = validate(draft, exchange);
+    const found = validateUnit(draft, exchange);
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
-    const ok = await act(() => api('showroom', 'POST', {
-      carId: car.id, costPrice: Math.round(draft.cost!), plate: draft.plate.trim().toUpperCase(), tuning: draft.tuning,
-      margin: exchange ? Math.round(draft.margin! * 10) : undefined,
-      usedPurchase: draft.usedPurchase,
-    }), 'Aussteller hinzugefügt.');
+    const ok = await act(() => api('showroom', 'POST', unitBody(car.id, draft, exchange)), 'Aussteller hinzugefügt.');
     if (ok) setAdding(false);
   };
 
@@ -93,24 +64,9 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
       {adding && (
         <form onSubmit={(e) => { e.preventDefault(); void add(); }} noValidate
           className="mb-4 flex flex-col gap-3 rounded-[4px] border border-gold/25 bg-gold/[0.04] p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <NumberField label="EK" value={draft.cost} onValueChange={(v) => set('cost', v)} min={0} step={1000} suffix="$"
-              error={errors.cost} required hint={draft.usedPurchase ? 'Bei Ankauf: der Ankaufspreis.' : undefined} />
-            <TextField label="Kennzeichen" name="unitPlate" value={draft.plate} maxLength={PLATE_MAX} autoComplete="off" required
-              onChange={(e) => set('plate', e.target.value.toUpperCase())} error={errors.plate} />
-            <Select label="Tuningstand" value={draft.tuning} onValueChange={(v) => set('tuning', v)} options={TUNING_OPTIONS} />
-            {!exchange && (
-              <div className="flex flex-col justify-end gap-0.5 pb-1">
-                <span className="text-xs text-white/50">VK</span>
-                <span className="font-semibold tabular-nums text-white">{preview === null ? '—' : money(preview)}</span>
-                <span className="text-[11px] text-white/40">{only ? 'EK + Marge des Modells' : 'VK Woche des Modells'}</span>
-              </div>
-            )}
-          </div>
-          {exchange && (
-            <MarginPriceFields costPrice={draft.cost} margin={draft.margin} error={errors.margin}
-              onMarginChange={(m) => set('margin', m)} />
-          )}
+          <UnitFields draft={draft} set={set} errors={errors} exchange={exchange} preview={preview}
+            previewHint={only ? 'EK + Marge des Modells' : 'VK Woche des Modells'} costLabel="EK"
+            costHint={draft.usedPurchase ? 'Bei Ankauf: der Ankaufspreis.' : undefined} />
           <Checkbox checked={draft.usedPurchase} onCheckedChange={(c) => set('usedPurchase', c)} name="usedPurchase">
             Ankauf (gebraucht)
           </Checkbox>

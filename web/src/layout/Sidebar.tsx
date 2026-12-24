@@ -11,6 +11,7 @@ const SALES: Item[] = [
   { to: '/verkaufen', label: 'Verkaufen' },
   { to: '/fahrzeuge', label: 'Fahrzeuge' },
   { to: '/kunden', label: 'Kunden' },
+  { to: '/boerse', label: 'Börse' },
 ];
 
 function Group({ title, items, onNavigate }: { title: string; items: Item[]; onNavigate?: () => void }) {

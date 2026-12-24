@@ -86,6 +86,12 @@ export class AdminController {
     return user.role === 'management' || all === '1' ? entries : entries.filter(sellableBySalesman);
   }
 
+  /** All Börse cars with their free units, for everyone: salesmen see what is available even without a unit. */
+  @Get('boerse')
+  async exchange() {
+    return (await this.catalog.entries()).filter((c) => c.category === 'exchange');
+  }
+
   /** A new car. A removed car with the same name is restored with the new values (its sales stay with it). */
   @Management() @Post('cars')
   async addCar(@Body() body: CarDto) {

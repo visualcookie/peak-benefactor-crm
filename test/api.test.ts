@@ -1230,6 +1230,18 @@ describe('showroom unit details', () => {
     assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, {})).status, 204);
   });
 
+  test('everyone sees the Börse list', async () => {
+    const carId = await addCar({ name: 'Börse List Car', category: 'exchange', costPrice: 10_000, margin: 0 });
+    const other = await addCar({ name: 'Not Börse List Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await addUnit(carId, 10_000, { margin: 100 })).status, 204);
+    const res = await call(anna, 'GET', '/api/boerse');
+    assert.equal(res.status, 200);
+    assert.ok(res.body.length > 0);
+    assert.ok(res.body.every((c: any) => c.category === 'exchange'));
+    assert.equal(res.body.find((c: any) => c.id === carId).units.length, 1);
+    assert.ok(!res.body.some((c: any) => c.id === other));
+  });
+
   test('a rejected unit sale frees the unit and never took quota', async () => {
     // VK Woche 13 000; 15 % off is 11 050, above the unit's EK.
     const carId = await addCar({ name: 'Reject Unit Car', category: 'core', costPrice: 10_000, margin: 300 });

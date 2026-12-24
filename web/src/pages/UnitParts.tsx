@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { unitOnly, weekPrice } from '../../../src/domain/rules.ts';
+import { TUNINGS, unitOnly, weekPrice, type Tuning } from '../../../src/domain/rules.ts';
 import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { money, TUNING } from '../lib/format.ts';
-import { NumberField } from '../ui/fields.tsx';
+import { NumberField, Select, TextField } from '../ui/fields.tsx';
 
 /** A Sondermodell or Börse car without a free unit: it cannot be sold (no restock, no order). */
 export const soldOut = (car: CatalogCar) => unitOnly(car.category) && car.units.length === 0;
@@ -82,5 +82,69 @@ export function MarginPriceFields({ costPrice, margin, onMarginChange, error }: 
       </div>
       <p className="text-xs text-white/45">EK + Marge, aufgerundet auf 1.000 $</p>
     </div>
+  );
+}
+
+const TUNING_OPTIONS = TUNINGS.map((value) => ({ value, label: TUNING[value] }));
+/** Kennzeichen as stored by the API (upper case, at most 12 characters). */
+const PLATE_MAX = 12;
+
+/** The form values of a new showroom unit (Aussteller, Ankauf or Ersteigert). */
+export interface UnitDraft {
+  cost: number | null; plate: string; tuning: Tuning; usedPurchase: boolean;
+  /** Börse only: the unit's own margin in percent as typed (22.5). */
+  margin: number | null;
+}
+export type UnitErrors = Partial<Record<'cost' | 'plate' | 'margin', string>>;
+
+export function validateUnit(d: UnitDraft, exchange: boolean): UnitErrors {
+  const errors: UnitErrors = {};
+  if (d.cost === null) errors.cost = 'Bitte einen EK eingeben.';
+  else if (d.cost < 0) errors.cost = 'Der EK darf nicht negativ sein.';
+  if (!d.plate.trim()) errors.plate = 'Bitte das Kennzeichen angeben.';
+  if (exchange) {
+    if (d.margin === null) errors.margin = 'Bitte eine Marge angeben.';
+    else if (d.margin < 0) errors.margin = 'Der VK liegt unter dem EK.';
+    else if (d.margin > 1000) errors.margin = 'Höchstens 1.000 %.';
+  }
+  return errors;
+}
+
+/** The request body of POST /api/showroom for a validated draft. */
+export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
+  carId, costPrice: Math.round(d.cost!), plate: d.plate.trim().toUpperCase(), tuning: d.tuning,
+  margin: exchange ? Math.round(d.margin! * 10) : undefined,
+  usedPurchase: d.usedPurchase,
+});
+
+/**
+ * EK, Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
+ * other units show the VK `preview` the model's rules give.
+ */
+export function UnitFields({ draft, set, errors, exchange, preview, previewHint, costLabel, costHint }: {
+  draft: UnitDraft; set: <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => void; errors: UnitErrors;
+  exchange: boolean; preview?: number | null; previewHint?: string; costLabel: string; costHint?: string;
+}) {
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <NumberField label={costLabel} value={draft.cost} onValueChange={(v) => set('cost', v)} min={0} step={1000} suffix="$"
+          error={errors.cost} required hint={costHint} />
+        <TextField label="Kennzeichen" name="unitPlate" value={draft.plate} maxLength={PLATE_MAX} autoComplete="off" required
+          onChange={(e) => set('plate', e.target.value.toUpperCase())} error={errors.plate} />
+        <Select label="Tuningstand" value={draft.tuning} onValueChange={(v) => set('tuning', v)} options={TUNING_OPTIONS} />
+        {!exchange && (
+          <div className="flex flex-col justify-end gap-0.5 pb-1">
+            <span className="text-xs text-white/50">VK</span>
+            <span className="font-semibold tabular-nums text-white">{preview == null ? '—' : money(preview)}</span>
+            {previewHint && <span className="text-[11px] text-white/40">{previewHint}</span>}
+          </div>
+        )}
+      </div>
+      {exchange && (
+        <MarginPriceFields costPrice={draft.cost} margin={draft.margin} error={errors.margin}
+          onMarginChange={(m) => set('margin', m)} />
+      )}
+    </>
   );
 }
