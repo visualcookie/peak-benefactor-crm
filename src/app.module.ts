@@ -14,12 +14,14 @@ import { CustomersService } from './customers/customers.service.js';
 import { SalesController } from './sales.controller.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
+import { WishesController } from './wishes/wishes.controller.js';
+import { WishesService } from './wishes/wishes.service.js';
 
 @Module({
   imports: [
     DrizzleModule.forRoot({ drizzle, connection: process.env.DATABASE_URL ?? 'file:./data/benefactor.db' }),
   ],
-  controllers: [AuthController, SalesController, AdminController, ImagesController, CustomersController],
-  providers: [AuthService, MailService, CatalogService, SalesService, SettingsService, CustomersService, { provide: APP_GUARD, useClass: AuthGuard }],
+  controllers: [AuthController, SalesController, AdminController, ImagesController, CustomersController, WishesController],
+  providers: [AuthService, MailService, CatalogService, SalesService, SettingsService, CustomersService, WishesService, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}

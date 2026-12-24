@@ -3,6 +3,7 @@ import { IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { SessionUser } from '../auth/auth.service.js';
 import { CurrentUser, Management } from '../auth/guard.js';
 import { SalesService } from '../sales.service.js';
+import { WishesService } from '../wishes/wishes.service.js';
 import { CustomersService } from './customers.service.js';
 
 const given = (_: unknown, v: unknown) => v !== undefined;
@@ -15,7 +16,11 @@ class CustomerDto {
 /** Customers for everyone: salesmen see the same as management, to judge a loyal customer. */
 @Controller('api/customers')
 export class CustomersController {
-  constructor(private readonly customers: CustomersService, private readonly sales: SalesService) {}
+  constructor(
+    private readonly customers: CustomersService,
+    private readonly sales: SalesService,
+    private readonly wishes: WishesService,
+  ) {}
 
   @Get()
   list() {
@@ -25,7 +30,7 @@ export class CustomersController {
   @Get(':id')
   async get(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     const customer = await this.customers.get(id);
-    return { ...customer, sales: await this.sales.list(user, { customerId: id }) };
+    return { ...customer, sales: await this.sales.list(user, { customerId: id }), wish: await this.wishes.forCustomer(id) };
   }
 
   /** Management only: it cannot be undone (the sales stay). */

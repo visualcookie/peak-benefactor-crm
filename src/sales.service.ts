@@ -11,6 +11,7 @@ import {
   checkSale, computePool, countsForPool, holdsCar, listPrice as carListPrice, needsPlate, paidStatus, pickedUp, PLATE_MISSING,
   RESERVATION_MS, reservationExpired, SaleStatus, unitOnly, weekStart,
 } from './domain/rules.js';
+import { WishesService } from './wishes/wishes.service.js';
 
 export interface NewSale {
   carId: number;
@@ -35,6 +36,7 @@ export class SalesService {
     @InjectDrizzle() private readonly db: Database,
     private readonly catalog: CatalogService,
     private readonly customers: CustomersService,
+    private readonly wishes: WishesService,
   ) {}
 
   /** Runs money-relevant writes one after another (the app is a single instance). */
@@ -113,6 +115,8 @@ export class SalesService {
         restock: check.restock,
         createdAt: new Date(now).toISOString(),
       }).returning({ id: sales.id, approval: sales.approval });
+      // The client's Merkliste entry for this car is done (a later rejection doesn't reopen it).
+      await this.wishes.markSold(customer.id, car.id);
       return row;
     });
   }

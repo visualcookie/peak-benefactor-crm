@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router';
-import { useApi, type Sale } from '../lib/api.ts';
+import { useApi, type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { useAct } from '../ui/overlays.tsx';
@@ -11,6 +11,7 @@ const SALES: Item[] = [
   { to: '/verkaufen', label: 'Verkaufen' },
   { to: '/fahrzeuge', label: 'Fahrzeuge' },
   { to: '/kunden', label: 'Kunden' },
+  { to: '/merkliste', label: 'Merkliste' },
   { to: '/boerse', label: 'Börse' },
 ];
 
@@ -71,8 +72,12 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
   const open = (s: Sale) => s.status === 'reserved' && !s.reservationExpired;
   const pending = sales.data?.filter((s) => open(s) && s.approval === 'pending').length ?? 0;
   const approved = sales.data?.filter((s) => open(s) && s.approval === 'approved' && s.sellerId === user.id).length ?? 0;
+  // Everyone: their own Merkliste clients to call now (a wished car is there, or a callback is due).
+  const wishes = useApi<WishList>('merkliste');
+  const toCall = wishes.data?.entries.filter((w) => w.due !== null && w.sellerId === user.id).length ?? 0;
   const verkauf = SALES.map((item) => item.to === '/'
-    ? { ...item, badge: approved, badgeTitle: 'Freigegeben – Kunde kontaktieren' } : item);
+    ? { ...item, badge: approved, badgeTitle: 'Freigegeben – Kunde kontaktieren' }
+    : item.to === '/merkliste' ? { ...item, badge: toCall, badgeTitle: 'Jetzt anrufen' } : item);
   const leitung: Item[] = [
     { to: '/freigaben', label: 'Freigaben', badge: pending },
     { to: '/buchhaltung', label: 'Buchhaltung' },
@@ -80,7 +85,7 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
     { to: '/team', label: 'Team' },
   ];
 
-  const waiting = pending + approved;
+  const waiting = pending + approved + toCall;
   const full = (
     <div className="flex h-full w-64 flex-col">
       <div className="px-4 pt-6 pb-8">
@@ -110,7 +115,7 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
       <div inert={!collapsed} className={`absolute inset-y-0 left-0 flex w-14 flex-col items-center gap-4 pt-6 transition-opacity duration-150 ${
         collapsed ? 'opacity-100 delay-100' : 'opacity-0'}`}>
         {waiting > 0 && (
-          <span title={management ? 'Offene Freigaben und Reservierungen' : 'Freigegeben – Kunde kontaktieren'}
+          <span title={management ? 'Offene Freigaben, Reservierungen und Kunden zum Anrufen' : 'Freigegeben oder jetzt anrufen – Kunden kontaktieren'}
             className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink">{waiting}</span>
         )}
       </div>

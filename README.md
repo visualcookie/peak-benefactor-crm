@@ -44,6 +44,15 @@ cars with margin 0 (each unit gets its own margin when it is added); existing ca
 name and, if they have no category, "Börse". Cars removed from the list are marked `(entfernt)`.
 In Docker: `node dist/import/import-boerse.js /app/data/file.csv`.
 
+## Import the Merkliste
+Export the tab "Reservierungen 2.0" as CSV and run `npm run import:merkliste -- path/to/file.csv --dry-run`, then
+without `--dry-run`. Import the cars first: the Wunschautos are matched with the catalogue by name (case and spaces
+do not matter). Columns are found by their header (`Kunde`, `Wunschauto 1-3`, ...), so the title and counter rows
+above it do not matter. Names not in the catalogue are added to the note as `Nicht im Katalog: ...` and listed in the
+report; sellers are matched by name, unknown ones are left empty. Clients are found by name or created. A client who
+already has an entry gets the new cars merged into it (up to 3); running the import twice therefore changes
+nothing. Rows without a known car and without a note are skipped. In Docker: `node dist/import/import-wishes.js /app/data/file.csv`.
+
 ## Car pictures
 Pictures live in `data/images/cars` (`IMAGES_DIR` overrides `data/images`) and are served at `/media/cars/`.
 Copy them once from the graphics app: `npm run import:images -- https://benefactor-gfx.sloth.sh`
