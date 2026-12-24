@@ -14,7 +14,8 @@ purchase prices, email invites, import of existing data.
 
 ## Not in version 1
 Reservations, expenses/salaries/rent, weekly and monthly company result, discount
-cards, partners, Autoboerse. A skipped question led to this default; say if one must be in.
+cards, partners, a full Autobörse (bids, auction dates; only a basic Börse view and units exist, see
+`2026-12-24-special-and-exchange-cars-design.md`). A skipped question led to this default; say if one must be in.
 
 ## Stack
 - NestJS (TypeScript) API, React screens served by the same app
@@ -50,11 +51,12 @@ Earlier app choices: a Python app and PocketBase were dropped in favour of NestJ
   A sold showroom unit starts at Am Autohaus. Status changes stay possible after a payout.
   Am Autohaus needs a Kennzeichen: whoever presses "Vom Hafen abgeholt" enters it, and the CRM
   records who picked the car up and when (shown to management only, as a control). Going back
-  before Am Autohaus clears the pickup. A sold showroom unit needs the Kennzeichen in the sale form.
+  before Am Autohaus clears the pickup. A showroom unit has its Kennzeichen and Tuningstand from the day it is added, so the sale form
+  never asks for them.
 
 ### Reservations (decided 2026-12-24)
 - New first status **Reserviert**: the customer pays later. The sale form offers "Bezahlt" or
-  "Reservieren (48 h)"; a sale that needs approval (Rabatt from 10 %, Aussteller) is always reserved.
+  "Reservieren (48 h)"; a sale that needs approval (Rabatt from 10 %) is always reserved.
   Sales by management approve themselves and may start paid.
 - A reservation holds the car (quota slot or showroom unit) for 48 h from the moment it is made.
   Waiting for approval does not pause the clock. Only management extends it, by 48 h per click.
@@ -73,14 +75,15 @@ Earlier app choices: a Python app and PocketBase were dropped in favour of NestJ
   (category restock price Top 40 000 / Gehoben 20 000 / Kern 10 000 divided by the weekly quota,
   rounded up to 1 000), so provision is as for a normal sale. Management handles the restock in game.
 - Commercial cars: business price only after confirming the trade licence was shown.
-- Selling the showroom car itself, or a discount of 10% or more: management approves.
+- A discount of 10% or more: management approves. Selling a showroom unit needs no approval in the
+  system (agreed in RP or the SMS group).
 - Salesmen cannot sell below purchase price.
 - Cars "on request": management only.
 
 ## Provision
 - Pool = 25% of (sale price - purchase price) over all sales not yet paid out,
-  total rounded down to 100. Showroom sales use that car's purchase price;
-  special purchase prices are kept.
+  total rounded down to 100. Showroom sales use that unit's purchase price
+  (for an Ankauf the price we paid); special purchase prices are kept.
 - Every sale is paid, so every approved, unsettled sale counts, whatever its delivery status.
 - Shares start equal among everyone with a counting sale, rounded down to 100.
   Management can adjust them; the total cannot exceed the pool.
@@ -112,6 +115,18 @@ Folder layout, component library, styling, exact table design.
 1. Lagerfahrzeuge (cars with a free showroom unit) can be ordered without a quota,
    also when they are not in the weekly catalogue.
 2. Every sale is paid; every approved, unsettled sale counts towards the pool (decided 2026-12-24).
+
+## Categories, units and Ankauf (decided 2026-12-24)
+Details: `2026-12-24-special-and-exchange-cars-design.md`.
+- Categories `special` (Sondermodell) and `exchange` (Börse) are sold only as showroom units: never
+  ordered, no quota, no restock, also not by management. They may be in the week while a unit is
+  free; when the last one is sold they show as "Ausverkauft".
+- Every unit has a Kennzeichen and a Tuningstand (Serie, Stufe 1-4). A Börse or Sondermodell unit is
+  priced from its own EK and margin (the EK varies per unit).
+- Ankauf: a car of our range bought second-hand is added by management only (they hold the account)
+  as a unit with the purchase price as EK, flagged "Ankauf". It counts as stock, so provision uses
+  that EK. There is no special EK on the sale form.
+- Börse page `/boerse` lists the Börse models and their free units; management adds a won unit.
 
 ## Customers (decided 2026-12-24)
 - A customer is a record (name, phone, note); every sale points to one. The name identifies the
