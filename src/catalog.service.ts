@@ -3,12 +3,16 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { Database } from './db/database.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
-import { catalogPrice, holdsCar, listPrice, restockShare, weekPrice, weekStart } from './domain/rules.js';
+import {
+  catalogPrice, holdsCar, listPrice, restockShare, unitOnly, unitPrice, weekPrice, weekStart,
+} from './domain/rules.js';
 import { SettingsService } from './settings.service.js';
 
 type Car = typeof cars.$inferSelect;
 /** removable: no sale refers to it, not even a rejected one (DELETE /api/showroom/:id would refuse). */
-type Unit = typeof showroomUnits.$inferSelect & { removable: boolean };
+type FreeUnit = typeof showroomUnits.$inferSelect & { removable: boolean };
+/** listPrice: what a sale of this unit starts from (own EK and margin for Sondermodell/Börse, else the model's VK Woche). */
+type Unit = FreeUnit & { listPrice: number };
 
 /** A car with this week's state and calculated prices, including purchase prices (for everyone). */
 export interface CatalogEntry extends Omit<Car, 'image' | 'removedAt'> {
@@ -16,13 +20,14 @@ export interface CatalogEntry extends Omit<Car, 'image' | 'removedAt'> {
   catalogPrice: number | null;
   /** Price a sale starts from when not selling the showroom unit itself. */
   listPrice: number;
-  /** The weekly quota is used up and no showroom unit is free: a new sale is a restock. */
+  /** The weekly quota is used up and no showroom unit is free: a new sale is a restock. Never for unit-only cars. */
   restock: boolean;
   /** What a restock adds to price and EK (category restock price / weekly quota, rounded up to 1,000). */
   restockShare: number;
   imageUrl: string | null;
   inWeek: boolean;
   quota: number;
+  /** For unit-only cars in the week: the number of free units. */
   quotaLeft: number;
   /** Sales from this week's quota (may exceed a lowered quota). */
   soldInWeek: number;
@@ -34,8 +39,11 @@ export const imageUrl = (file: string | null) => (file ? `/media/cars/${file}` :
 /** Cars in the list; removed ones stay in the table only for their sales. */
 export const listed = isNull(cars.removedAt);
 
-/** A salesman can sell it: in this week (with quota left or as a restock), or a free showroom unit (Lagerfahrzeug). */
-export const sellableBySalesman = (e: CatalogEntry) => e.inWeek || e.units.length > 0;
+/**
+ * A salesman can sell it: in this week (with quota left or as a restock), or a free showroom unit (Lagerfahrzeug).
+ * Sondermodelle and Börse cars only with a free unit.
+ */
+export const sellableBySalesman = (e: CatalogEntry) => e.units.length > 0 || (e.inWeek && !unitOnly(e.category));
 
 
 @Injectable()
@@ -43,7 +51,7 @@ export class CatalogService {
   constructor(@InjectDrizzle() private readonly db: Database, private readonly settings: SettingsService) {}
 
   /** Showroom units no sale holds (a rejected or expired one frees its unit), oldest purchase first. */
-  async freeUnits() {
+  async freeUnits(): Promise<FreeUnit[]> {
     const units = await this.db.select().from(showroomUnits).orderBy(showroomUnits.boughtAt, showroomUnits.id);
     const referenced = await this.db
       .select({ id: sales.showroomUnitId, approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
@@ -65,14 +73,17 @@ export class CatalogService {
     ]);
     return all.map(({ image, removedAt: _removed, ...car }) => {
       const w = weekly.find((x) => x.carId === car.id);
-      const own = units.filter((u) => u.carId === car.id);
+      const only = unitOnly(car.category);
       const prices = {
         weekPrice: weekPrice(car.costPrice, car.margin),
         catalogPrice: catalogPrice(car.costPrice, car.category, markup),
       };
+      const own = units.filter((u) => u.carId === car.id)
+        .map((u) => ({ ...u, listPrice: only ? unitPrice(u, car) : prices.weekPrice }));
       const sold = used.filter((u) => u.carId === car.id).length;
-      const quotaLeft = w ? Math.max(0, w.quota - sold) : 0;
-      const restock = Boolean(w) && quotaLeft === 0 && own.length === 0;
+      // A unit-only car is never ordered: what is left in the week is its free units.
+      const quotaLeft = !w ? 0 : only ? own.length : Math.max(0, w.quota - sold);
+      const restock = Boolean(w) && !only && quotaLeft === 0 && own.length === 0;
       const share = restockShare(car.category, w?.quota ?? 0);
       return {
         ...car,

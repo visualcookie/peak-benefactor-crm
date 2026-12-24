@@ -76,6 +76,9 @@ test('a discount of 10 % needs approval, a showroom unit at list price does not'
   assert.equal(discount.ok && discount.approval, 'pending');
   const unit = checkSale({ ...base, sellsShowroomUnit: true });
   assert.ok(unit.ok && unit.approval === 'none' && unit.reasons.length === 0);
+  // A showroom unit at 10 % off still needs approval.
+  const unitDiscount = checkSale({ ...base, sellsShowroomUnit: true, salePrice: 22_500 });
+  assert.ok(unitDiscount.ok && unitDiscount.approval === 'pending' && unitDiscount.reasons.includes('Rabatt ab 10 %'));
 });
 
 test('unit-only categories', () => {

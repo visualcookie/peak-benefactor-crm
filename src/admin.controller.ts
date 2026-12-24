@@ -13,7 +13,7 @@ import { isUniqueViolation } from './db/errors.js';
 import { CatalogService, listed, sellableBySalesman } from './catalog.service.js';
 import { Database } from './db/database.js';
 import { cars, sales, sessions, showroomUnits, users, weeklyCars } from './db/schema.js';
-import { TUNINGS, WEEKLY_QUOTA, weekStart, type Tuning } from './domain/rules.js';
+import { TUNINGS, unitOnly, WEEKLY_QUOTA, weekStart, type Tuning } from './domain/rules.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
 
@@ -146,6 +146,10 @@ export class AdminController {
   async setWeekly(@Param('carId', ParseIntPipe) carId: number, @Body() body: WeeklyDto) {
     const [car] = await this.db.select().from(cars).where(and(eq(cars.id, carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
+    // Sondermodelle and Börse cars are never ordered: in the week only while one of them is here.
+    if (unitOnly(car.category) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
+      throw new BadRequestException('Kein freies Fahrzeug vorhanden.');
+    }
     const values = { quota: body.quota ?? WEEKLY_QUOTA[car.category] };
     await this.db.insert(weeklyCars).values({ weekStart: weekStart(), carId, ...values })
       .onConflictDoUpdate({ target: [weeklyCars.weekStart, weeklyCars.carId], set: values });

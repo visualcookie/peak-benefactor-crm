@@ -51,15 +51,17 @@ export class SalesService {
       if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
       const unit = input.showroomUnitId ? car.units.find((u) => u.id === input.showroomUnitId) : undefined;
       if (input.showroomUnitId && !unit) throw new ConflictException('Aussteller ist nicht mehr verfügbar.');
-      const plate = (input.plate ?? '').trim();
-      if (needsPlate(input.status) && !plate) throw new BadRequestException(PLATE_MISSING);
+      // A paid showroom unit is already at the dealership; it brings its own Kennzeichen (old units have none).
+      const requested = input.status === 'paid' ? paidStatus(Boolean(unit)) : input.status;
+      const plate = (input.plate ?? '').trim() || (unit?.plate ?? '');
+      if (needsPlate(requested) && !plate) throw new BadRequestException(PLATE_MISSING);
       if (input.businessPrice && car.businessPrice === null) {
         throw new BadRequestException('Kein Gewerbepreis für dieses Fahrzeug.');
       }
 
       // A restock adds its share to the price and to the EK, so the profit (and provision) stays the same.
       const share = car.restock && !unit ? car.restockShare : 0;
-      const listPrice = input.businessPrice ? car.businessPrice! + share : carListPrice({
+      const listPrice = input.businessPrice ? car.businessPrice! + share : unit ? unit.listPrice : carListPrice({
         inWeek: car.inWeek,
         restock: share,
         hasFreeUnit: car.units.length > 0,
@@ -84,7 +86,7 @@ export class SalesService {
       if (!check.ok) throw new BadRequestException(check.error);
       const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
       // A sale that waits for approval is a reservation: the customer pays once it is approved.
-      const status: SaleStatus = check.approval === 'pending' ? 'reserved' : input.status;
+      const status: SaleStatus = check.approval === 'pending' ? 'reserved' : requested;
       const now = Date.now();
 
       const [row] = await this.db.insert(sales).values({
@@ -204,25 +206,32 @@ export class SalesService {
       if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
 
       const car = (await this.catalog.entries(sale.weekStart)).find((c) => c.id === sale.carId);
+      const unit = car?.units.find((u) => u.id === sale.showroomUnitId);
+      // A unit-only car is never ordered (its quotaLeft counts free units, not order slots).
       const available = !car ? false
-        : sale.showroomUnitId !== null ? car.units.some((u) => u.id === sale.showroomUnitId)
+        : sale.showroomUnitId !== null ? Boolean(unit)
+          : unitOnly(car.category) ? false
           : sale.fromQuota ? car.quotaLeft > 0
             : sale.restock ? car.inWeek
               : car.units.length > 0 || user.role === 'management';
       if (!available) throw new ConflictException('Das Fahrzeug ist nicht mehr verfügbar.');
 
+      // A unit of a unit-only car starts from its own VK (EK and margin of the unit). Other sales keep the
+      // stored base: it may be a business price, which the sale does not record.
+      const only = unitOnly(car!.category);
+      const listPrice = only && unit ? unit.listPrice : sale.listPrice;
       const check = checkSale({
         isManagement: user.role === 'management',
         inWeek: true, quotaLeft: 1, inStock: true,
         sellsShowroomUnit: sale.showroomUnitId !== null,
         businessPrice: false, licenceShown: false,
-        salePrice, listPrice: sale.listPrice, costPrice: sale.costPrice, unitOnly: false,
+        salePrice, listPrice, costPrice: sale.costPrice, unitOnly: only,
       });
       if (!check.ok) throw new BadRequestException(check.error);
       // The rejection ended the reservation; taking the car again is a new one of 48 h.
       const reservedUntil = new Date(Date.now() + RESERVATION_MS).toISOString();
       await this.db.update(sales)
-        .set({ salePrice, approval: check.approval, approvalReason: check.reasons.join(', '), reservedUntil })
+        .set({ salePrice, listPrice, approval: check.approval, approvalReason: check.reasons.join(', '), reservedUntil })
         .where(eq(sales.id, id));
     });
   }

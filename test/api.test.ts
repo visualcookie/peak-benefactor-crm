@@ -286,7 +286,7 @@ describe('selling', () => {
     assert.equal(res.body.approval, 'none');
   });
 
-  test('selling the showroom unit needs no approval and takes the unit', async () => {
+  test('a showroom unit sale needs no approval', async () => {
     const res = await call(anna, 'POST', '/api/sales', sale(stockCar, { showroomUnitId: unitId, salePrice: 40_000 }));
     assert.equal(res.status, 201);
     assert.equal(res.body.approval, 'none');
@@ -1131,5 +1131,140 @@ describe('showroom unit details', () => {
     const body = { name: 'Spawn Car', maker: 'X', klass: 'X', category: 'core', costPrice: 1, margin: 100 };
     assert.equal((await call(admin, 'POST', '/api/cars', { ...body, spawnName: 'x'.repeat(51) })).status, 400);
     assert.equal((await call(admin, 'POST', '/api/cars', { ...body, spawnName: 5 })).status, 400);
+  });
+
+  const unitsOf = async (carId: number) => (await entry(admin, carId)).units;
+
+  test('a unit sale takes over the Kennzeichen of the unit', async () => {
+    const carId = await addCar({ name: 'Plate Sale Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await addUnit(carId, 10_000, { plate: 'LS12AB' })).status, 204);
+    const [unit] = await unitsOf(carId);
+    const { plate: _plate, ...body } = sale(carId, { showroomUnitId: unit.id, salePrice: 13_000, status: 'paid' });
+    const res = await call(anna, 'POST', '/api/sales', body);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const stored = await saleById(res.body.id);
+    assert.equal(stored.status, 'dealer');
+    assert.equal(stored.plate, 'LS12AB');
+  });
+
+  test('an old unit without Kennzeichen asks for it at the dealership', async () => {
+    const carId = await addCar({ name: 'Old Unit Car', category: 'core', costPrice: 10_000, margin: 300 });
+    const client = createClient({ url: `file:${join(dir, 'test.db').replaceAll('\\', '/')}` });
+    try {
+      await client.execute({
+        sql: "INSERT INTO showroom_units (car_id, cost_price, bought_at, plate) VALUES (?, ?, ?, '')",
+        args: [carId, 10_000, new Date().toISOString()],
+      });
+    } finally { client.close(); }
+    const [unit] = await unitsOf(carId);
+    assert.equal(unit.plate, '');
+    const res = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 13_000, plate: '' }));
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Bitte das Kennzeichen angeben.');
+    const ok = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 13_000, plate: ' ls 9 ' }));
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal((await saleById(ok.body.id)).plate, 'ls 9');
+  });
+
+  test('a Sondermodell is sold only as a unit, also by management', async () => {
+    const carId = await addCar({ name: 'Sonder Only Car', category: 'special', costPrice: 10_000, margin: 300 });
+    for (const cookie of [anna, admin]) {
+      const res = await call(cookie, 'POST', '/api/sales', sale(carId, { salePrice: 13_000, status: 'ordered' }));
+      assert.equal(res.status, 400);
+      assert.equal(res.body.message, 'Nur als Aussteller verfügbar.');
+    }
+  });
+
+  test('a Börse unit sells at its own EK and margin', async () => {
+    const carId = await addCar({ name: 'Börse Price Car', category: 'exchange', costPrice: 100_000, margin: 0 });
+    assert.equal((await addUnit(carId, 100_000, { margin: 150 })).status, 204);
+    assert.equal((await addUnit(carId, 120_000, { margin: 100 })).status, 204);
+    const units = await unitsOf(carId);
+    assert.deepEqual(units.map((u: any) => u.listPrice), [115_000, 132_000]);
+    const res = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: units[1].id, salePrice: 132_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.approval, 'none');
+    const stored = await saleById(res.body.id);
+    assert.equal(stored.listPrice, 132_000);
+    assert.equal(stored.costPrice, 120_000);
+  });
+
+  test('a unit-only car in the week sells out without restock', async () => {
+    const carId = await addCar({ name: 'Sold Out Sonder Car', category: 'special', costPrice: 10_000, margin: 300 });
+    assert.equal((await addUnit(carId, 10_000)).status, 204);
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, {})).status, 204);
+    const before = await entry(admin, carId);
+    assert.equal(before.inWeek, true);
+    assert.equal(before.quotaLeft, 1);
+    assert.equal(before.restock, false);
+    assert.equal(before.units[0].listPrice, 13_000);
+    assert.ok((await call(anna, 'GET', '/api/catalog')).body.some((c: any) => c.id === carId));
+
+    const res = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: before.units[0].id, salePrice: 13_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const after = await entry(admin, carId);
+    assert.equal(after.inWeek, true);
+    assert.equal(after.restock, false);
+    assert.equal(after.quotaLeft, 0);
+    assert.equal(after.units.length, 0);
+    assert.equal((await call(anna, 'GET', '/api/catalog')).body.some((c: any) => c.id === carId), false);
+    const order = await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 13_000, status: 'ordered' }));
+    assert.equal(order.status, 400);
+    assert.equal(order.body.message, 'Nur als Aussteller verfügbar.');
+  });
+
+  test('a unit-only car goes into the week only with a free unit', async () => {
+    const carId = await addCar({ name: 'Empty Börse Car', category: 'exchange', costPrice: 10_000, margin: 0 });
+    const res = await call(admin, 'PUT', `/api/weekly/${carId}`, {});
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Kein freies Fahrzeug vorhanden.');
+    assert.equal((await entry(admin, carId)).inWeek, false);
+    assert.equal((await addUnit(carId, 10_000, { margin: 100 })).status, 204);
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, {})).status, 204);
+  });
+
+  test('a rejected unit sale frees the unit and never took quota', async () => {
+    // VK Woche 13 000; 15 % off is 11 050, above the unit's EK.
+    const carId = await addCar({ name: 'Reject Unit Car', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 1 })).status, 204);
+    assert.equal((await addUnit(carId, 10_000)).status, 204);
+    const [unit] = await unitsOf(carId);
+    const res = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 11_050 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.approval, 'pending');
+    assert.equal((await saleById(res.body.id)).status, 'reserved');
+    const held = await entry(admin, carId);
+    assert.equal(held.units.length, 0);
+    assert.equal(held.quotaLeft, 1);
+
+    assert.equal((await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'rejected' })).status, 204);
+    const freed = await entry(admin, carId);
+    assert.equal(freed.units.length, 1);
+    assert.equal(freed.quotaLeft, 1);
+  });
+
+  test('a rejected Sondermodell unit sale is asked again from the unit\'s VK, only while the unit is free', async () => {
+    const carId = await addCar({ name: 'Reprice Sonder Car', category: 'special', costPrice: 10_000, margin: 300 });
+    assert.equal((await addUnit(carId, 10_000)).status, 204);
+    const [unit] = await unitsOf(carId);
+    const reject = async () => {
+      const res = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 11_050 }));
+      assert.equal(res.body.approval, 'pending');
+      assert.equal((await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'rejected' })).status, 204);
+      return res.body.id as number;
+    };
+    // Someone else sold the unit meanwhile: no going back to it, and no order instead.
+    const taken = await reject();
+    const other = await call(ben, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 13_000 }));
+    assert.equal(other.status, 201, JSON.stringify(other.body));
+    assert.equal((await call(anna, 'PATCH', `/api/sales/${taken}/price`, { salePrice: 12_500 })).status, 409);
+    assert.equal((await call(admin, 'DELETE', `/api/sales/${other.body.id}`)).status, 204);
+
+    const res = { body: { id: await reject() } };
+    const again = await call(anna, 'PATCH', `/api/sales/${res.body.id}/price`, { salePrice: 12_500 });
+    assert.equal(again.status, 204);
+    const stored = await saleById(res.body.id);
+    assert.equal(stored.approval, 'none');
+    assert.equal(stored.listPrice, 13_000);
   });
 });
