@@ -58,10 +58,11 @@ export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onT
 }
 
 /**
- * Left navigation. `onNavigate` closes the mobile drawer. Collapsed (desktop) it is a narrow rail that
- * keeps only the number of open items; SidebarToggle opens and closes it.
+ * Left navigation. `onNavigate` closes the mobile drawer. On desktop `collapsed` is set: the full
+ * sidebar keeps its width while its box shrinks (so no text wraps on the way) and fades out, and a
+ * narrow rail with the number of open items fades in. SidebarToggle opens and closes it.
  */
-export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useSession();
   const { act, busy } = useAct();
   const management = isManagement(user);
@@ -79,23 +80,12 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
     { to: '/team', label: 'Team' },
   ];
 
-  if (collapsed) {
-    const waiting = pending + approved;
-    return (
-      <div className="flex h-full flex-col items-center gap-4 pt-6">
-        {waiting > 0 && (
-          <span title={management ? 'Offene Freigaben und Reservierungen' : 'Freigegeben – Kunde kontaktieren'}
-            className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink">{waiting}</span>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex h-full flex-col">
+  const waiting = pending + approved;
+  const full = (
+    <div className="flex h-full w-64 flex-col">
       <div className="px-4 pt-6 pb-8">
-        <p className="font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
-        <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
+        <p className="whitespace-nowrap font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
+        <p className="mt-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
       </div>
       <nav className="flex-1 space-y-7 overflow-y-auto" aria-label="Hauptnavigation">
         <Group title="Verkauf" items={verkauf} onNavigate={onNavigate} />
@@ -107,6 +97,22 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
         <button type="button" disabled={busy} onClick={() => void act(logout)} className="mt-3 text-xs text-white/50 underline-offset-4 hover:text-white hover:underline">
           Abmelden
         </button>
+      </div>
+    </div>
+  );
+  if (collapsed === undefined) return full; // mobile drawer
+
+  return (
+    <div className="relative h-full">
+      <div inert={collapsed} className={`h-full transition-opacity duration-150 ${collapsed ? 'opacity-0' : 'opacity-100 delay-75'}`}>
+        {full}
+      </div>
+      <div inert={!collapsed} className={`absolute inset-y-0 left-0 flex w-14 flex-col items-center gap-4 pt-6 transition-opacity duration-150 ${
+        collapsed ? 'opacity-100 delay-100' : 'opacity-0'}`}>
+        {waiting > 0 && (
+          <span title={management ? 'Offene Freigaben und Reservierungen' : 'Freigegeben – Kunde kontaktieren'}
+            className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink">{waiting}</span>
+        )}
       </div>
     </div>
   );

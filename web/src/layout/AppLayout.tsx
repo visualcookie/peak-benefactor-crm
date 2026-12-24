@@ -45,7 +45,9 @@ export function AppLayout() {
         <span className="font-display text-xl font-semibold tracking-[0.06em]">Benefactor</span>
       </div>
 
-      <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8">
+      {/* Fluid: the page uses the whole width; padding grows with the screen (16 px to 48 px).
+          Only very wide screens get a cap, so lines and tables stay readable. */}
+      <main className="mx-auto max-w-[2400px] px-[clamp(1rem,3vw,3rem)] py-[clamp(1.5rem,3vw,2.5rem)]">
         <Suspense fallback={<Loading />}>
           <Outlet />
         </Suspense>
