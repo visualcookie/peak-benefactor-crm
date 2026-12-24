@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  berlinDay, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishDue, type PoolSale, type SaleCheck,
+  berlinDay, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, formatPhone, phoneLooksWrong, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishDue, type PoolSale, type SaleCheck,
 } from '../src/domain/rules.ts';
 
 const sale = (o: Partial<PoolSale>): PoolSale => ({
@@ -176,4 +176,22 @@ test('a wish is due when its callback day has come, or when a car is there and n
   assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-20', anyAvailable: true }, today), 'callback');
   assert.equal(wishDue({ status: 'sold', callbackOn: '2026-12-20', anyAvailable: true }, today), null);
   assert.equal(wishDue({ status: 'cancelled', callbackOn: null, anyAvailable: true }, today), null);
+});
+
+test('phone numbers get one format: 015-433-6060', () => {
+  assert.equal(formatPhone('0154336060'), '015-433-6060');
+  assert.equal(formatPhone('015 433 6060'), '015-433-6060');
+  assert.equal(formatPhone('015-433-6060'), '015-433-6060');
+  assert.equal(formatPhone('193126717'), '019-312-6717');
+  assert.equal(formatPhone('19 312 6717'), '019-312-6717');
+  assert.equal(formatPhone(' KEINE NR '), 'KEINE NR');
+  assert.equal(formatPhone('555-0100'), '555-0100');
+  assert.equal(formatPhone(''), '');
+});
+
+test('phoneLooksWrong flags what is not in the format', () => {
+  assert.equal(phoneLooksWrong('555-0100'), true);
+  assert.equal(phoneLooksWrong('KEINE NR'), true);
+  assert.equal(phoneLooksWrong(''), false);
+  assert.equal(phoneLooksWrong('015-433-6060'), false);
 });

@@ -21,17 +21,19 @@ export function loyalty(c: Customer) {
  * The customer of a sale: type a name, pick a known customer from the suggestions, or keep a new name
  * (created when the sale is saved). An exact name match is that customer, as on the server.
  */
-export function CustomerField({ value, onValueChange, customers, error }: {
+export function CustomerField({ value, onValueChange, customers, error, label = 'Kunde', newHint = 'Neuer Kunde – wird beim Speichern angelegt.' }: {
   value: string; onValueChange: (name: string, match: Customer | undefined) => void;
   customers: Customer[]; error?: string;
+  /** The hint for a name that is no known customer. */
+  label?: string; newHint?: string;
 }) {
   const match = customers.find((c) => c.name.length > 0 && nameKey(c.name) === nameKey(value));
   const hint = match
     ? <>Bestandskunde · {loyalty(match)} · <Link to={`/kunden/${match.id}`} target="_blank" className="text-gold hover:underline">Kundenseite</Link></>
-    : value.trim() ? 'Neuer Kunde – wird beim Speichern angelegt.' : undefined;
+    : value.trim() ? newHint : undefined;
 
   return (
-    <Wrapper label="Kunde" error={error} hint={hint}>
+    <Wrapper label={label} error={error} hint={hint}>
       <Autocomplete.Root items={customers} value={value} itemToStringValue={(c: Customer) => c.name}
         onValueChange={(v) => onValueChange(v, customers.find((c) => nameKey(c.name) === nameKey(v)))}>
         <Autocomplete.Input name="customerName" required maxLength={100} autoComplete="off" className={input}

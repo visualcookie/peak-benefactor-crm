@@ -122,6 +122,7 @@ test('imports everything into the target database', async () => {
   assert.equal(klaus.catalog_order, 0, 'a settled sale is no catalogue order');
   assert.equal(catalog.catalog_order, 1, 'an open sale of a car outside the week this week');
   assert.equal(showroom.catalog_order, 0, 'an open showroom sale of a car outside the week');
+  for (const s of sales) assert.equal(s.discount_known, 0, 'the sheet has no list price: Rabatt unknown');
   assert.equal(jane.payout_id, null);
   assert.equal(jane.cost_price, 6_000, 'missing EK is the car EK');
   assert.equal(jane.list_price, 8_000);

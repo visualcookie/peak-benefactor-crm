@@ -112,7 +112,7 @@ export function parseDay(cell: string): string | null {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day ? null : day;
 }
 
-/** A 9-digit phone lost its leading zero in the sheet. */
+/** A 9-digit phone lost its leading zero in the sheet. The import steps bring it into the one format (formatPhone). */
 export const fixPhone = (phone: string) => (/^\d{9}$/.test(phone) ? `0${phone}` : phone);
 
 /** "Stufe1"–"Stufe4" (also "Stufe 4") are tuning stages; anything else ("Optik", empty) is stock. */

@@ -4,13 +4,13 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { Database } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
 import { customers, sales, wishCars, wishes } from '../db/schema.js';
-import { discountPercent, reservationExpired } from '../domain/rules.js';
+import { discountPercent, formatPhone, reservationExpired } from '../domain/rules.js';
 
 /** How a name is compared: "  vera LOYAL " is Vera Loyal. */
 export const nameKey = (name: string) => name.trim().toLowerCase();
 
 type SaleRow = Pick<typeof sales.$inferSelect,
-  'customerId' | 'salePrice' | 'costPrice' | 'listPrice' | 'status' | 'approval' | 'reservedUntil' | 'createdAt' | 'plate'>;
+  'customerId' | 'salePrice' | 'costPrice' | 'listPrice' | 'status' | 'approval' | 'reservedUntil' | 'createdAt' | 'plate' | 'discountKnown'>;
 
 /**
  * What a customer has bought. A purchase is a sale past "Reserviert" (paid); open reservations are
@@ -18,17 +18,19 @@ type SaleRow = Pick<typeof sales.$inferSelect,
  */
 export function customerStats(rows: SaleRow[]) {
   const bought = rows.filter((s) => s.status !== 'reserved');
-  const discounts = bought.map((s) => discountPercent(s.listPrice, s.salePrice));
+  const discounts = bought.filter((s) => s.discountKnown).map((s) => discountPercent(s.listPrice, s.salePrice));
   return {
     purchases: bought.length,
     reserved: rows.filter((s) => s.status === 'reserved' && s.approval !== 'rejected' && !reservationExpired(s)).length,
     revenue: bought.reduce((sum, s) => sum + s.salePrice, 0),
     profit: bought.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
-    /** Average Rabatt in percent, one decimal; null without purchases. */
+    /** Average Rabatt in percent, one decimal, over purchases with a known Rabatt; null without any. */
     avgDiscount: discounts.length ? Math.round((discounts.reduce((a, b) => a + b, 0) / discounts.length) * 10) / 10 : null,
     lastPurchase: bought.reduce<string | null>((last, s) => (last === null || s.createdAt > last ? s.createdAt : last), null),
     /** Kennzeichen of their cars, for the search. */
     plates: [...new Set(rows.map((s) => s.plate).filter(Boolean))],
+    /** All their sales, reservations included: 0 is a client without any purchase. */
+    saleCount: rows.length,
   };
 }
 
@@ -38,14 +40,16 @@ export class CustomersService {
 
   /** Every customer with what they bought, the most recent buyer first. Everyone sees everything. */
   async list() {
-    const [people, rows] = await Promise.all([
+    const [people, rows, wished] = await Promise.all([
       this.db.select().from(customers).orderBy(asc(customers.name)),
       this.db.select().from(sales),
+      this.db.select({ customerId: wishes.customerId }).from(wishes),
     ]);
+    const withWish = new Set(wished.map((w) => w.customerId));
     const byCustomer = new Map<number | null, typeof rows>();
     for (const s of rows) byCustomer.set(s.customerId, [...(byCustomer.get(s.customerId) ?? []), s]);
     return people
-      .map(({ nameKey: _k, ...c }) => ({ ...c, ...customerStats(byCustomer.get(c.id) ?? []) }))
+      .map(({ nameKey: _k, ...c }) => ({ ...c, hasWish: withWish.has(c.id), ...customerStats(byCustomer.get(c.id) ?? []) }))
       .sort((a, b) => (b.lastPurchase ?? '').localeCompare(a.lastPurchase ?? ''));
   }
 
@@ -53,15 +57,17 @@ export class CustomersService {
     const [c] = await this.db.select().from(customers).where(eq(customers.id, id));
     if (!c) throw new NotFoundException('Kunde nicht gefunden.');
     const rows = await this.db.select().from(sales).where(eq(sales.customerId, id));
+    const [wish] = await this.db.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, id));
     const { nameKey: _k, ...rest } = c;
-    return { ...rest, ...customerStats(rows) };
+    return { ...rest, hasWish: !!wish, ...customerStats(rows) };
   }
 
   /**
    * The customer of a new sale: the chosen one, else the one with this name, else a new one.
    * A phone number given with the sale replaces the known one.
    */
-  async resolve(id: number | undefined, name: string, phone: string) {
+  async resolve(id: number | undefined, name: string, rawPhone: string) {
+    const phone = formatPhone(rawPhone);
     let [c] = id !== undefined
       ? await this.db.select().from(customers).where(eq(customers.id, id))
       : await this.db.select().from(customers).where(eq(customers.nameKey, nameKey(name)));
@@ -91,6 +97,47 @@ export class CustomersService {
     });
   }
 
+  /**
+   * Merges client `id` into `intoId` and deletes it. The sales move (with the name and phone as at the sale);
+   * the Merkliste entry moves, or is combined with the kept one: its cars first, at most 3, notes joined.
+   * An empty phone or note of the kept client is filled from the merged one.
+   */
+  async merge(id: number, intoId: number) {
+    if (id === intoId) throw new BadRequestException('Ein Kunde kann nicht mit sich selbst zusammengeführt werden.');
+    await this.db.transaction(async (tx) => {
+      const [from] = await tx.select().from(customers).where(eq(customers.id, id));
+      const [into] = await tx.select().from(customers).where(eq(customers.id, intoId));
+      if (!from || !into) throw new NotFoundException('Kunde nicht gefunden.');
+
+      await tx.update(sales).set({ customerId: intoId }).where(eq(sales.customerId, id));
+
+      const [fromWish] = await tx.select().from(wishes).where(eq(wishes.customerId, id));
+      const [intoWish] = await tx.select().from(wishes).where(eq(wishes.customerId, intoId));
+      if (fromWish && !intoWish) {
+        await tx.update(wishes).set({ customerId: intoId }).where(eq(wishes.id, fromWish.id));
+      } else if (fromWish && intoWish) {
+        const carsOf = async (wishId: number) => (await tx.select({ carId: wishCars.carId }).from(wishCars)
+          .where(eq(wishCars.wishId, wishId)).orderBy(asc(wishCars.position))).map((r) => r.carId);
+        // A sold or cancelled merged entry adds no cars: they are no wish any more.
+        const fromActive = fromWish.status === 'open' || fromWish.status === 'contacted';
+        const carIds = [...new Set([...await carsOf(intoWish.id), ...(fromActive ? await carsOf(fromWish.id) : [])])].slice(0, 3);
+        await tx.delete(wishCars).where(inArray(wishCars.wishId, [intoWish.id, fromWish.id]));
+        // Imported entries may have no cars; an empty insert would fail.
+        if (carIds.length) await tx.insert(wishCars).values(carIds.map((carId, position) => ({ wishId: intoWish.id, carId, position })));
+        const note = [intoWish.note, fromWish.note].map((n) => n.trim()).filter(Boolean).join(' / ');
+        await tx.update(wishes).set({ note }).where(eq(wishes.id, intoWish.id));
+        await tx.delete(wishes).where(eq(wishes.id, fromWish.id));
+      }
+
+      const fill: Partial<typeof customers.$inferInsert> = {};
+      if (!into.phone.trim() && from.phone.trim()) fill.phone = from.phone;
+      if (!into.note.trim() && from.note.trim()) fill.note = from.note;
+      if (Object.keys(fill).length) await tx.update(customers).set(fill).where(eq(customers.id, intoId));
+
+      await tx.delete(customers).where(eq(customers.id, id));
+    });
+  }
+
   async update(id: number, changes: { name?: string; phone?: string; note?: string }) {
     const set: Partial<typeof customers.$inferInsert> = {};
     if (changes.name !== undefined) {
@@ -98,7 +145,7 @@ export class CustomersService {
       set.name = changes.name.trim();
       set.nameKey = nameKey(changes.name);
     }
-    if (changes.phone !== undefined) set.phone = changes.phone.trim();
+    if (changes.phone !== undefined) set.phone = formatPhone(changes.phone);
     if (changes.note !== undefined) set.note = changes.note.trim();
     if (Object.keys(set).length === 0) {
       await this.get(id);

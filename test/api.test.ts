@@ -893,6 +893,14 @@ describe('customers', () => {
     assert.equal((await customers(anna)).filter((c: any) => c.name.toLowerCase() === 'vera loyal').length, 1);
   });
 
+  test('a phone is stored in one format', async () => {
+    await sell(anna, { customerName: 'Phone Format Pia', phone: '0171234567', salePrice: 12_000 });
+    const pia = await byName('Phone Format Pia');
+    assert.equal(pia.phone, '017-123-4567');
+    const all = (await call(admin, 'GET', '/api/sales')).body;
+    assert.equal(all.find((s: any) => s.customerName === 'Phone Format Pia').phone, '017-123-4567');
+  });
+
   test('a sale can pick an existing customer; a new phone number replaces the old one', async () => {
     const vera = await byName('Vera Loyal');
     await sell(anna, { customerId: vera.id, customerName: 'ignored', phone: '555-0002', salePrice: 12_000 });
@@ -912,6 +920,24 @@ describe('customers', () => {
     assert.ok(Date.now() - Date.parse(vera.lastPurchase) < 60_000);
     // Salesmen see the same as management, also customers of other sellers.
     assert.deepEqual(await byName('Vera Loyal'), (await customers(admin)).find((c: any) => c.id === vera.id));
+  });
+
+  test('a sale with unknown Rabatt is left out of the average; only unknown sales give null', async () => {
+    const dbFile = `file:${join(dir, 'test.db').replaceAll('\\', '/')}`;
+    const setKnown = async (id: number, known: number) => {
+      const client = createClient({ url: dbFile });
+      await client.execute({ sql: 'UPDATE sales SET discount_known = ? WHERE id = ?', args: [known, id] });
+      client.close();
+    };
+    const a = await sell(anna, { customerName: 'Unknown Ulla', salePrice: 11_400 }); // 5 % off
+    await sell(anna, { customerName: 'Unknown Ulla', salePrice: 12_000 }); // 0 %
+    assert.equal((await byName('Unknown Ulla')).avgDiscount, 2.5);
+    await setKnown(a, 0);
+    assert.equal((await byName('Unknown Ulla')).avgDiscount, 0, 'the 5 % sale is left out');
+    const only = await sell(anna, { customerName: 'Unknown Uwe', salePrice: 11_400 });
+    await setKnown(only, 0);
+    assert.equal((await byName('Unknown Uwe')).avgDiscount, null);
+    assert.equal((await call(admin, 'GET', '/api/sales')).body.find((s: any) => s.id === only).discountKnown, false);
   });
 
   test('closed reservations and open ones do not count as purchases', async () => {
@@ -1594,5 +1620,150 @@ describe('seller name', () => {
     client.close();
     const s = (await call(admin, 'GET', '/api/sales')).body.find((x: any) => x.id === id);
     assert.equal(s.sellerName, 'Hank');
+  });
+});
+
+describe('merging customers', () => {
+  let carA = 0;
+  let carB = 0;
+  let carC = 0;
+  const customers = async () => (await call(admin, 'GET', '/api/customers')).body as any[];
+  const byName = async (name: string) => (await customers()).find((c) => c.name === name);
+  const sell = async (o: Record<string, unknown>) => {
+    const res = await call(anna, 'POST', '/api/sales', sale(carA, { plate: '', salePrice: 12_000, ...o }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+  const wish = async (body: Record<string, unknown>) => {
+    const res = await call(anna, 'POST', '/api/merkliste', body);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+  const merge = (cookie: string, id: number, intoId: unknown) => call(cookie, 'POST', `/api/customers/${id}/merge`, { intoId });
+  const detail = async (id: number) => (await call(admin, 'GET', `/api/customers/${id}`)).body;
+
+  before(async () => {
+    // VK Woche 12 000, EK 10 000.
+    carA = await addCar({ name: 'Merge Car A', category: 'core', costPrice: 10_000, margin: 200 });
+    carB = await addCar({ name: 'Merge Car B', category: 'core', costPrice: 10_000, margin: 200 });
+    carC = await addCar({ name: 'Merge Car C', category: 'core', costPrice: 10_000, margin: 200 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carA}`, { quota: 50 })).status, 204);
+  });
+
+  test('the sales move with their stored names; the merged client is gone, the kept one has all purchases', async () => {
+    await sell({ customerName: 'Merge Keep Karl', phone: '' });
+    const moved = await sell({ customerName: 'Merge Karl Dup', phone: '015-433-6060' });
+    await sell({ customerName: 'Merge Karl Dup', phone: '' });
+    const keep = await byName('Merge Keep Karl');
+    const dup = await byName('Merge Karl Dup');
+    assert.equal((await call(admin, 'PATCH', `/api/customers/${dup.id}`, { note: 'Ruft abends an' })).status, 204);
+    assert.equal(keep.phone, '');
+    assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
+    assert.equal(await byName('Merge Karl Dup'), undefined);
+    assert.equal((await call(admin, 'GET', `/api/customers/${dup.id}`)).status, 404);
+    const after = await byName('Merge Keep Karl');
+    assert.equal(after.purchases, 3);
+    assert.equal(after.revenue, 36_000);
+    const s = (await call(admin, 'GET', '/api/sales')).body.find((x: any) => x.id === moved);
+    assert.equal(s.customerId, keep.id);
+    assert.equal(s.customerName, 'Merge Karl Dup', 'the name as at the sale stays');
+    assert.equal(s.phone, '015-433-6060');
+    // An empty phone and note are filled from the merged client.
+    assert.equal(after.phone, '015-433-6060');
+    assert.equal(after.note, 'Ruft abends an');
+  });
+
+  test('a kept phone is not replaced', async () => {
+    await sell({ customerName: 'Merge Phone Keep', phone: '017-111-2222' });
+    await sell({ customerName: 'Merge Phone Dup', phone: '017-333-4444' });
+    const keep = await byName('Merge Phone Keep');
+    const dup = await byName('Merge Phone Dup');
+    assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
+    assert.equal((await byName('Merge Phone Keep')).phone, '017-111-2222');
+  });
+
+  test('only the merged client has a Merkliste entry: it moves over', async () => {
+    await sell({ customerName: 'Merge Wish Keep' });
+    const wishId = await wish({ customerName: 'Merge Wish Dup', carIds: [carB], note: 'Blau' });
+    const keep = await byName('Merge Wish Keep');
+    const dup = await byName('Merge Wish Dup');
+    assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
+    const w = (await detail(keep.id)).wish;
+    assert.equal(w.id, wishId);
+    assert.equal(w.customerId, keep.id);
+    assert.deepEqual(w.cars.map((c: any) => c.id), [carB]);
+    assert.equal(w.note, 'Blau');
+  });
+
+  test('both have entries: the cars are combined without duplicates, the kept order first, notes joined', async () => {
+    const keptWish = await wish({ customerName: 'Merge Both Keep', carIds: [carA, carB], budget: 15_000, note: 'Rot' });
+    const dupWish = await wish({ customerName: 'Merge Both Dup', carIds: [carB, carC], budget: 9_000, note: 'Schnell' });
+    const keep = await byName('Merge Both Keep');
+    const dup = await byName('Merge Both Dup');
+    assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
+    const w = (await detail(keep.id)).wish;
+    assert.equal(w.id, keptWish);
+    assert.deepEqual(w.cars.map((c: any) => c.id), [carA, carB, carC]);
+    assert.equal(w.note, 'Rot / Schnell');
+    assert.equal(w.budget, 15_000);
+    const list = (await call(admin, 'GET', '/api/merkliste')).body.entries as any[];
+    assert.equal(list.some((e) => e.id === dupWish), false, 'the merged entry is gone');
+  });
+
+  test('combined cars are capped at 3: [A,B] + [C,D] gives [A,B,C]', async () => {
+    const carD = await addCar({ name: 'Merge Car D', category: 'core', costPrice: 10_000, margin: 200 });
+    await wish({ customerName: 'Merge Cap Keep', carIds: [carA, carB] });
+    await wish({ customerName: 'Merge Cap Dup', carIds: [carC, carD] });
+    const keep = await byName('Merge Cap Keep');
+    const dup = await byName('Merge Cap Dup');
+    assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
+    assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA, carB, carC]);
+  });
+
+  test('a sold merged entry adds no cars', async () => {
+    await wish({ customerName: 'Merge Sold Keep', carIds: [carA] });
+    await wish({ customerName: 'Merge Sold Dup', carIds: [carB] });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carB}`, { quota: 50 })).status, 204);
+    const res = await call(anna, 'POST', '/api/sales', sale(carB, { plate: '', salePrice: 12_000, customerName: 'Merge Sold Dup' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const keep = await byName('Merge Sold Keep');
+    const dup = await byName('Merge Sold Dup');
+    assert.equal((await detail(dup.id)).wish.status, 'sold');
+    assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
+    assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA]);
+  });
+
+  test('hasWish marks clients with a Merkliste entry, in the list and the detail', async () => {
+    await wish({ customerName: 'Merge Has Wish', carIds: [carB] });
+    await sell({ customerName: 'Merge Has None' });
+    const has = await byName('Merge Has Wish');
+    const none = await byName('Merge Has None');
+    assert.equal(has.hasWish, true);
+    assert.equal(none.hasWish, false);
+    assert.equal((await detail(has.id)).hasWish, true);
+    assert.equal((await detail(none.id)).hasWish, false);
+  });
+
+  test('itself is 400, a missing client 404, a salesman 403; nothing changes', async () => {
+    await sell({ customerName: 'Merge Guard Keep' });
+    await sell({ customerName: 'Merge Guard Dup' });
+    const keep = await byName('Merge Guard Keep');
+    const dup = await byName('Merge Guard Dup');
+    assert.equal((await merge(admin, dup.id, dup.id)).status, 400);
+    assert.equal((await merge(admin, dup.id, 99_999)).status, 404);
+    assert.equal((await merge(admin, 99_999, keep.id)).status, 404);
+    assert.equal((await merge(admin, dup.id, 'x')).status, 400);
+    assert.equal((await merge(anna, dup.id, keep.id)).status, 403);
+    assert.equal((await byName('Merge Guard Dup')).purchases, 1);
+    assert.equal((await byName('Merge Guard Keep')).purchases, 1);
+  });
+
+  test('saleCount counts every sale, also a reservation', async () => {
+    await sell({ customerName: 'Merge Count Rita', status: 'reserved' });
+    const rita = await byName('Merge Count Rita');
+    assert.equal(rita.purchases, 0);
+    assert.equal(rita.saleCount, 1);
+    await wish({ customerName: 'Merge Count Empty', carIds: [carB] });
+    assert.equal((await byName('Merge Count Empty')).saleCount, 0);
   });
 });

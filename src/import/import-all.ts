@@ -14,7 +14,7 @@ import type { Database } from '../db/database.js';
 import {
   cars, customers, payouts, sales, showroomUnits, users, weeklyCars, wishCars, wishes,
 } from '../db/schema.js';
-import { berlinDay, computePool, countsForPool, WEEKLY_QUOTA, weekStart } from '../domain/rules.js';
+import { berlinDay, computePool, countsForPool, formatPhone, WEEKLY_QUOTA, weekStart } from '../domain/rules.js';
 import { SettingsService } from '../settings.service.js';
 import { parseBoerseCsv } from './boerse-sheet.js';
 import { parseCsv, readCars, type Problem } from './cars-sheet.js';
@@ -182,12 +182,12 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       if (known) {
         duplicateClients++;
         if (!known.phone && c.phone) {
-          await tx.update(customers).set({ phone: c.phone }).where(eq(customers.id, known.id));
-          known.phone = c.phone;
+          await tx.update(customers).set({ phone: formatPhone(c.phone) }).where(eq(customers.id, known.id));
+          known.phone = formatPhone(c.phone);
         }
         continue;
       }
-      const [made] = await tx.insert(customers).values({ name: c.name, nameKey: key, phone: c.phone, createdAt: nowIso }).returning();
+      const [made] = await tx.insert(customers).values({ name: c.name, nameKey: key, phone: formatPhone(c.phone), createdAt: nowIso }).returning();
       customerByKey.set(key, { id: made.id, phone: made.phone });
     }
   });
@@ -270,12 +270,12 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       const ck = nameKey(row.customer);
       let customer = customerByKey.get(ck);
       if (!customer) {
-        const [made] = await tx.insert(customers).values({ name: row.customer, nameKey: ck, phone: row.phone, createdAt: nowIso }).returning();
+        const [made] = await tx.insert(customers).values({ name: row.customer, nameKey: ck, phone: formatPhone(row.phone), createdAt: nowIso }).returning();
         customer = { id: made.id, phone: made.phone };
         customerByKey.set(ck, customer);
       } else if (!customer.phone && row.phone) {
-        await tx.update(customers).set({ phone: row.phone }).where(eq(customers.id, customer.id));
-        customer.phone = row.phone;
+        await tx.update(customers).set({ phone: formatPhone(row.phone) }).where(eq(customers.id, customer.id));
+        customer.phone = formatPhone(row.phone);
       }
 
       const salePrice = row.salePrice ?? 0;
@@ -284,12 +284,12 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       const saleWeek = weekStart(new Date(createdAt));
       const [made] = await tx.insert(sales).values({
         sellerId: seller.id, sellerName, carId: car.id, customerId: customer.id, customerName: row.customer,
-        phone: row.phone, plate: row.plate, note: notes.filter(Boolean).join(' / '),
+        phone: formatPhone(row.phone), plate: row.plate, note: notes.filter(Boolean).join(' / '),
         salePrice, costPrice: row.costPrice ?? car.costPrice, listPrice: salePrice,
         status: row.status, approval: 'none', weekStart: saleWeek,
         fromQuota: saleWeek === currentWeek && weekCarIds.has(car.id) && !row.showroomSale,
         catalogOrder: !row.settled && saleWeek === currentWeek && !weekCarIds.has(car.id) && !row.showroomSale,
-        createdAt, reservedUntil: null,
+        createdAt, reservedUntil: null, discountKnown: false,
       }).returning();
       if (row.settled) settledIds.push(made.id);
       if (reasons.length) patched.push({ line: row.line, customer: row.customer, reasons });

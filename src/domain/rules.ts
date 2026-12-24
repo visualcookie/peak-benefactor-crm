@@ -237,3 +237,19 @@ export function listPrice(s: PriceSituation): number {
   if (s.hasFreeUnit) return s.weekPrice;
   return s.catalogPrice ?? s.weekPrice;
 }
+
+/**
+ * One phone format: 015-433-6060. Ten digits, or nine (the leading 0 got lost), after removing spaces, "-", "." and "/".
+ * Anything else is only trimmed.
+ */
+export function formatPhone(raw: string): string {
+  const trimmed = raw.trim();
+  let digits = trimmed.replace(/[ \-./]/g, '');
+  if (!/^\d+$/.test(digits)) return trimmed;
+  if (digits.length === 9) digits = `0${digits}`;
+  if (digits.length !== 10) return trimmed;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+/** A phone that is not empty and not in the format, for the "Format?" hint. */
+export const phoneLooksWrong = (p: string) => p !== '' && !/^\d{3}-\d{3}-\d{4}$/.test(p);

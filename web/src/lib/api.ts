@@ -118,6 +118,8 @@ export interface Sale {
   salePrice: number; listPrice: number; costPrice: number; status: SaleStatus;
   approval: Approval; approvalReason: string; weekStart: string; fromQuota: boolean; restock: boolean;
   catalogOrder: boolean;
+  /** False for imported sales: their Rabatt is unknown and left out of the average Rabatt. */
+  discountKnown: boolean;
   createdAt: string; payoutId: number | null;
   /** Deadline of a reservation; reservationExpired once it has passed while still reserved. */
   reservedUntil: string | null; reservationExpired: boolean;
@@ -135,8 +137,12 @@ export interface Provision {
 export interface Customer {
   id: number; name: string; phone: string; note: string; createdAt: string;
   purchases: number; reserved: number; revenue: number; profit: number;
-  /** Average Rabatt in percent (one decimal), null without purchases. */
+  /** Average Rabatt in percent (one decimal) over purchases with a known Rabatt; null without any. */
   avgDiscount: number | null; lastPurchase: string | null; plates: string[];
+  /** All sales, reservations included: 0 is a client without any purchase. */
+  saleCount: number;
+  /** Has a Merkliste entry (it is deleted with the client). */
+  hasWish: boolean;
 }
 /** GET /api/customers/:id */
 export interface CustomerDetail extends Customer { sales: Sale[]; wish: Wish | null }

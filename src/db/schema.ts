@@ -127,6 +127,8 @@ export const sales = sqliteTable('sales', {
   /** Ordered from the catalogue (car outside the week, no showroom unit): delivery takes 7 days. */
   catalogOrder: integer('catalog_order', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
+  /** False for imported sales: the sheet has no list price, so their Rabatt is unknown (not 0 %). */
+  discountKnown: integer('discount_known', { mode: 'boolean' }).notNull().default(true),
   payoutId: integer('payout_id').references(() => payouts.id),
   /** Who brought the car from the port to the dealership, and when. A control for management. */
   pickedUpBy: integer('picked_up_by').references(() => users.id),

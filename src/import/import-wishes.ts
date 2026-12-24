@@ -10,6 +10,7 @@ import { eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { cars, customers, users, wishCars, wishes } from '../db/schema.js';
 import { nameKey } from '../customers/customers.service.js';
+import { formatPhone } from '../domain/rules.js';
 import { isMain } from './cli.js';
 import { parseWishesCsv, type WishRow } from './wishes-sheet.js';
 
@@ -78,7 +79,7 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
       customer = { id: null, name: row.customer, phone: '', newPhone: '' };
       customerByKey.set(key, customer);
     }
-    if (!customer.newPhone && row.phone) customer.newPhone = row.phone;
+    if (!customer.newPhone && row.phone) customer.newPhone = formatPhone(row.phone);
 
     const earlier = newWishes.get(key);
     const stored = customer.id === null ? undefined : wishByCustomer.get(customer.id);
