@@ -1,8 +1,8 @@
 import { unitOnly } from '../../../src/domain/rules.ts';
-import type { CatalogCar } from '../lib/api.ts';
+import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { CATEGORY, money } from '../lib/format.ts';
 import { Badge, CarImage } from '../ui/display.tsx';
-import { AnkaufTag, soldOut, unitPriceRange, unitPriceText } from './UnitParts.tsx';
+import { AnkaufTag, soldOut, UnitTags, unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
 /** In this week's catalogue with quota left (for Sondermodell/Börse cars: with a free unit). */
 export const orderable = (car: CatalogCar) => car.inWeek && car.quotaLeft > 0;
@@ -36,10 +36,13 @@ export function CarBadges({ car }: { car: CatalogCar }) {
   );
 }
 
-export function CarCard({ car, selected, onSelect }: { car: CatalogCar; selected: boolean; onSelect: () => void }) {
+/** One card per car; a Börse car gets one card per unit (`unit`), because each has its own price. */
+export function CarCard({ car, unit, selected, onSelect }: {
+  car: CatalogCar; unit?: ShowroomUnit; selected: boolean; onSelect: () => void;
+}) {
   const only = unitOnly(car.category);
   const gone = soldOut(car);
-  const range = only ? unitPriceRange(car) : null;
+  const range = only && !unit ? unitPriceRange(car) : null;
   return (
     <button
       type="button"
@@ -69,13 +72,20 @@ export function CarCard({ car, selected, onSelect }: { car: CatalogCar; selected
           </div>
           <span className="flex shrink-0 flex-col items-end pt-0.5">
             {gone ? <span className="text-sm text-white/40">–</span>
+              : unit ? <span className="text-sm font-semibold tabular-nums text-gold">{money(unit.listPrice)}</span>
               : range ? <span className="text-sm font-semibold tabular-nums text-gold">{unitPriceText(range)}</span>
               : <span className={`text-sm font-semibold tabular-nums ${car.restock ? 'text-red-200' : 'text-gold'}`}>{money(car.listPrice)}</span>}
             {car.restock && <span className="text-[11px] tabular-nums text-white/45">inkl. {money(car.restockShare)} Restock</span>}
           </span>
         </div>
         <div className="mt-auto">
-          <CarBadges car={car} />
+          {unit ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="blue">Börse</Badge>
+              {car.inWeek && <Badge tone="gold">Woche</Badge>}
+              <UnitTags unit={unit} />
+            </div>
+          ) : <CarBadges car={car} />}
         </div>
       </div>
     </button>

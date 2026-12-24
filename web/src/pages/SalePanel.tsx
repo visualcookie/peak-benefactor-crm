@@ -21,12 +21,14 @@ const NEW = 'new';
 interface Props {
   /** undefined: not loaded yet (loading) or not found / not sellable. */
   car: CatalogCar | undefined;
+  /** The unit picked in the grid (a Börse card stands for one unit); null: the form's default. */
+  unitId?: number | null;
   loading: boolean;
   onClose: () => void;
 }
 
 /** The sale form as a panel on the right (full-width sheet below lg). Escape closes it. */
-export function SalePanel({ car, loading, onClose }: Props) {
+export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
   const popupRef = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -50,7 +52,7 @@ export function SalePanel({ car, loading, onClose }: Props) {
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-5">
             {car && soldOut(car) ? <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." />
-              : car ? <SaleForm key={car.id} car={car} onDone={onClose} />
+              : car ? <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} onDone={onClose} />
               : loading ? <Loading />
               : <Empty text="Dieses Fahrzeug ist nicht verfügbar." />}
           </div>
@@ -60,7 +62,7 @@ export function SalePanel({ car, loading, onClose }: Props) {
   );
 }
 
-function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
+function SaleForm({ car, unitId, onDone }: { car: CatalogCar; unitId: number | null; onDone: () => void }) {
   const { user } = useSession();
   const management = isManagement(user);
   const { act, busy } = useAct();
@@ -68,7 +70,9 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
   /** Sondermodell or Börse: only a unit can be sold, each at its own VK. */
   const only = unitOnly(car.category);
   const range = only ? unitPriceRange(car) : null;
-  const [unit, setUnit] = useState<string>(only && car.units.length > 0 ? String(car.units[0].id) : NEW);
+  const picked = car.units.find((u) => u.id === unitId);
+  const [unit, setUnit] = useState<string>(
+    picked ? String(picked.id) : only && car.units.length > 0 ? String(car.units[0].id) : NEW);
   const [business, setBusiness] = useState(false);
   const [licenceShown, setLicenceShown] = useState(false);
   const unitById = (value: string) => car.units.find((u) => String(u.id) === value);
