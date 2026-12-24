@@ -57,7 +57,7 @@ test('reads cars, maps categories and builds the note', () => {
   )));
   assert.deepEqual(problems, []);
   assert.deepEqual(cars.map((c) => [c.name, c.category]), [
-    ['811', 'upscale'], ['Baller (Old)', 'core'], ['Jogger Passenger', 'none'], ['LM87', 'top'], ['10F', 'none'],
+    ['811', 'upscale'], ['Baller (Old)', 'core'], ['Jogger Passenger', 'special'], ['LM87', 'top'], ['10F', 'exchange'],
   ]);
   assert.deepEqual(cars[0], {
     line: 6, name: '811', maker: 'Pfister', klass: 'Supersportwagen', category: 'upscale',

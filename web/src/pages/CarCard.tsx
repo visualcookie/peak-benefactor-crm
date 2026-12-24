@@ -1,61 +1,91 @@
-import type { CatalogCar } from '../lib/api.ts';
+import { unitOnly } from '../../../src/domain/rules.ts';
+import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { CATEGORY, money } from '../lib/format.ts';
 import { Badge, CarImage } from '../ui/display.tsx';
+import { AnkaufTag, soldOut, UnitTags, unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
-/** In this week's catalogue with quota left. */
+/** In this week's catalogue with quota left (for Sondermodell/Börse cars: with a free unit). */
 export const orderable = (car: CatalogCar) => car.inWeek && car.quotaLeft > 0;
 
-/** What a salesman may sell: a week car (with quota left or as a restock), or a car with a free showroom unit. */
+/**
+ * What a salesman sees: a week car (with quota left, as a restock, or a sold-out Sondermodell/Börse car),
+ * or a car with a free showroom unit.
+ */
 export const sellable = (car: CatalogCar) => car.inWeek || car.units.length > 0;
 
-/** Not in the week and no showroom unit: only management can order it. */
-export const onRequest = (car: CatalogCar) => !car.inWeek && car.units.length === 0;
+/** Not in the week and no showroom unit: only management can order it. Never a Sondermodell or Börse car. */
+export const onRequest = (car: CatalogCar) => !car.inWeek && car.units.length === 0 && !unitOnly(car.category);
 
 /** The availability badges of a car (week state and showroom units). */
 export function CarBadges({ car }: { car: CatalogCar }) {
   const units = car.units.length;
+  const only = unitOnly(car.category);
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {car.inWeek && car.quotaLeft > 0 && <Badge tone="gold">Woche · noch {car.quotaLeft}/{car.quota}</Badge>}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {car.category === 'special' && <Badge tone="blue">Sondermodell</Badge>}
+      {car.category === 'exchange' && <Badge tone="blue">Börse</Badge>}
+      {only && car.inWeek && units > 0 && <Badge tone="gold">Woche</Badge>}
+      {!only && car.inWeek && car.quotaLeft > 0 && <Badge tone="gold">Woche · noch {car.quotaLeft}/{car.quota}</Badge>}
       {car.restock && <Badge tone="red">Kontingent erschöpft · Restock</Badge>}
-      {car.inWeek && car.quotaLeft === 0 && !car.restock && <Badge>Kontingent erschöpft</Badge>}
-      {units > 0 && <Badge tone="green">Aussteller vor Ort{units > 1 && ` · ${units}`}</Badge>}
+      {!only && car.inWeek && car.quotaLeft === 0 && !car.restock && <Badge>Kontingent erschöpft</Badge>}
+      {soldOut(car) && <Badge>Ausverkauft</Badge>}
+      {units > 0 && <Badge tone="green">{only ? `${units} frei` : <>Aussteller vor Ort{units > 1 && ` · ${units}`}</>}</Badge>}
+      {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
       {onRequest(car) && <Badge>Auf Anfrage</Badge>}
     </div>
   );
 }
 
-export function CarCard({ car, selected, onSelect }: { car: CatalogCar; selected: boolean; onSelect: () => void }) {
+/** One card per car; a Börse car gets one card per unit (`unit`), because each has its own price. */
+export function CarCard({ car, unit, selected, onSelect }: {
+  car: CatalogCar; unit?: ShowroomUnit; selected: boolean; onSelect: () => void;
+}) {
+  const only = unitOnly(car.category);
+  const gone = soldOut(car);
+  const range = only && !unit ? unitPriceRange(car) : null;
   return (
     <button
       type="button"
       onClick={onSelect}
+      disabled={gone}
       aria-current={selected ? 'true' : undefined}
+      title={gone ? 'Ausverkauft: kein freies Fahrzeug vorhanden.' : undefined}
       className={
         'group flex flex-col overflow-hidden rounded-[4px] border bg-white/[0.025] text-left transition ' +
-        'hover:border-gold/50 hover:bg-white/[0.045] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ' +
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ' +
+        (gone ? 'cursor-not-allowed ' : 'hover:border-gold/50 hover:bg-white/[0.045] ') +
         (selected ? 'border-gold ring-1 ring-gold' : 'border-white/10')
       }
     >
-      {/* A restock is still for sale, at a raised price: faded, not hidden. */}
-      <div className={`overflow-hidden border-b border-white/[0.06] transition ${car.restock ? 'opacity-45 grayscale-[60%] group-hover:opacity-80' : ''}`}>
-        <CarImage car={car} className="transition duration-300 group-hover:scale-[1.03]" />
+      {/* A restock is still for sale, at a raised price: faded, not hidden. A sold-out Sondermodell/Börse car is faded and not for sale. */}
+      <div className={`overflow-hidden border-b border-white/[0.06] transition ${
+        gone ? 'opacity-35 grayscale' : car.restock ? 'opacity-45 grayscale-[60%] group-hover:opacity-80' : ''}`}>
+        <CarImage car={car} className={gone ? '' : 'transition duration-300 group-hover:scale-[1.03]'} />
       </div>
-      <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+      <div className={`flex flex-1 flex-col gap-2.5 p-3.5 ${gone ? 'opacity-60' : ''}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="truncate font-display text-xl leading-tight text-white" title={car.name}>{car.name}</h3>
             <p className="truncate text-xs text-white/50">
-              {car.maker}{car.category !== 'none' && <span className="text-white/30"> · {CATEGORY[car.category]}</span>}
+              {car.maker}{car.category !== 'none' && !only && <span className="text-white/30"> · {CATEGORY[car.category]}</span>}
             </p>
           </div>
           <span className="flex shrink-0 flex-col items-end pt-0.5">
-            <span className={`text-sm font-semibold tabular-nums ${car.restock ? 'text-red-200' : 'text-gold'}`}>{money(car.listPrice)}</span>
+            {gone ? <span className="text-sm text-white/40">–</span>
+              : unit ? <span className="text-sm font-semibold tabular-nums text-gold">{money(unit.listPrice)}</span>
+              : range ? <span className="text-sm font-semibold tabular-nums text-gold">{unitPriceText(range)}</span>
+              : <span className={`text-sm font-semibold tabular-nums ${car.restock ? 'text-red-200' : 'text-gold'}`}>{money(car.listPrice)}</span>}
             {car.restock && <span className="text-[11px] tabular-nums text-white/45">inkl. {money(car.restockShare)} Restock</span>}
           </span>
         </div>
         <div className="mt-auto">
-          <CarBadges car={car} />
+          {unit ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="blue">Börse</Badge>
+              {car.inWeek && <Badge tone="gold">Woche</Badge>}
+              <UnitTags unit={unit} />
+            </div>
+          ) : <CarBadges car={car} />}
         </div>
       </div>
     </button>

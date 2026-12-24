@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  berlinDay, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, restockShare, listPrice, weekPrice, weekStart, type PoolSale, type SaleCheck,
+  berlinDay, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, type PoolSale, type SaleCheck,
 } from '../src/domain/rules.ts';
 
 const sale = (o: Partial<PoolSale>): PoolSale => ({
@@ -37,7 +37,7 @@ test('week starts on Monday in Berlin', () => {
 
 const base: SaleCheck = {
   isManagement: false, inWeek: false, quotaLeft: 0, inStock: true, sellsShowroomUnit: false,
-  businessPrice: false, licenceShown: false, salePrice: 25_000, listPrice: 25_000, costPrice: 17_500,
+  businessPrice: false, licenceShown: false, salePrice: 25_000, listPrice: 25_000, costPrice: 17_500, unitOnly: false,
 };
 
 test('Lagerfahrzeug sells outside the weekly catalogue without quota', () => {
@@ -71,11 +71,37 @@ test('Lagerfahrzeug sells outside the week without restock', () => {
   assert.equal((checkSale(base) as any).restock, false);
 });
 
-test('discount of 10 % and showroom unit need approval', () => {
+test('a discount of 10 % needs approval, a showroom unit at list price does not', () => {
   const discount = checkSale({ ...base, salePrice: 22_500 });
   assert.equal(discount.ok && discount.approval, 'pending');
   const unit = checkSale({ ...base, sellsShowroomUnit: true });
-  assert.equal(unit.ok && unit.approval, 'pending');
+  assert.ok(unit.ok && unit.approval === 'none' && unit.reasons.length === 0);
+  // A showroom unit at 10 % off still needs approval.
+  const unitDiscount = checkSale({ ...base, sellsShowroomUnit: true, salePrice: 22_500 });
+  assert.ok(unitDiscount.ok && unitDiscount.approval === 'pending' && unitDiscount.reasons.includes('Rabatt ab 10 %'));
+});
+
+test('unit-only categories', () => {
+  assert.equal(unitOnly('special'), true);
+  assert.equal(unitOnly('exchange'), true);
+  assert.equal(unitOnly('core'), false);
+  assert.equal(unitOnly('none'), false);
+  assert.equal(catalogPrice(100_000, 'special', 625), null);
+  assert.equal(catalogPrice(100_000, 'exchange', 625), null);
+});
+
+test('a unit-only car is sold from a unit only, never ordered', () => {
+  const only = { ...base, unitOnly: true, inStock: false };
+  const err = { ok: false, error: 'Nur als Aussteller verfügbar.' };
+  assert.deepEqual(checkSale(only), err);
+  assert.deepEqual(checkSale({ ...only, isManagement: true }), err);
+  const r = checkSale({ ...only, inWeek: true, quotaLeft: 0, sellsShowroomUnit: true });
+  assert.ok(r.ok && !r.fromQuota && !r.restock);
+});
+
+test('a unit is priced from its own EK and margin, else the car margin', () => {
+  assert.equal(unitPrice({ costPrice: 100_000, margin: 150 }, { margin: 0 }), 115_000);
+  assert.equal(unitPrice({ costPrice: 100_000, margin: null }, { margin: 200 }), 120_000);
 });
 
 test('business price needs the licence', () => {
@@ -126,7 +152,7 @@ test('the percent shown for a price edited by hand has one decimal; above the ba
 test('10 % off via the percent field needs approval, 9.9 % does not', () => {
   const check = (salePrice: number) => checkSale({
     isManagement: false, inWeek: true, quotaLeft: 1, inStock: false, sellsShowroomUnit: false,
-    businessPrice: false, licenceShown: false, salePrice, listPrice: 265_000, costPrice: 200_000,
+    businessPrice: false, licenceShown: false, salePrice, listPrice: 265_000, costPrice: 200_000, unitOnly: false,
   });
   const ten = check(discountedPrice(265_000, 10));
   const below = check(discountedPrice(265_000, 9.9));

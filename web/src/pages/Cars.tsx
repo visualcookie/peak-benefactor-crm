@@ -1,7 +1,7 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { DEFAULT_CATALOG_MARKUP, weekPrice } from '../../../src/domain/rules.ts';
+import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
 import { api, useApi, type CatalogCar, type Category, type Settings } from '../lib/api.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
@@ -11,6 +11,10 @@ import { SearchInput } from '../ui/fields.tsx';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { row, table, td, th } from '../ui/styles.ts';
 import { MarkupDialog } from './MarkupDialog.tsx';
+import { AnkaufTag, unitPriceRange, unitPriceText } from './UnitParts.tsx';
+
+/** Money, margins and their headers stay on one line ("195.000 $", "VK Woche"). */
+const nowrap = 'whitespace-nowrap';
 
 type Filter = 'all' | Category;
 const CATEGORIES = Object.keys(CATEGORY) as Category[];
@@ -54,7 +58,7 @@ export function Cars() {
     const q = query.trim().toLowerCase();
     return (cars ?? [])
       .filter((c) => filter === 'all' || c.category === filter)
-      .filter((c) => !q || c.name.toLowerCase().includes(q) || c.maker.toLowerCase().includes(q))
+      .filter((c) => !q || `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q))
       .map((c) => (margins[c.id] === undefined ? c : { ...c, margin: margins[c.id], weekPrice: weekPrice(c.costPrice, margins[c.id]) }));
   }, [cars, filter, query, margins]);
 
@@ -103,50 +107,56 @@ export function Cars() {
             <table className={table}>
               <thead>
                 <tr>
-                  <th className={th}><span className="sr-only">Bild</span></th>
-                  <th className={th}>Name</th>
-                  <th className={th}>Hersteller</th>
-                  <th className={th}>Klasse</th>
-                  <th className={th}>Kategorie</th>
-                  <th className={`${th} text-right`}>EK</th>
-                  <th className={`${th} text-right`}>Marge</th>
-                  <th className={`${th} text-right`}>VK Woche</th>
-                  <th className={`${th} text-right`}>VK Katalog</th>
-                  <th className={`${th} text-right`}>VK Gewerbe</th>
-                  <th className={th}><span className="sr-only">Hinweise</span></th>
+                  {/* Less important columns give way on smaller screens; money never wraps. */}
+                  <th className={`${th} hidden sm:table-cell`}><span className="sr-only">Bild</span></th>
+                  <th className={th}>Fahrzeug</th>
+                  <th className={`${th} hidden xl:table-cell`}>Klasse</th>
+                  <th className={`${th} hidden md:table-cell`}>Kategorie</th>
+                  <th className={`${th} ${nowrap} text-right`}>EK</th>
+                  <th className={`${th} ${nowrap} text-right`}>Marge</th>
+                  <th className={`${th} ${nowrap} text-right`}>VK Woche</th>
+                  <th className={`${th} ${nowrap} hidden text-right lg:table-cell`}>VK Katalog</th>
+                  <th className={`${th} ${nowrap} hidden text-right 2xl:table-cell`}>VK Gewerbe</th>
                   {management && <th className={th}><span className="sr-only">Aktionen</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {shown.map((car) => (
                   <tr key={car.id} className={management ? `${row} cursor-pointer` : row} onClick={management ? () => open(car) : undefined}>
-                    <td className={`${td} w-24`}>
+                    <td className={`${td} hidden w-24 sm:table-cell`}>
                       <CarThumb car={car} />
                     </td>
-                    <td className={td}>
+                    <td className={`${td} min-w-[10rem]`}>
+                      <div className="text-[11px] uppercase tracking-[0.1em] text-white/45">{car.maker}</div>
                       {management ? (
                         <a href={`/fahrzeuge/${car.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(car); }}
                           className="font-medium text-white hover:text-gold focus-visible:text-gold">{car.name}</a>
                       ) : <span className="font-medium text-white">{car.name}</span>}
+                      {(car.inWeek || car.units.length > 0) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {car.inWeek && <Badge tone="gold">Woche</Badge>}
+                          {car.units.length > 0 && <Badge tone="blue">Aussteller ×{car.units.length}</Badge>}
+                          {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
+                        </div>
+                      )}
                     </td>
-                    <td className={`${td} text-white/70`}>{car.maker}</td>
-                    <td className={`${td} text-white/70`}>{car.klass}</td>
-                    <td className={`${td} text-white/70`}>{CATEGORY[car.category]}</td>
-                    <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
-                    {management ? (
-                      <td className={`${td} cursor-default text-right`} onClick={(e) => e.stopPropagation()}>
+                    <td className={`${td} hidden text-white/70 xl:table-cell`}>{car.klass}</td>
+                    <td className={`${td} hidden whitespace-nowrap text-white/70 md:table-cell`}>{CATEGORY[car.category]}</td>
+                    <td className={`${td} ${nowrap} text-right tabular-nums`}>{money(car.costPrice)}</td>
+                    {/* Börse: the margin is chosen per unit, the model's own margin has no effect. */}
+                    {car.category === 'exchange' ? (
+                      <td className={`${td} ${nowrap} text-right text-white/50`}>je Fahrzeug</td>
+                    ) : management ? (
+                      <td className={`${td} ${nowrap} cursor-default text-right`} onClick={(e) => e.stopPropagation()}>
                         <MarginCell car={car} onSave={(m) => saveMargin(car, m)} />
                       </td>
-                    ) : <td className={`${td} text-right tabular-nums`}>{percent(car.margin)}</td>}
-                    <td className={`${td} text-right tabular-nums text-white`}>{money(car.weekPrice)}</td>
-                    <td className={`${td} text-right tabular-nums`}>{car.catalogPrice == null ? '—' : money(car.catalogPrice)}</td>
-                    <td className={`${td} text-right tabular-nums text-white/70`}>{car.businessPrice === null ? '—' : money(car.businessPrice)}</td>
-                    <td className={td}>
-                      <div className="flex flex-wrap gap-1">
-                        {car.inWeek && <Badge tone="gold">Woche</Badge>}
-                        {car.units.length > 0 && <Badge tone="blue">Aussteller ×{car.units.length}</Badge>}
-                      </div>
+                    ) : <td className={`${td} ${nowrap} text-right tabular-nums`}>{percent(car.margin)}</td>}
+                    <td className={`${td} ${nowrap} text-right tabular-nums text-white`}>
+                      {/* Sondermodell/Börse: each unit has its own VK. */}
+                      {unitOnly(car.category) ? <UnitPrices car={car} /> : money(car.weekPrice)}
                     </td>
+                    <td className={`${td} ${nowrap} hidden text-right tabular-nums lg:table-cell`}>{car.catalogPrice == null ? '—' : money(car.catalogPrice)}</td>
+                    <td className={`${td} ${nowrap} hidden text-right tabular-nums text-white/70 2xl:table-cell`}>{car.businessPrice === null ? '—' : money(car.businessPrice)}</td>
                     {management && (
                       <td className={`${td} text-right`}>
                         <button type="button" disabled={busy} aria-label={`${car.name} entfernen`} title="Entfernen"
@@ -167,6 +177,12 @@ export function Cars() {
       {management && <MarkupDialog open={markupOpen} onOpenChange={setMarkupOpen} markup={markup} />}
     </>
   );
+}
+
+/** VK of a Sondermodell/Börse car: its free units' prices ("ab" the lowest), else none to sell. */
+function UnitPrices({ car }: { car: CatalogCar }) {
+  const range = unitPriceRange(car);
+  return range ? <>{unitPriceText(range)}</> : <span className="text-white/40" title="Kein freies Fahrzeug vorhanden">—</span>;
 }
 
 /** The small picture; hovering or focusing it shows the large one. Cars without a picture get no preview. */

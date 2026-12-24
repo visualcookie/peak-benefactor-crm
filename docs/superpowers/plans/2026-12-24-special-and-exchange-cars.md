@@ -15,7 +15,7 @@
 - Money in whole dollars; margins in tenths of a percent (22.5 % = 225).
 - `@ValidateIf((_, v) => v !== undefined)` instead of `@IsOptional()` for optional DTO fields that must not be null.
 - Migrations: change `src/db/schema.ts`, then `npm run db:generate`; data updates are appended to the generated SQL by hand.
-- The folder is not a git repository: there is no commit step. Each task ends with `npm test` green instead.
+- Work on branch `special-and-exchange-cars`. Each task ends with `npm test` green and one commit (`git add` only the files you changed; never commit `.env`, `data/`, `.superpowers/`).
 - Verification commands: `npm run typecheck`, `npm test`, `npm run build`.
 - Do not stop the user's servers (Vite :5173, API :3000). The API needs a restart by the user after backend changes.
 
@@ -56,7 +56,7 @@
 - [ ] **Step 3: Implement the rules.** In `checkSale`: refuse unit-only without unit before the "sellable" check; `fromQuota = !sellsShowroomUnit && !unitOnly && inWeek && quotaLeft > 0`; `restock` additionally requires `!unitOnly`; remove the "Verkauf des Ausstellers" reason.
 - [ ] **Step 4: Change the schema and run `npm run db:generate`.** Check the SQL keeps existing rows (SQLite enum changes are text columns; drizzle may rebuild tables — verify data is copied).
 - [ ] **Step 5: Update web types and labels**; fix every `Record<Category, …>` the typecheck names.
-- [ ] **Step 6: `npm run typecheck` and `npm test`** — expected: rules tests pass. Existing API tests that expect `approval: 'pending'` for a unit sale now fail; Task 3 changes them, do not change them here.
+- [ ] **Step 6: `npm run typecheck` and `npm test`** — expected: rules tests pass. Existing API tests that expect `approval: 'pending'` for a unit sale now fail: update exactly those to the new rule (approval `'none'`; where a test needs a reserved unit sale, send `status: 'reserved'`), so the suite is green.
 
 ### Task 2: Showroom unit API (Kennzeichen, Tuningstand, Marge)
 
@@ -65,7 +65,7 @@
 - Test: `test/api.test.ts`
 
 **Interfaces:**
-- Produces: `POST /api/showroom` body `{ carId, costPrice, plate, tuning, margin?, usedPurchase? }`. `plate` required, trimmed, upper case, 1–12 characters; `tuning` in `TUNINGS`; `margin` integer 0–10_000, required for `exchange` cars (400 `'Bitte eine Marge angeben.'`), ignored (stored null) for other categories; `usedPurchase` optional boolean, default false; catalogue units return it.
+- Produces: `POST /api/showroom` body `{ carId, costPrice, plate, tuning, margin?, usedPurchase? }`. `CarDto.category` accepts `special` and `exchange` (needed here to create Börse cars in tests); `CarDto.spawnName?` (`@ValidateIf(v !== undefined) @IsString() @MaxLength(50)`). `plate` required, trimmed, upper case, 1–12 characters; `tuning` in `TUNINGS`; `margin` integer 0–10_000, required for `exchange` cars (400 `'Bitte eine Marge angeben.'`), ignored (stored null) for other categories; `usedPurchase` optional boolean, default false; catalogue units return it.
 
 - [ ] **Step 1: Failing tests:** `'a showroom unit needs a Kennzeichen and a Tuningstand'` (missing plate → 400, plate `' ls 12 '`… stored `LS 12` upper-cased and trimmed, unknown tuning → 400); `'a Börse unit needs its margin'` (exchange car without margin → 400, with 150 → 204, catalogue unit `margin 150`); `'an Ankauf is a unit with its own EK'` (unit `usedPurchase: true, costPrice: 30_000` → catalogue unit `usedPurchase true`; selling it stores `costPrice 30_000`); salesman `POST /api/showroom` → 403. Add the helper `addUnit(carId, costPrice, extra = {})` here and switch the existing showroom calls to it.
 - [ ] **Step 2: `npm test`** — fails.
@@ -85,9 +85,9 @@
   - `PUT /api/weekly/:carId` refuses a unit-only car without a free unit: 400 `'Kein freies Fahrzeug vorhanden.'`.
 
 - [ ] **Step 1: Write failing API tests** (use the `addUnit` helper from Task 2).
-  - `'a showroom unit sale needs no approval'` (replaces `'selling the showroom unit needs approval and takes the unit'`): approval `'none'`, unit taken, a second sale of the unit → 409. Update the other tests that relied on the pending approval of a unit sale (e.g. `'a reserved showroom unit is paid straight into the dealership'` → reserve it explicitly with `status: 'reserved'`).
+  - Check that `'selling the showroom unit …'` (updated in Task 1) asserts approval `'none'`, unit taken, a second sale of the unit → 409; rename it `'a showroom unit sale needs no approval'`.
   - `'a unit sale takes over the Kennzeichen of the unit'`: unit with plate `LS12AB`, sale with `status: 'paid'` → stored status `dealer`, `plate === 'LS12AB'`, no `plate` sent.
-  - `'an old unit without Kennzeichen asks for it at the dealership'`: insert a unit with `plate: ''` via the DB helper or a migration-shaped row; a paid sale without plate → 400 `'Bitte das Kennzeichen angeben.'`.
+  - `'an old unit without Kennzeichen asks for it at the dealership'`: insert a unit with `plate: ''` directly into the test's temporary database file with `@libsql/client` (the API refuses an empty plate); a paid sale without plate → 400 `'Bitte das Kennzeichen angeben.'`.
   - `'a Sondermodell is sold only as a unit, also by management'`: car category `special`, no unit → salesman 400, management 400 `'Nur als Aussteller verfügbar.'`.
   - `'a Börse unit sells at its own EK and margin'`: category `exchange`, model margin 0, units `{costPrice: 100_000, margin: 150}` and `{costPrice: 120_000, margin: 100}`; catalogue units show `listPrice` 115_000 and 132_000; a sale of the second unit stores `listPrice 132_000`, `costPrice 120_000`.
   - `'a unit-only car in the week sells out without restock'`: add to week with one unit, sell it → catalogue `restock: false`, `quotaLeft: 0`, salesman catalogue no longer lists it, management order without unit → 400.
@@ -97,7 +97,7 @@
 - [ ] **Step 3: Implement.**
   - `catalog.service.ts`: unit fields and `listPrice`, unit-only rules above.
   - `sales.service.ts` `create`: pass `unitOnly`; `listPrice` = `unit.listPrice` for a unit; plate = trimmed input, else the unit's plate.
-  - `admin.controller.ts` `setWeekly`: the unit-only check. `CarDto.category` accepts the new values; `CarDto.spawnName?` (`MaxLength(50)`).
+  - `admin.controller.ts` `setWeekly`: the unit-only check.
 - [ ] **Step 4: `npm test`** — expected: all pass.
 
 ### Task 4: Imports

@@ -30,10 +30,10 @@ const CATEGORIES: Record<string, Category> = {
   Kernmodell: 'core',
   Gehoben: 'upscale',
   Topmodell: 'top',
-  // No weekly quota: sold as showroom units, from the Börse, or by management.
-  Sondermodell: 'none',
+  // special and exchange are sold only as units we own; Gewerbe has no weekly quota.
+  Sondermodell: 'special',
   Gewerbe: 'none',
-  Börse: 'none',
+  Börse: 'exchange',
 };
 
 /** RFC 4180 CSV. Detects ',' (Google Sheets) or ';' (German Excel) from the header line. */

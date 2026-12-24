@@ -13,7 +13,7 @@ import { isUniqueViolation } from './db/errors.js';
 import { CatalogService, listed, sellableBySalesman } from './catalog.service.js';
 import { Database } from './db/database.js';
 import { cars, sales, sessions, showroomUnits, users, weeklyCars } from './db/schema.js';
-import { WEEKLY_QUOTA, weekStart } from './domain/rules.js';
+import { TUNINGS, unitOnly, WEEKLY_QUOTA, weekStart, type Tuning } from './domain/rules.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
 
@@ -21,12 +21,14 @@ class CarDto {
   @IsString() @IsNotEmpty() name: string;
   @IsString() maker: string;
   @IsString() klass: string;
-  @IsIn(['core', 'upscale', 'top', 'none']) category: 'core' | 'upscale' | 'top' | 'none';
+  @IsIn(['core', 'upscale', 'top', 'none', 'special', 'exchange']) category: 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchange';
   @IsInt() @Min(0) costPrice: number;
   /** Tenths of a percent: 22.5 % = 225. */
   @IsInt() @Min(0) @Max(10_000) margin: number;
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) businessPrice?: number | null;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
+  /** The name to spawn the car with in the game. */
+  @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(50) spawnName?: string;
 }
 /** Only the margin, for editing it in the car list. */
 class MarginDto {
@@ -41,6 +43,7 @@ class SettingsDto {
 const carValues = (body: CarDto) => ({
   name: body.name.trim(), maker: body.maker, klass: body.klass, category: body.category,
   costPrice: body.costPrice, margin: body.margin, businessPrice: body.businessPrice ?? null, note: body.note ?? '',
+  ...(body.spawnName !== undefined && { spawnName: body.spawnName.trim() }),
 });
 class WeeklyDto {
   @IsOptional() @IsInt() @Min(0) quota?: number;
@@ -48,6 +51,11 @@ class WeeklyDto {
 class UnitDto {
   @IsInt() carId: number;
   @IsInt() @Min(0) costPrice: number;
+  @IsString() plate: string;
+  @IsIn(TUNINGS) tuning: Tuning;
+  /** Tenths of a percent; the unit's own margin, required for Börse cars. */
+  @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
 }
 class UserDto {
   @IsEmail() email: string;
@@ -76,6 +84,12 @@ export class AdminController {
   async list(@CurrentUser() user: SessionUser, @Query('all') all?: string) {
     const entries = await this.catalog.entries();
     return user.role === 'management' || all === '1' ? entries : entries.filter(sellableBySalesman);
+  }
+
+  /** All Börse cars with their free units, for everyone: salesmen see what is available even without a unit. */
+  @Get('boerse')
+  async exchange() {
+    return (await this.catalog.entries()).filter((c) => c.category === 'exchange');
   }
 
   /** A new car. A removed car with the same name is restored with the new values (its sales stay with it). */
@@ -138,6 +152,10 @@ export class AdminController {
   async setWeekly(@Param('carId', ParseIntPipe) carId: number, @Body() body: WeeklyDto) {
     const [car] = await this.db.select().from(cars).where(and(eq(cars.id, carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
+    // Sondermodelle and Börse cars are never ordered: in the week only while one of them is here.
+    if (unitOnly(car.category) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
+      throw new BadRequestException('Kein freies Fahrzeug vorhanden.');
+    }
     const values = { quota: body.quota ?? WEEKLY_QUOTA[car.category] };
     await this.db.insert(weeklyCars).values({ weekStart: weekStart(), carId, ...values })
       .onConflictDoUpdate({ target: [weeklyCars.weekStart, weeklyCars.carId], set: values });
@@ -151,9 +169,18 @@ export class AdminController {
 
   @Management() @Post('showroom') @HttpCode(204)
   async addUnit(@Body() body: UnitDto) {
-    const [car] = await this.db.select({ id: cars.id }).from(cars).where(and(eq(cars.id, body.carId), listed));
+    const [car] = await this.db.select({ id: cars.id, category: cars.category }).from(cars)
+      .where(and(eq(cars.id, body.carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
-    await this.db.insert(showroomUnits).values({ ...body, boughtAt: new Date().toISOString() });
+    const plate = body.plate.trim().toUpperCase();
+    if (plate.length < 1 || plate.length > 12) throw new BadRequestException('Bitte ein Kennzeichen mit 1 bis 12 Zeichen angeben.');
+    const exchange = car.category === 'exchange';
+    if (exchange && body.margin == null) throw new BadRequestException('Bitte eine Marge angeben.');
+    await this.db.insert(showroomUnits).values({
+      carId: body.carId, costPrice: body.costPrice, plate, tuning: body.tuning,
+      margin: exchange ? body.margin : null, usedPurchase: body.usedPurchase ?? false,
+      boughtAt: new Date().toISOString(),
+    });
   }
 
   /** Removes a showroom unit that no sale refers to (also not a rejected one: the sale keeps its history). */

@@ -1,4 +1,5 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { TUNINGS } from '../domain/rules.js';
 
 // Money is stored as whole dollars. Dates are ISO strings, expiry times are epoch ms.
 // Migrations are generated from this file: npm run db:generate.
@@ -27,9 +28,11 @@ export const sessions = sqliteTable('sessions', {
 export const cars = sqliteTable('cars', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull().unique(),
+  // In-game spawn name, shown on a unit's pickup.
+  spawnName: text('spawn_name').notNull().default(''),
   maker: text('maker').notNull(),
   klass: text('klass').notNull(),
-  category: text('category', { enum: ['core', 'upscale', 'top', 'none'] }).notNull(),
+  category: text('category', { enum: ['core', 'upscale', 'top', 'none', 'special', 'exchange'] }).notNull(),
   costPrice: integer('cost_price').notNull(),
   // Tenths of a percent (22.5 % = 225). VK Woche and VK Katalog are calculated from it (domain/rules.ts).
   margin: integer('margin').notNull().default(0),
@@ -79,6 +82,13 @@ export const showroomUnits = sqliteTable('showroom_units', {
   carId: integer('car_id').notNull().references(() => cars.id),
   costPrice: integer('cost_price').notNull(),
   boughtAt: text('bought_at').notNull(),
+  // Kennzeichen of the unit; '' for units from before it was recorded.
+  plate: text('plate').notNull().default(''),
+  tuning: text('tuning', { enum: TUNINGS }).notNull().default('stock'),
+  // Own margin in tenths of a percent (Börse); null = the car's margin.
+  margin: integer('margin'),
+  // Bought second-hand (Ankauf).
+  usedPurchase: integer('used_purchase', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** A customer. The name identifies them (on the server a character name is unique); nameKey is it trimmed and lower-case. */

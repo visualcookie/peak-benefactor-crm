@@ -11,6 +11,7 @@ const SALES: Item[] = [
   { to: '/verkaufen', label: 'Verkaufen' },
   { to: '/fahrzeuge', label: 'Fahrzeuge' },
   { to: '/kunden', label: 'Kunden' },
+  { to: '/boerse', label: 'Börse' },
 ];
 
 function Group({ title, items, onNavigate }: { title: string; items: Item[]; onNavigate?: () => void }) {
@@ -39,8 +40,29 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
   );
 }
 
-/** Left navigation. `onNavigate` closes the mobile drawer. */
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+/**
+ * The round arrow button on the sidebar's right border, level with the logo (desktop). It sits outside the
+ * sidebar, which clips its content while it shrinks.
+ */
+export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const label = collapsed ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen';
+  return (
+    <button type="button" onClick={onToggle} aria-label={label} title={label} aria-expanded={!collapsed}
+      className={`fixed top-[38px] z-30 hidden h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 shadow-lg shadow-black/40 transition-[left,color,border-color] duration-200 hover:border-gold/60 hover:text-gold focus-visible:outline-2 focus-visible:outline-gold lg:flex ${
+        collapsed ? 'left-14' : 'left-64'}`}>
+      <svg viewBox="0 0 16 16" aria-hidden className={`h-3.5 w-3.5 transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}>
+        <path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * Left navigation. `onNavigate` closes the mobile drawer. On desktop `collapsed` is set: the full
+ * sidebar keeps its width while its box shrinks (so no text wraps on the way) and fades out, and a
+ * narrow rail with the number of open items fades in. SidebarToggle opens and closes it.
+ */
+export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useSession();
   const { act, busy } = useAct();
   const management = isManagement(user);
@@ -58,11 +80,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/team', label: 'Team' },
   ];
 
-  return (
-    <div className="flex h-full flex-col">
+  const waiting = pending + approved;
+  const full = (
+    <div className="flex h-full w-64 flex-col">
       <div className="px-4 pt-6 pb-8">
-        <p className="font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
-        <p className="mt-1.5 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
+        <p className="whitespace-nowrap font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">Benefactor</p>
+        <p className="mt-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
       </div>
       <nav className="flex-1 space-y-7 overflow-y-auto" aria-label="Hauptnavigation">
         <Group title="Verkauf" items={verkauf} onNavigate={onNavigate} />
@@ -74,6 +97,22 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <button type="button" disabled={busy} onClick={() => void act(logout)} className="mt-3 text-xs text-white/50 underline-offset-4 hover:text-white hover:underline">
           Abmelden
         </button>
+      </div>
+    </div>
+  );
+  if (collapsed === undefined) return full; // mobile drawer
+
+  return (
+    <div className="relative h-full">
+      <div inert={collapsed} className={`h-full transition-opacity duration-150 ${collapsed ? 'opacity-0' : 'opacity-100 delay-75'}`}>
+        {full}
+      </div>
+      <div inert={!collapsed} className={`absolute inset-y-0 left-0 flex w-14 flex-col items-center gap-4 pt-6 transition-opacity duration-150 ${
+        collapsed ? 'opacity-100 delay-100' : 'opacity-0'}`}>
+        {waiting > 0 && (
+          <span title={management ? 'Offene Freigaben und Reservierungen' : 'Freigegeben – Kunde kontaktieren'}
+            className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink">{waiting}</span>
+        )}
       </div>
     </div>
   );

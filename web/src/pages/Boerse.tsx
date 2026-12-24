@@ -1,0 +1,130 @@
+import { useMemo, useState } from 'react';
+import { api, useApi, type CatalogCar } from '../lib/api.ts';
+import { money } from '../lib/format.ts';
+import { isManagement, useSession } from '../lib/session.tsx';
+import { Button } from '../ui/Button.tsx';
+import { CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { SearchInput } from '../ui/fields.tsx';
+import { Dialog, useAct } from '../ui/overlays.tsx';
+import { panel, row, table, td, th } from '../ui/styles.ts';
+import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type UnitErrors } from './UnitParts.tsx';
+
+type Filter = 'all' | 'available';
+
+/** Management buys a car at the auction: EK = Auktionspreis, then the unit joins the free cars. */
+function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void }) {
+  const { act, busy } = useAct();
+  const [draft, setDraft] = useState<UnitDraft>({
+    cost: car.costPrice, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin > 0 ? car.margin / 10 : null,
+  });
+  const [errors, setErrors] = useState<UnitErrors>({});
+  const set = <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    setErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
+  };
+  const submit = async () => {
+    const found = validateUnit(draft, true);
+    setErrors(found);
+    if (Object.values(found).some(Boolean)) return;
+    if (await act(() => api('showroom', 'POST', unitBody(car.id, draft, true)), `${car.name} ersteigert.`)) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${car.name} ersteigert`}>
+      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate className="flex flex-col gap-3">
+        <UnitFields draft={draft} set={set} errors={errors} exchange costLabel="Auktionspreis (EK)"
+          costHint={`Richtpreis ${money(car.costPrice)}`} />
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Abbrechen</Button>
+          <Button type="submit" disabled={busy}>Hinzufügen</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** The Börse cars: what the exchange offers (Richtpreis) and which of them we own right now. */
+export function Boerse() {
+  const { data, error, loading } = useApi<CatalogCar[]>('boerse');
+  const { user } = useSession();
+  const management = isManagement(user);
+  const [text, setText] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [buying, setBuying] = useState<number | null>(null);
+
+  const shown = useMemo(() => {
+    const q = text.trim().toLowerCase();
+    return (data ?? [])
+      .filter((c) => filter === 'all' || c.units.length > 0)
+      .filter((c) => !q || [c.name, c.maker, c.spawnName].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  }, [data, text, filter]);
+  const buyingCar = data?.find((c) => c.id === buying);
+  const available = (data ?? []).filter((c) => c.units.length > 0).length;
+
+  return (
+    <>
+      <PageHeader title="Börse" subtitle={data ? `${data.length} Modelle, ${available} verfügbar` : undefined} />
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="min-w-60 max-w-md flex-1">
+          <SearchInput autoFocus value={text} onChange={(e) => setText(e.target.value)}
+            placeholder="Name, Hersteller oder Spawnname …" aria-label="Börse durchsuchen" />
+        </div>
+        <Segmented label="Filter" value={filter} onValueChange={setFilter}
+          options={[{ value: 'all', label: 'Alle' }, { value: 'available', label: 'Verfügbar' }]} />
+      </div>
+      {error ? <ErrorState text={error} />
+        : loading || !data ? <Loading />
+        : shown.length === 0 ? <Empty text={text || filter === 'available' ? 'Keine Treffer.' : 'Keine Börsenmodelle vorhanden.'} />
+        : (
+          <section className={`${panel} overflow-x-auto`}>
+            <table className={table}>
+              <thead>
+                <tr>
+                  <th className={th} />
+                  <th className={th}>Modell</th>
+                  <th className={th}>Spawnname</th>
+                  <th className={`${th} text-right`}>Richtpreis (EK)</th>
+                  <th className={th}>Verfügbar</th>
+                  <th className={th}>In der Woche</th>
+                  {management && <th className={th} />}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((car) => (
+                  <tr key={car.id} className={row}>
+                    <td className={`${td} w-24`}><CarImage car={car} className="h-12 w-20" /></td>
+                    <td className={td}>
+                      <div className="font-semibold text-white">{car.name}</div>
+                      <div className="text-xs text-white/50">{car.maker}</div>
+                    </td>
+                    <td className={`${td} font-mono text-xs text-white/70`}>{car.spawnName || '—'}</td>
+                    <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
+                    <td className={td}>
+                      {car.units.length === 0 ? <span className="text-white/40">Keiner</span> : (
+                        <ul className="flex flex-col gap-1.5">
+                          {car.units.map((u) => (
+                            <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <UnitTags unit={u} />
+                              <span className="ml-auto tabular-nums text-white/60">EK {money(u.costPrice)}</span>
+                              <span className="tabular-nums text-white">VK {money(u.listPrice)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                    <td className={td}>{car.inWeek ? <span className="text-gold">Ja</span> : <span className="text-white/40">Nein</span>}</td>
+                    {management && (
+                      <td className={`${td} text-right`}>
+                        <Button variant="outline" size="sm" onClick={() => setBuying(car.id)}>Ersteigert</Button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+      {buyingCar && <AuctionDialog key={buyingCar.id} car={buyingCar} onClose={() => setBuying(null)} />}
+    </>
+  );
+}

@@ -2,8 +2,8 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { useRef, useState, type FormEvent } from 'react';
-import { DISCOUNT_APPROVAL_FROM, discountedPrice } from '../../../src/domain/rules.ts';
-import { api, useApi, type CatalogCar, type Customer, type SaleStatus } from '../lib/api.ts';
+import { DISCOUNT_APPROVAL_FROM, discountedPrice, unitOnly } from '../../../src/domain/rules.ts';
+import { api, useApi, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -14,18 +14,21 @@ import { PriceFields } from './PriceFields.tsx';
 import { CustomerField, nameKey } from './CustomerField.tsx';
 import { label as labelClass, panel } from '../ui/styles.ts';
 import { CarBadges, orderable } from './CarCard.tsx';
+import { soldOut, UnitTags, unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
 const NEW = 'new';
 
 interface Props {
   /** undefined: not loaded yet (loading) or not found / not sellable. */
   car: CatalogCar | undefined;
+  /** The unit picked in the grid (a Börse card stands for one unit); null: the form's default. */
+  unitId?: number | null;
   loading: boolean;
   onClose: () => void;
 }
 
 /** The sale form as a panel on the right (full-width sheet below lg). Escape closes it. */
-export function SalePanel({ car, loading, onClose }: Props) {
+export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
   const popupRef = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -48,7 +51,8 @@ export function SalePanel({ car, loading, onClose }: Props) {
             </Dialog.Close>
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-5">
-            {car ? <SaleForm key={car.id} car={car} onDone={onClose} />
+            {car && soldOut(car) ? <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." />
+              : car ? <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} onDone={onClose} />
               : loading ? <Loading />
               : <Empty text="Dieses Fahrzeug ist nicht verfügbar." />}
           </div>
@@ -58,15 +62,21 @@ export function SalePanel({ car, loading, onClose }: Props) {
   );
 }
 
-function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
+function SaleForm({ car, unitId, onDone }: { car: CatalogCar; unitId: number | null; onDone: () => void }) {
   const { user } = useSession();
   const management = isManagement(user);
   const { act, busy } = useAct();
 
-  const [unit, setUnit] = useState<string>(NEW);
+  /** Sondermodell or Börse: only a unit can be sold, each at its own VK. */
+  const only = unitOnly(car.category);
+  const range = only ? unitPriceRange(car) : null;
+  const picked = car.units.find((u) => u.id === unitId);
+  const [unit, setUnit] = useState<string>(
+    picked ? String(picked.id) : only && car.units.length > 0 ? String(car.units[0].id) : NEW);
   const [business, setBusiness] = useState(false);
   const [licenceShown, setLicenceShown] = useState(false);
-  const [price, setPrice] = useState<number | null>(car.listPrice);
+  const unitById = (value: string) => car.units.find((u) => String(u.id) === value);
+  const [price, setPrice] = useState<number | null>(unitById(unit)?.listPrice ?? car.listPrice);
   /** Rabatt in percent. Typing it sets the price; editing the price by hand updates it. */
   const [discount, setDiscount] = useState<number | null>(0);
   const [customerName, setCustomerName] = useState('');
@@ -76,36 +86,42 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
   const customers = useApi<Customer[]>('customers');
   const [plate, setPlate] = useState('');
   const [note, setNote] = useState('');
-  const [errors, setErrors] = useState<{ customerName?: string; price?: string; licence?: string; plate?: string }>({});
+  const [errors, setErrors] = useState<{ customerName?: string; price?: string; licence?: string; plate?: string; unit?: string }>({});
 
-  const sellsUnit = unit !== NEW;
-  /** The price the sale starts from, also the base of the discount rule. */
+  const chosen = unitById(unit);
+  const sellsUnit = chosen !== undefined;
+  /** The price the sale starts from, also the base of the discount rule. A unit sells at its own VK. */
   // A restock adds its share to the business price as well (the list price already has it).
-  const basePrice = (b: boolean, u: boolean) =>
+  const basePrice = (b: boolean, u: ShowroomUnit | undefined) =>
     b && car.businessPrice !== null ? car.businessPrice + (car.restock && !u ? car.restockShare : 0)
-      : u ? car.weekPrice : car.listPrice;
-  const base = basePrice(business, sellsUnit);
+      : u ? u.listPrice : car.listPrice;
+  const base = basePrice(business, chosen);
 
   /** A new base price (unit or business price chosen) keeps the discount already given. */
   const rebase = (newBase: number) => setPrice(discountedPrice(newBase, discount ?? 0));
   const chooseUnit = (value: string) => {
     setUnit(value);
-    rebase(basePrice(business, value !== NEW));
+    setErrors((x) => ({ ...x, plate: undefined }));
+    rebase(basePrice(business, unitById(value)));
   };
   const chooseBusiness = (on: boolean) => {
     setBusiness(on);
     if (!on) setLicenceShown(false);
-    rebase(basePrice(on, sellsUnit));
+    rebase(basePrice(on, chosen));
   };
 
+  /** Units added before the Kennzeichen was asked for have none yet: then it is entered here, as before. */
+  const asksPlate = sellsUnit && !chosen.plate;
   const discounted = price !== null && price <= base * (1 - DISCOUNT_APPROVAL_FROM);
-  const needsApproval = !management && (sellsUnit || discounted);
+  // A unit sale needs no approval in the system (agreed in RP or the SMS group); only the discount rule asks.
+  const needsApproval = !management && discounted;
   /** Paid now, or reserved for 48 h. A sale that needs approval is always a reservation. */
   const [payment, setPayment] = useState<'paid' | 'reserved'>('paid');
   const reserved = needsApproval || payment === 'reserved';
   /** A showroom unit is already in our garage; anything else still has to be ordered. */
   const status: SaleStatus = reserved ? 'reserved' : sellsUnit ? 'dealer' : 'paid';
-  const newOrderHint = !car.inWeek && car.units.length === 0
+  const newOrderHint = only ? ''
+    : !car.inWeek && car.units.length === 0
     ? 'Auf Anfrage: Bestellung außerhalb des Wochensortiments.'
     : car.restock
       ? `Restock: Kontingent erschöpft · inkl. ${money(car.restockShare)} Restock-Anteil.`
@@ -116,7 +132,8 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
     const next: typeof errors = {};
     if (!customerName.trim()) next.customerName = 'Bitte den Kunden angeben.';
     if (price === null) next.price = 'Bitte einen Preis angeben.';
-    if (sellsUnit && !plate.trim()) next.plate = 'Bitte das Kennzeichen angeben.';
+    if (only && !sellsUnit) next.unit = 'Bitte ein Fahrzeug wählen.';
+    if (asksPlate && !plate.trim()) next.plate = 'Bitte das Kennzeichen angeben.';
     if (business && !licenceShown) next.licence = 'Der Gewerbeschein muss gezeigt werden.';
     setErrors(next);
     if (Object.keys(next).length > 0 || price === null) return;
@@ -124,11 +141,12 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
     const ok = await act(async () => {
       const result = await api<{ id: number; approval: string }>('sales', 'POST', {
         carId: car.id,
-        showroomUnitId: sellsUnit ? Number(unit) : undefined,
+        showroomUnitId: chosen?.id,
         customerId: customers.data?.find((c) => nameKey(c.name) === nameKey(customerName))?.id,
         customerName: customerName.trim(),
         phone: phone.trim(),
-        plate: sellsUnit ? plate.trim() : '',
+        // A unit's own Kennzeichen is taken over by the API.
+        plate: asksPlate ? plate.trim() : '',
         note: note.trim(),
         salePrice: price,
         status,
@@ -147,26 +165,35 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CarBadges car={car} />
-        <span className="text-sm text-white/50">Listenpreis <span className="font-semibold tabular-nums text-gold">{money(car.listPrice)}</span></span>
+        <span className="text-sm text-white/50">Listenpreis <span className="font-semibold tabular-nums text-gold">
+          {range ? unitPriceText(range) : money(car.listPrice)}
+        </span></span>
       </div>
       {car.note && (
         <p className={`${panel} whitespace-pre-line px-3.5 py-2.5 text-sm text-white/75`}>{car.note}</p>
       )}
 
-      {car.units.length === 1 && (
-        <div className={`${panel} flex flex-col gap-1 px-3.5 py-3`}>
+      {only && car.units.length === 1 && (
+        <div className={`${panel} flex flex-col gap-1.5 px-3.5 py-3`}>
+          <span className={labelClass}>Fahrzeug</span>
+          <UnitDetail unit={car.units[0]} />
+        </div>
+      )}
+      {!only && car.units.length === 1 && (
+        <div className={`${panel} flex flex-col gap-1.5 px-3.5 py-3`}>
           <Checkbox checked={sellsUnit} onCheckedChange={(c) => chooseUnit(c ? String(car.units[0].id) : NEW)}>
-            Aussteller verkaufen <span className="text-white/45">(gekauft am {date(car.units[0].boughtAt)})</span>
+            Aussteller verkaufen
           </Checkbox>
-          <p className="pl-7 text-xs text-white/45">Preis: VK Woche {money(car.weekPrice)}</p>
+          <div className="pl-7"><UnitDetail unit={car.units[0]} /></div>
         </div>
       )}
       {car.units.length > 1 && (
-        <UnitChoice car={car} value={unit} onValueChange={chooseUnit} newHint={newOrderHint} />
+        <UnitChoice car={car} value={unit} onValueChange={chooseUnit} newHint={newOrderHint} withNew={!only} />
       )}
+      {errors.unit && <p className="text-xs text-red-300">{errors.unit}</p>}
       {car.units.length <= 1 && newOrderHint && !sellsUnit && <p className="text-xs text-white/45">{newOrderHint}</p>}
 
-      {car.businessPrice !== null && (
+      {car.businessPrice !== null && car.category !== 'exchange' && (
         <div className={`${panel} flex flex-col gap-2.5 px-3.5 py-3`}>
           <Switch checked={business} onCheckedChange={chooseBusiness}>
             Gewerbepreis <span className="tabular-nums text-white/45">{money(car.businessPrice)}</span>
@@ -192,10 +219,10 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
           // A known customer brings their phone number, unless one was typed by hand.
           if (match && (!phone || phone === filledPhone)) { setPhone(match.phone); setFilledPhone(match.phone); }
         }} />
-      {/* A car still to be ordered gets its Kennzeichen on pickup at the port; a showroom unit has one. */}
-      <div className={sellsUnit ? 'grid grid-cols-2 gap-3' : ''}>
+      {/* A car still to be ordered gets its Kennzeichen on pickup at the port; a showroom unit has one (older units may not). */}
+      <div className={asksPlate ? 'grid grid-cols-2 gap-3' : ''}>
         <TextField label="Telefon" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} autoComplete="off" />
-        {sellsUnit && (
+        {asksPlate && (
           <TextField label="Kennzeichen" name="plate" value={plate} onChange={(e) => setPlate(e.target.value)}
             maxLength={20} autoComplete="off" required error={errors.plate} />
         )}
@@ -205,8 +232,7 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
 
       {needsApproval && (
         <p className="rounded-[4px] border border-gold/30 bg-gold/10 px-3.5 py-2.5 text-sm text-gold">
-          {sellsUnit && discounted ? 'Aussteller-Verkauf und Rabatt ab 10 %'
-            : sellsUnit ? 'Verkauf des Ausstellers' : 'Rabatt ab 10 %'}: das Fahrzeug wird reserviert und wartet auf
+          Rabatt ab 10 %: das Fahrzeug wird reserviert und wartet auf
           Freigabe der Leitung. Danach den Kunden kontaktieren und die Zahlung erhalten.
         </p>
       )}
@@ -219,16 +245,26 @@ function SaleForm({ car, onDone }: { car: CatalogCar; onDone: () => void }) {
   );
 }
 
-function UnitChoice({ car, value, onValueChange, newHint }: {
-  car: CatalogCar; value: string; onValueChange: (v: string) => void; newHint: string;
+/** Kennzeichen, Tuningstand, Ankauf and the unit's own VK. */
+function UnitDetail({ unit }: { unit: ShowroomUnit }) {
+  return (
+    <span className="flex flex-col gap-1">
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        <UnitTags unit={unit} />
+        <span className="text-sm font-semibold tabular-nums text-gold">VK {money(unit.listPrice)}</span>
+      </span>
+      <span className="text-xs text-white/45">Gekauft am {date(unit.boughtAt)}</span>
+    </span>
+  );
+}
+
+/** Pick a unit, or (regular cars only) a new order. */
+function UnitChoice({ car, value, onValueChange, newHint, withNew }: {
+  car: CatalogCar; value: string; onValueChange: (v: string) => void; newHint: string; withNew: boolean;
 }) {
   const options = [
-    { value: NEW, title: 'Neu bestellen', detail: newHint || `Aus dem Wochensortiment · ${money(car.listPrice)}` },
-    ...car.units.map((u, i) => ({
-      value: String(u.id),
-      title: `Aussteller ${i + 1}`,
-      detail: `Gekauft am ${date(u.boughtAt)} · VK Woche ${money(car.weekPrice)}`,
-    })),
+    ...(withNew ? [{ value: NEW, title: 'Neu bestellen', detail: <>{newHint || `Aus dem Wochensortiment · ${money(car.listPrice)}`}</> }] : []),
+    ...car.units.map((u) => ({ value: String(u.id), title: null, detail: <UnitDetail unit={u} /> })),
   ];
   return (
     <div className="flex flex-col gap-1.5">
@@ -242,8 +278,8 @@ function UnitChoice({ car, value, onValueChange, newHint }: {
               className="flex size-[18px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/30 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[checked]:border-gold">
               <Radio.Indicator className="size-2 rounded-full bg-gold data-[unchecked]:hidden" />
             </Radio.Root>
-            <span className="flex flex-col">
-              <span className="text-sm text-white/85">{o.title}</span>
+            <span className="flex flex-1 flex-col">
+              {o.title && <span className="text-sm text-white/85">{o.title}</span>}
               <span className="text-xs text-white/45">{o.detail}</span>
             </span>
           </label>

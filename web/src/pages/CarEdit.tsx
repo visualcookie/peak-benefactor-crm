@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { catalogPrice, DEFAULT_CATALOG_MARKUP, weekPrice } from '../../../src/domain/rules.ts';
+import { catalogPrice, DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
 import { api, ApiError, refresh, uploadImage, useApi, type CatalogCar, type Category, type Settings } from '../lib/api.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
@@ -13,6 +13,8 @@ import { ShowroomUnits } from './ShowroomUnits.tsx';
 
 interface Form {
   name: string; maker: string; klass: string; category: Category;
+  /** The name to spawn the car with in the game. */
+  spawnName: string;
   costPrice: number | null;
   /** Percent as typed (22.5), not tenths. */
   margin: number | null;
@@ -21,11 +23,11 @@ interface Form {
 }
 type FieldErrors = Partial<Record<keyof Form, string>>;
 
-const EMPTY: Form = { name: '', maker: '', klass: '', category: 'core', costPrice: null, margin: 0, businessPrice: null, note: '' };
+const EMPTY: Form = { name: '', maker: '', klass: '', category: 'core', spawnName: '', costPrice: null, margin: 0, businessPrice: null, note: '' };
 const CATEGORY_OPTIONS = (Object.keys(CATEGORY) as Category[]).map((value) => ({ value, label: CATEGORY[value] }));
 
 const fromCar = (car: CatalogCar): Form => ({
-  name: car.name, maker: car.maker, klass: car.klass, category: car.category,
+  name: car.name, maker: car.maker, klass: car.klass, category: car.category, spawnName: car.spawnName ?? '',
   costPrice: car.costPrice ?? null, margin: car.margin === undefined ? null : car.margin / 10,
   businessPrice: car.businessPrice, note: car.note,
 });
@@ -39,6 +41,7 @@ function validate(f: Form): FieldErrors {
   else if (f.margin < 0 || f.margin > 1000) errors.margin = 'Die Marge muss zwischen 0 und 1.000 % liegen.';
   if (f.businessPrice !== null && f.businessPrice < 0) errors.businessPrice = 'Der Preis darf nicht negativ sein.';
   if (f.note.length > 500) errors.note = 'Höchstens 500 Zeichen.';
+  if (f.spawnName.trim().length > 50) errors.spawnName = 'Höchstens 50 Zeichen.';
   return errors;
 }
 
@@ -88,6 +91,7 @@ export function CarEdit() {
     if (Object.values(found).some(Boolean) || saving) return;
     const body = {
       name: form.name.trim(), maker: form.maker.trim(), klass: form.klass.trim(), category: form.category,
+      spawnName: form.spawnName.trim(),
       costPrice: Math.round(form.costPrice!), margin: Math.round(form.margin! * 10),
       businessPrice: form.businessPrice === null ? null : Math.round(form.businessPrice), note: form.note,
     };
@@ -138,6 +142,7 @@ export function CarEdit() {
   const cost = form.costPrice ?? 0;
   const liveWeek = form.costPrice !== null && form.margin !== null ? weekPrice(Math.round(cost), Math.round(form.margin * 10)) : null;
   const liveCatalog = form.costPrice !== null ? catalogPrice(Math.round(cost), form.category, markup) : null;
+  const only = unitOnly(form.category);
 
   return (
     <>
@@ -163,7 +168,9 @@ export function CarEdit() {
                 <TextField label="Hersteller" value={form.maker} onChange={(e) => set('maker', e.target.value)} error={errors.maker} />
                 <TextField label="Klasse" value={form.klass} onChange={(e) => set('klass', e.target.value)} error={errors.klass} />
                 <Select label="Kategorie" value={form.category} onValueChange={(v) => set('category', v)} options={CATEGORY_OPTIONS}
-                  className="sm:col-span-2" />
+                  hint={only ? 'Nur als Aussteller verkaufbar: kein Kontingent, kein Restock, keine Bestellung.' : undefined} />
+                <TextField label="Spawnname" value={form.spawnName} onChange={(e) => set('spawnName', e.target.value)}
+                  error={errors.spawnName} maxLength={50} autoComplete="off" />
                 <NumberField label="EK" value={form.costPrice} onValueChange={(v) => set('costPrice', v)} min={0} step={1000}
                   suffix="$" error={errors.costPrice} required />
                 <NumberField label="Marge" value={form.margin} onValueChange={(v) => set('margin', v)} min={0} max={1000} step={0.1}
@@ -179,15 +186,23 @@ export function CarEdit() {
                 <div>
                   <div className="text-xs text-white/50">VK Woche</div>
                   <div className="font-display text-3xl text-white tabular-nums">{liveWeek === null ? '—' : money(liveWeek)}</div>
-                  <div className="text-[11px] text-white/40">EK + Marge, aufgerundet auf 1.000 $</div>
-                </div>
-                <div>
-                  <div className="text-xs text-white/50">VK Katalog</div>
-                  <div className="font-display text-3xl text-white tabular-nums">{liveCatalog === null ? '—' : money(liveCatalog)}</div>
                   <div className="text-[11px] text-white/40">
-                    {form.category === 'none' ? 'Sondermodelle haben keinen Katalogpreis.' : `EK + ${percent(markup)}, aufgerundet auf 10.000 $`}
+                    {form.category === 'exchange' ? 'Richtwert. Jedes Börsenfahrzeug hat eigenen EK und eigene Marge.'
+                      : form.category === 'special' ? 'Richtwert. Jeder Aussteller: eigener EK + diese Marge.'
+                      : 'EK + Marge, aufgerundet auf 1.000 $'}
                   </div>
                 </div>
+                {only ? (
+                  <p className="rounded-[3px] border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/75">Nur als Aussteller verkaufbar</p>
+                ) : (
+                  <div>
+                    <div className="text-xs text-white/50">VK Katalog</div>
+                    <div className="font-display text-3xl text-white tabular-nums">{liveCatalog === null ? '—' : money(liveCatalog)}</div>
+                    <div className="text-[11px] text-white/40">
+                      {form.category === 'none' ? 'Ohne Kategorie kein Katalogpreis.' : `EK + ${percent(markup)}, aufgerundet auf 10.000 $`}
+                    </div>
+                  </div>
+                )}
               </aside>
             </div>
 

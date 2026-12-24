@@ -35,6 +35,7 @@ const router = createBrowserRouter([
       { path: 'provision', element: <Navigate to="/" replace /> },
       { path: 'kunden', element: page(() => import('./pages/Customers.tsx'), 'Customers') },
       { path: 'kunden/:id', element: page(() => import('./pages/CustomerDetail.tsx'), 'CustomerDetail') },
+      { path: 'boerse', element: page(() => import('./pages/Boerse.tsx'), 'Boerse') },
       // The list is for everyone (read-only for salesmen); editing a car is for management.
       { path: 'fahrzeuge', element: page(() => import('./pages/Cars.tsx'), 'Cars') },
       {

@@ -98,7 +98,7 @@ Left sidebar, always visible from 1024 px; below that it opens from a menu butto
 Top: Benefactor logo (copied from the graphics app). Groups:
 
 - **Verkauf** (everyone): Dashboard `/` (the start page after signing in), Verkaufen `/verkaufen`,
-  Kunden `/kunden`. The old `/verkaeufe` and `/provision` redirect to `/`.
+  Kunden `/kunden`, Börse `/boerse`. The old `/verkaeufe` and `/provision` redirect to `/`.
 - **Leitung** (management only): Freigaben `/freigaben` (badge with the number waiting),
   Buchhaltung `/buchhaltung`, Fahrzeuge `/fahrzeuge`, Wochensortiment `/wochensortiment`, Team `/team`
 - Bottom: the signed-in name and "Abmelden".
@@ -112,12 +112,16 @@ Unknown addresses show a "Seite nicht gefunden" page with a link back.
   (management) Auf Anfrage. Opens on Wochensortiment when it has cars.
 - A grid of cards: 16:9 picture, name, maker, list price, and a badge: "Woche · noch 2/5",
   "Kontingent erschöpft", "Aussteller vor Ort" (with how many), or "Auf Anfrage".
-  Cars a salesman cannot sell are not shown to them.
+  Cars a salesman cannot sell are not shown to them, except a Sondermodell in the week that is
+  sold out: it stays faded as "Ausverkauft" and cannot be opened. A sold-out Börse car is not shown.
 - Clicking a card opens the sale form in a panel on the right and puts the car in the address,
   so back closes it. The form is the current one, restyled: showroom unit choice (by purchase
-  date when there are several), Gewerbepreis + Gewerbeschein, price prefilled with the list
+  date when there are several; each unit shows Kennzeichen, Tuningstand, a tag "Ankauf" and, for
+  Sondermodell/Börse units, its own VK, no order without a unit), Gewerbepreis + Gewerbeschein, price prefilled with the list
   price, customer, phone, plate, status, note. The car's note (seats, trunk, "Nur Gewerbe")
   shows above the form.
+- Unit sales take Kennzeichen and Tuningstand from the unit and need no approval; only a discount
+  from 10 % waits for Freigabe.
 - After saving: a toast ("Verkauf gespeichert" or "Wartet auf Freigabe"), panel closes, counts update.
 
 ### Dashboard `/`
@@ -131,6 +135,13 @@ dialog, payout history.
 
 ### Kunden `/kunden`
 The customer lookup from today's overview, on its own page.
+
+### Börse `/boerse`
+- For everyone (`GET /api/boerse`). Table of the Börse models: picture, name, Hersteller, Spawnname,
+  Richtpreis (model EK), free units (Kennzeichen, Tuningstand, EK, VK), in the week yes/no.
+  Filter alle / verfügbar, search by name, Hersteller or Spawnname.
+- Management: "Ersteigert" adds one unit: Auktionspreis (EK, prefilled with the Richtpreis), Marge %
+  and VK (linked both ways), Kennzeichen, Tuningstand.
 
 ### Freigaben `/freigaben`
 Pending sales as a list with reason, seller, car picture, price vs. list price; "Freigeben" and
@@ -146,8 +157,9 @@ Pending sales as a list with reason, seller, car picture, price vs. list price; 
 - Picture with "Bild ersetzen" / "Bild entfernen" (see Pictures).
 - Fields: Name, Hersteller, Klasse, Kategorie, EK, Marge %, VK Gewerbe (optional), Notiz.
 - VK Woche and VK Katalog shown read-only beside the fields and update as you type.
-- Aussteller: the car's showroom units (purchase date, EK), "Aussteller hinzufügen" (EK prefilled
-  with the car's EK), and "Entfernen" for a unit that is not tied to a sale. *(Builder's call:
+- Aussteller: the car's showroom units (purchase date, EK, Kennzeichen, Tuningstand, tag "Ankauf"),
+  "Aussteller hinzufügen" (EK prefilled with the car's EK; Kennzeichen required, Tuningstand select,
+  checkbox "Ankauf (gebraucht)"; Marge % for Sondermodell/Börse), and "Entfernen" for a unit that is not tied to a sale. *(Builder's call:
   removing a unit is small and belongs here; it needs `DELETE /api/showroom/:id`.)*
 - Save with `PUT /api/cars/:id` (or `POST /api/cars`), toast on success, errors shown at the field.
 

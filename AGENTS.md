@@ -22,6 +22,15 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
   → dealer (Autohaus) → delivered. Only management extends a reservation; an expired one frees the car.
 - Pool: 25 % of profit on approved, unsettled, paid sales (any status but reserved); rounded down to 100.
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
+- Sondermodell (`special`) and Börse (`exchange`) cars are sold only as showroom units, never ordered or restocked
+  (no quota, no catalogue order, also not by management). They may be in the week while a unit is free;
+  sold out a Sondermodell stays faded "Ausverkauft", a Börse car disappears from Verkaufen. Börse units are priced from their own EK and margin, other units from their own EK
+  (Sondermodell: plus the model's margin; regular units sell at the model's VK Woche). No Gewerbepreis on Börse cars.
+- Selling a unit needs no approval; only a discount from 10 % does.
+- Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes over the unit's Kennzeichen.
+- Ankauf (second-hand purchase): management only, added as a unit with the purchase price as EK and
+  `usedPurchase` (tag "Ankauf"). No special EK on the sale form.
+- Börse page `/boerse` (`GET /api/boerse`, everyone); management adds a won unit there ("Ersteigert").
 - ESM: relative imports in `src/` end in `.js`.
 - No Prisma.
 
@@ -33,6 +42,8 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 5. Import script for a CSV export of the sheet (see "Data import" in the design).
    Cars done: `npm run import:cars -- <Gesamtsortiment 2.0.csv> [--dry-run]` (`src/import/`).
    Pictures done: `npm run import:images -- <graphics app URL>`.
+   Börse done: `npm run import:boerse -- <Autobörse.csv> [--dry-run]` (`src/import/boerse-sheet.ts`, `import-boerse.ts`).
+   `import:cars` maps Sondermodell → special, Börse → exchange; re-running it moves cars that are `none` today.
    Still open: showroom units (tab "Aussteller"), this week's catalogue, users and sales.
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
 6. Rate-limit `POST /api/auth/link`; clean up expired tokens and sessions.
