@@ -1,0 +1,41 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch } from '@nestjs/common';
+import { IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { SessionUser } from '../auth/auth.service.js';
+import { CurrentUser, Management } from '../auth/guard.js';
+import { SalesService } from '../sales.service.js';
+import { CustomersService } from './customers.service.js';
+
+const given = (_: unknown, v: unknown) => v !== undefined;
+class CustomerDto {
+  @ValidateIf(given) @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
+  @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
+  @ValidateIf(given) @IsString() @MaxLength(500) note?: string;
+}
+
+/** Customers for everyone: salesmen see the same as management, to judge a loyal customer. */
+@Controller('api/customers')
+export class CustomersController {
+  constructor(private readonly customers: CustomersService, private readonly sales: SalesService) {}
+
+  @Get()
+  list() {
+    return this.customers.list();
+  }
+
+  @Get(':id')
+  async get(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    const customer = await this.customers.get(id);
+    return { ...customer, sales: await this.sales.list(user, { customerId: id }) };
+  }
+
+  /** Management only: it cannot be undone (the sales stay). */
+  @Management() @Delete(':id') @HttpCode(204)
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    await this.customers.remove(id);
+  }
+
+  @Patch(':id') @HttpCode(204)
+  async update(@Param('id', ParseIntPipe) id: number, @Body() body: CustomerDto) {
+    await this.customers.update(id, body);
+  }
+}

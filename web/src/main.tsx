@@ -1,0 +1,66 @@
+import '@fontsource-variable/cormorant-garamond';
+import '@fontsource-variable/manrope';
+import './styles.css';
+import { lazy, StrictMode, type ComponentType } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { AppLayout, RequireManagement } from './layout/AppLayout.tsx';
+import { SessionProvider } from './lib/session.tsx';
+import { Login } from './pages/Login.tsx';
+import { NotFound } from './pages/NotFound.tsx';
+import { ConfirmProvider, ToastProvider } from './ui/overlays.tsx';
+
+/** Loads a page module on first visit. */
+const page = (load: () => Promise<Record<string, ComponentType>>, name: string) => {
+  const Page = lazy(async () => ({ default: (await load())[name] }));
+  return <Page />;
+};
+
+// The emailed link is APP_URL/#token=… and lands on "/". Move it to the login page before the
+// router starts, so the redirect for signed-out users cannot drop the token.
+if (/[#&]token=/.test(location.hash) && location.pathname !== '/anmelden') {
+  history.replaceState(null, '', '/anmelden' + location.hash);
+}
+
+const router = createBrowserRouter([
+  { path: '/anmelden', element: <Login /> },
+  {
+    element: <AppLayout />,
+    children: [
+      { index: true, element: page(() => import('./pages/Dashboard.tsx'), 'Dashboard') },
+      // One route for grid and panel, so opening a car does not remount the grid.
+      { path: 'verkaufen/:carId?', element: page(() => import('./pages/Sell.tsx'), 'Sell') },
+      // Verkäufe and Provision are on the dashboard now; old bookmarks land there.
+      { path: 'verkaeufe', element: <Navigate to="/" replace /> },
+      { path: 'provision', element: <Navigate to="/" replace /> },
+      { path: 'kunden', element: page(() => import('./pages/Customers.tsx'), 'Customers') },
+      { path: 'kunden/:id', element: page(() => import('./pages/CustomerDetail.tsx'), 'CustomerDetail') },
+      // The list is for everyone (read-only for salesmen); editing a car is for management.
+      { path: 'fahrzeuge', element: page(() => import('./pages/Cars.tsx'), 'Cars') },
+      {
+        element: <RequireManagement />,
+        children: [
+          { path: 'freigaben', element: page(() => import('./pages/Approvals.tsx'), 'Approvals') },
+          { path: 'buchhaltung', element: page(() => import('./pages/Accounting.tsx'), 'Accounting') },
+          { path: 'fahrzeuge/neu', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
+          { path: 'fahrzeuge/:id', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
+          { path: 'wochensortiment', element: page(() => import('./pages/Weekly.tsx'), 'Weekly') },
+          { path: 'team', element: page(() => import('./pages/Team.tsx'), 'Team') },
+        ],
+      },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ToastProvider>
+      <ConfirmProvider>
+        <SessionProvider>
+          <RouterProvider router={router} />
+        </SessionProvider>
+      </ConfirmProvider>
+    </ToastProvider>
+  </StrictMode>,
+);

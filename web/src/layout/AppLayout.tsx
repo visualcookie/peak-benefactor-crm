@@ -1,0 +1,52 @@
+import { Dialog } from '@base-ui/react/dialog';
+import { Suspense, useState } from 'react';
+import { Navigate, Outlet, useLocation } from 'react-router';
+import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
+import { Loading } from '../ui/display.tsx';
+import { Sidebar } from './Sidebar.tsx';
+
+/** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right. */
+export function AppLayout() {
+  const { user } = useSessionState();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  if (user === undefined) return <Loading />;
+  if (user === null) return <Navigate to="/anmelden" replace state={{ from: location.pathname + location.search }} />;
+
+  return (
+    <div className="min-h-screen lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-white/10 bg-black/40 backdrop-blur lg:block">
+        <Sidebar />
+      </aside>
+
+      <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-ink/90 px-4 py-3 backdrop-blur lg:hidden">
+        <Dialog.Root open={menuOpen} onOpenChange={(o) => setMenuOpen(o)}>
+          <Dialog.Trigger className="rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/80" aria-label="Menü öffnen">
+            ☰ Menü
+          </Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/60 transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
+            <Dialog.Popup className="fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-ink transition-transform data-[starting-style]:-translate-x-full data-[ending-style]:-translate-x-full">
+              <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+              <Sidebar onNavigate={() => setMenuOpen(false)} />
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <span className="font-display text-xl font-semibold tracking-[0.06em]">Benefactor</span>
+      </div>
+
+      <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8">
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
+      </main>
+    </div>
+  );
+}
+
+/** Management pages: salesmen are sent to Verkaufen. */
+export function RequireManagement() {
+  const { user } = useSession();
+  return isManagement(user) ? <Outlet /> : <Navigate to="/" replace />;
+}

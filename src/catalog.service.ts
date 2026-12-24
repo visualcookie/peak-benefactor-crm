@@ -1,0 +1,94 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { Database } from './db/database.js';
+import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
+import { catalogPrice, holdsCar, listPrice, restockShare, weekPrice, weekStart } from './domain/rules.js';
+import { SettingsService } from './settings.service.js';
+
+type Car = typeof cars.$inferSelect;
+/** removable: no sale refers to it, not even a rejected one (DELETE /api/showroom/:id would refuse). */
+type Unit = typeof showroomUnits.$inferSelect & { removable: boolean };
+
+/** A car with this week's state and calculated prices, including purchase prices (for everyone). */
+export interface CatalogEntry extends Omit<Car, 'image' | 'removedAt'> {
+  weekPrice: number;
+  catalogPrice: number | null;
+  /** Price a sale starts from when not selling the showroom unit itself. */
+  listPrice: number;
+  /** The weekly quota is used up and no showroom unit is free: a new sale is a restock. */
+  restock: boolean;
+  /** What a restock adds to price and EK (category restock price / weekly quota, rounded up to 1,000). */
+  restockShare: number;
+  imageUrl: string | null;
+  inWeek: boolean;
+  quota: number;
+  quotaLeft: number;
+  /** Sales from this week's quota (may exceed a lowered quota). */
+  soldInWeek: number;
+  units: Unit[];
+}
+
+export const imageUrl = (file: string | null) => (file ? `/media/cars/${file}` : null);
+
+/** Cars in the list; removed ones stay in the table only for their sales. */
+export const listed = isNull(cars.removedAt);
+
+/** A salesman can sell it: in this week (with quota left or as a restock), or a free showroom unit (Lagerfahrzeug). */
+export const sellableBySalesman = (e: CatalogEntry) => e.inWeek || e.units.length > 0;
+
+
+@Injectable()
+export class CatalogService {
+  constructor(@InjectDrizzle() private readonly db: Database, private readonly settings: SettingsService) {}
+
+  /** Showroom units no sale holds (a rejected or expired one frees its unit), oldest purchase first. */
+  async freeUnits() {
+    const units = await this.db.select().from(showroomUnits).orderBy(showroomUnits.boughtAt, showroomUnits.id);
+    const referenced = await this.db
+      .select({ id: sales.showroomUnitId, approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
+      .from(sales).where(isNotNull(sales.showroomUnitId));
+    const takenIds = new Set(referenced.filter((r) => holdsCar(r)).map((r) => r.id));
+    const referencedIds = new Set(referenced.map((r) => r.id));
+    return units.filter((u) => !takenIds.has(u.id)).map((u) => ({ ...u, removable: !referencedIds.has(u.id) }));
+  }
+
+  async entries(week = weekStart()): Promise<CatalogEntry[]> {
+    const [all, weekly, units, used, markup] = await Promise.all([
+      this.db.select().from(cars).where(listed).orderBy(cars.name),
+      this.db.select().from(weeklyCars).where(eq(weeklyCars.weekStart, week)),
+      this.freeUnits(),
+      this.db.select({ carId: sales.carId, approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
+        .from(sales).where(and(eq(sales.weekStart, week), eq(sales.fromQuota, true)))
+        .then((rows) => rows.filter((r) => holdsCar(r))),
+      this.settings.catalogMarkup(),
+    ]);
+    return all.map(({ image, removedAt: _removed, ...car }) => {
+      const w = weekly.find((x) => x.carId === car.id);
+      const own = units.filter((u) => u.carId === car.id);
+      const prices = {
+        weekPrice: weekPrice(car.costPrice, car.margin),
+        catalogPrice: catalogPrice(car.costPrice, car.category, markup),
+      };
+      const sold = used.filter((u) => u.carId === car.id).length;
+      const quotaLeft = w ? Math.max(0, w.quota - sold) : 0;
+      const restock = Boolean(w) && quotaLeft === 0 && own.length === 0;
+      const share = restockShare(car.category, w?.quota ?? 0);
+      return {
+        ...car,
+        ...prices,
+        listPrice: listPrice({
+          ...prices, inWeek: Boolean(w), restock: restock ? share : 0, hasFreeUnit: own.length > 0, sellsShowroomUnit: false,
+        }),
+        restock,
+        restockShare: share,
+        imageUrl: imageUrl(image),
+        inWeek: Boolean(w),
+        quota: w?.quota ?? 0,
+        quotaLeft,
+        soldInWeek: sold,
+        units: own,
+      };
+    });
+  }
+}

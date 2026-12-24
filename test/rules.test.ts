@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  berlinDay, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, restockShare, listPrice, weekPrice, weekStart, type PoolSale, type SaleCheck,
+} from '../src/domain/rules.ts';
+
+const sale = (o: Partial<PoolSale>): PoolSale => ({
+  sellerId: 1, salePrice: 10_000, costPrice: 8_000, status: 'delivered', approval: 'none', payoutId: null, ...o,
+});
+
+test('pool is 25 % of profit, rounded down, split equally', () => {
+  const r = computePool([sale({ salePrice: 100_000, costPrice: 57_000 }), sale({ sellerId: 2, status: 'paid' })]);
+  assert.deepEqual(r, { pool: 11_200, sellerIds: [1, 2], equalShare: 5_600 });
+});
+
+test('unapproved and settled sales do not count', () => {
+  const r = computePool([sale({ approval: 'pending' }), sale({ approval: 'rejected' }), sale({ payoutId: 1 })]);
+  assert.deepEqual(r, { pool: 0, sellerIds: [], equalShare: 0 });
+});
+
+test('every sale is paid, so it counts at any delivery step', () => {
+  const statuses = ['paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
+  const r = computePool(statuses.map((status) => sale({ status })));
+  assert.equal(r.pool, floor100(5 * 2_000 * 0.25));
+});
+
+test('the calendar day is the one in Berlin', () => {
+  assert.equal(berlinDay(new Date('2026-12-23T23:30:00Z')), '2026-12-24'); // 00:30 in Berlin
+  assert.equal(berlinDay(new Date('2026-06-30T22:30:00Z')), '2026-07-01'); // summer time
+  assert.equal(berlinDay(new Date('2026-12-24T12:00:00Z')), '2026-12-24');
+});
+
+test('week starts on Monday in Berlin', () => {
+  assert.equal(weekStart(new Date('2026-12-24T12:00:00Z')), '2026-12-21');
+  assert.equal(weekStart(new Date('2026-12-27T23:30:00Z')), '2026-12-28');
+});
+
+const base: SaleCheck = {
+  isManagement: false, inWeek: false, quotaLeft: 0, inStock: true, sellsShowroomUnit: false,
+  businessPrice: false, licenceShown: false, salePrice: 25_000, listPrice: 25_000, costPrice: 17_500,
+};
+
+test('Lagerfahrzeug sells outside the weekly catalogue without quota', () => {
+  assert.deepEqual(checkSale(base), { ok: true, fromQuota: false, restock: false, approval: 'none', reasons: [] });
+});
+
+test('salesman cannot sell an on-request car', () => {
+  assert.equal(checkSale({ ...base, inStock: false }).ok, false);
+  assert.equal(checkSale({ ...base, inStock: false, isManagement: true }).ok, true);
+});
+
+test('a sold-out weekly car is a restock: sellable by salesmen, no approval, not from the quota', () => {
+  const r = checkSale({ ...base, inStock: false, inWeek: true, quotaLeft: 0 });
+  assert.deepEqual(r, { ok: true, fromQuota: false, restock: true, approval: 'none', reasons: [] });
+  // A free showroom unit makes it a Lagerfahrzeug order instead: no restock.
+  assert.equal((checkSale({ ...base, inStock: true, inWeek: true, quotaLeft: 0 }) as any).restock, false);
+  assert.equal((checkSale({ ...base, inStock: false, inWeek: true, quotaLeft: 2 }) as any).restock, false);
+  assert.equal((checkSale({ ...base, inStock: true, inWeek: true, quotaLeft: 0, sellsShowroomUnit: true }) as any).restock, false);
+});
+
+test('restock share: the category restock price split over the weekly quota, rounded up to 1,000', () => {
+  assert.equal(restockShare('core', 5), 2_000); // 10 000 / 5
+  assert.equal(restockShare('upscale', 3), 7_000); // 20 000 / 3 = 6 667
+  assert.equal(restockShare('top', 1), 40_000);
+  assert.equal(restockShare('core', 4), 3_000); // 2 500
+  assert.equal(restockShare('core', 0), 10_000); // no quota: the whole restock
+  assert.equal(restockShare('none', 5), 0);
+});
+
+test('Lagerfahrzeug sells outside the week without restock', () => {
+  assert.equal((checkSale(base) as any).restock, false);
+});
+
+test('discount of 10 % and showroom unit need approval', () => {
+  const discount = checkSale({ ...base, salePrice: 22_500 });
+  assert.equal(discount.ok && discount.approval, 'pending');
+  const unit = checkSale({ ...base, sellsShowroomUnit: true });
+  assert.equal(unit.ok && unit.approval, 'pending');
+});
+
+test('business price needs the licence', () => {
+  assert.equal(checkSale({ ...base, businessPrice: true }).ok, false);
+});
+
+test('VK Woche: EK plus margin, rounded up to 1,000', () => {
+  assert.equal(weekPrice(130_000, 225), 160_000); // 811
+  assert.equal(weekPrice(220_000, 203), 265_000); // Jubilee
+  assert.equal(weekPrice(6_000, 300), 8_000); // Panto
+  assert.equal(weekPrice(25_000, 0), 25_000);
+});
+
+test('VK Katalog: EK plus 62.5 %, rounded up to 10,000, not for Sondermodell or Börse', () => {
+  assert.equal(catalogPrice(130_000, 'upscale', DEFAULT_CATALOG_MARKUP), 220_000);
+  assert.equal(catalogPrice(6_000, 'core', 625), 10_000);
+  assert.equal(catalogPrice(315_000, 'top', 625), 520_000); // Krieger
+  assert.equal(catalogPrice(195_000, 'none', 625), null);
+});
+
+test('list price per situation', () => {
+  const base = {
+    inWeek: false, restock: 0, hasFreeUnit: false, sellsShowroomUnit: false, weekPrice: 34_000, catalogPrice: 50_000,
+  };
+  assert.equal(listPrice({ ...base, inWeek: true }), 34_000);
+  assert.equal(listPrice({ ...base, inWeek: true, restock: 2_000 }), 36_000);
+  assert.equal(listPrice({ ...base, inWeek: true, restock: 2_000, hasFreeUnit: true, sellsShowroomUnit: true }), 34_000);
+  assert.equal(listPrice({ ...base, hasFreeUnit: true }), 34_000);
+  assert.equal(listPrice(base), 50_000);
+  assert.equal(listPrice({ ...base, catalogPrice: null }), 34_000);
+});
+
+test('a discount in percent gives the sale price, rounded to the dollar', () => {
+  assert.equal(discountedPrice(265_000, 5), 251_750);
+  assert.equal(discountedPrice(265_000, 0), 265_000);
+  assert.equal(discountedPrice(265_000, 12.5), 231_875);
+  assert.equal(discountedPrice(99_999, 3.3), 96_699); // 96 699.033
+  assert.equal(discountedPrice(265_000, 100), 0);
+});
+
+test('the percent shown for a price edited by hand has one decimal; above the base it is 0', () => {
+  assert.equal(discountPercent(265_000, 251_750), 5);
+  assert.equal(discountPercent(265_000, 250_000), 5.7); // 5.66 %
+  assert.equal(discountPercent(265_000, 300_000), 0);
+  assert.equal(discountPercent(0, 0), 0);
+});
+
+test('10 % off via the percent field needs approval, 9.9 % does not', () => {
+  const check = (salePrice: number) => checkSale({
+    isManagement: false, inWeek: true, quotaLeft: 1, inStock: false, sellsShowroomUnit: false,
+    businessPrice: false, licenceShown: false, salePrice, listPrice: 265_000, costPrice: 200_000,
+  });
+  const ten = check(discountedPrice(265_000, 10));
+  const below = check(discountedPrice(265_000, 9.9));
+  assert.ok(ten.ok && ten.approval === 'pending');
+  assert.ok(below.ok && below.approval === 'none');
+});

@@ -1,0 +1,122 @@
+import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+// Money is stored as whole dollars. Dates are ISO strings, expiry times are epoch ms.
+// Migrations are generated from this file: npm run db:generate.
+
+export const users = sqliteTable('users', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  role: text('role', { enum: ['sales', 'management'] }).notNull(),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+});
+
+export const loginTokens = sqliteTable('login_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+});
+
+export const sessions = sqliteTable('sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: integer('user_id').notNull().references(() => users.id),
+  expiresAt: integer('expires_at').notNull(),
+});
+
+export const cars = sqliteTable('cars', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(),
+  maker: text('maker').notNull(),
+  klass: text('klass').notNull(),
+  category: text('category', { enum: ['core', 'upscale', 'top', 'none'] }).notNull(),
+  costPrice: integer('cost_price').notNull(),
+  // Tenths of a percent (22.5 % = 225). VK Woche and VK Katalog are calculated from it (domain/rules.ts).
+  margin: integer('margin').notNull().default(0),
+  businessPrice: integer('business_price'),
+  note: text('note').notNull().default(''),
+  // File name in IMAGES_DIR/cars, null = no picture.
+  image: text('image'),
+  /** Removed from the list (ISO). The row stays so that sales keep their car; null = in the list. */
+  removedAt: text('removed_at'),
+});
+
+/** Shop-wide numbers, e.g. catalogMarkup (tenths of a percent). */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: integer('value').notNull(),
+});
+
+export const weeklyCars = sqliteTable(
+  'weekly_cars',
+  {
+    weekStart: text('week_start').notNull(),
+    carId: integer('car_id').notNull().references(() => cars.id),
+    quota: integer('quota').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.weekStart, t.carId] })],
+);
+
+export const payouts = sqliteTable('payouts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  createdAt: text('created_at').notNull(),
+  createdBy: integer('created_by').notNull().references(() => users.id),
+  pool: integer('pool').notNull(),
+});
+
+export const payoutShares = sqliteTable(
+  'payout_shares',
+  {
+    payoutId: integer('payout_id').notNull().references(() => payouts.id),
+    userId: integer('user_id').notNull().references(() => users.id),
+    amount: integer('amount').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.payoutId, t.userId] })],
+);
+
+export const showroomUnits = sqliteTable('showroom_units', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  carId: integer('car_id').notNull().references(() => cars.id),
+  costPrice: integer('cost_price').notNull(),
+  boughtAt: text('bought_at').notNull(),
+});
+
+/** A customer. The name identifies them (on the server a character name is unique); nameKey is it trimmed and lower-case. */
+export const customers = sqliteTable('customers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull().unique(),
+  phone: text('phone').notNull().default(''),
+  note: text('note').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+});
+
+export const sales = sqliteTable('sales', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  sellerId: integer('seller_id').notNull().references(() => users.id),
+  carId: integer('car_id').notNull().references(() => cars.id),
+  showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
+  /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */
+  customerId: integer('customer_id').references(() => customers.id),
+  customerName: text('customer_name').notNull(),
+  phone: text('phone').notNull().default(''),
+  plate: text('plate').notNull().default(''),
+  note: text('note').notNull().default(''),
+  salePrice: integer('sale_price').notNull(),
+  costPrice: integer('cost_price').notNull(),
+  listPrice: integer('list_price').notNull(),
+  status: text('status', { enum: ['reserved', 'paid', 'ordered', 'port', 'dealer', 'delivered'] }).notNull(), // SALE_STATUSES in rules.ts
+  approval: text('approval', { enum: ['none', 'pending', 'approved', 'rejected'] }).notNull(),
+  approvalReason: text('approval_reason').notNull().default(''),
+  weekStart: text('week_start').notNull(),
+  fromQuota: integer('from_quota', { mode: 'boolean' }).notNull(),
+  /** Sold after the weekly quota ran out: price and EK include the restock share. */
+  restock: integer('restock', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
+  payoutId: integer('payout_id').references(() => payouts.id),
+  /** Who brought the car from the port to the dealership, and when. A control for management. */
+  pickedUpBy: integer('picked_up_by').references(() => users.id),
+  pickedUpAt: text('picked_up_at'),
+  /** Deadline of a reservation (ISO). Kept after payment; only matters while status is reserved. */
+  reservedUntil: text('reserved_until'),
+});

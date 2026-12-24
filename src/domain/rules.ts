@@ -1,0 +1,197 @@
+// Pure business rules. No imports, so the tests run without a build.
+
+export type Category = "core" | "upscale" | "top" | "none";
+/**
+ * reserved: the customer pays later, or the sale waits for approval (48 h, see RESERVATION_MS).
+ * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),
+ * port (ready for pickup at the Hafen), dealer (in our garage), delivered (with the customer).
+ */
+export const SALE_STATUSES = [
+  "reserved",
+  "paid",
+  "ordered",
+  "port",
+  "dealer",
+  "delivered",
+] as const;
+export type SaleStatus = (typeof SALE_STATUSES)[number];
+
+/** From the dealership on, the car has a Kennzeichen: it is entered on pickup at the port. */
+export const needsPlate = (status: SaleStatus) => status === "dealer";
+export const PLATE_MISSING = "Bitte das Kennzeichen angeben.";
+/** True once the car has left the port (Am Autohaus or Ausgeliefert). */
+export const pickedUp = (status: SaleStatus) =>
+  SALE_STATUSES.indexOf(status) >= SALE_STATUSES.indexOf("dealer");
+export type Approval = "none" | "pending" | "approved" | "rejected";
+
+/** A reservation holds the car this long; management extends it by the same amount. */
+export const RESERVATION_MS = 48 * 3_600_000;
+
+export interface Holding {
+  status: SaleStatus;
+  approval: Approval;
+  reservedUntil: string | null;
+}
+
+/** Still reserved after the deadline: the reservation is over. */
+export const reservationExpired = (s: Holding, now = Date.now()) =>
+  s.status === "reserved" && s.reservedUntil !== null && Date.parse(s.reservedUntil) <= now;
+
+/** Whether a sale keeps its car (quota slot or showroom unit) away from other sales. */
+export const holdsCar = (s: Holding, now = Date.now()) =>
+  s.approval !== "rejected" && !reservationExpired(s, now);
+
+/** Payment moves a reservation on: a showroom unit is already in our garage. */
+export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus =>
+  sellsShowroomUnit ? "dealer" : "paid";
+
+export const PROVISION_RATE = 0.25;
+export const DISCOUNT_APPROVAL_FROM = 0.1;
+export const WEEKLY_QUOTA: Record<Category, number> = { top: 1, upscale: 3, core: 5, none: 0 };
+/** What one restock (a new batch the size of the weekly quota) costs, per category. Only management restocks. */
+export const RESTOCK_PRICE: Record<Category, number> = {
+  top: 40_000,
+  upscale: 20_000,
+  core: 10_000,
+  none: 0,
+};
+
+/**
+ * A restock sale carries its share of the restock: the category price split over the car's weekly quota,
+ * rounded up to 1,000. It is added to the sale price and to the purchase price, so provision stays the same.
+ */
+export const restockShare = (category: Category, weeklyQuota: number) =>
+  Math.ceil(RESTOCK_PRICE[category] / Math.max(1, weeklyQuota) / 1000) * 1000;
+
+export const floor100 = (n: number) => Math.floor(n / 100) * 100;
+
+/** The sale price for a discount in percent (one decimal counts), rounded to the dollar. */
+export const discountedPrice = (base: number, percent: number) =>
+  Math.round((base * (1000 - Math.round(percent * 10))) / 1000);
+
+/** The discount a price means, in percent with one decimal; 0 at or above the base. */
+export const discountPercent = (base: number, price: number) =>
+  base <= 0 || price >= base ? 0 : Math.round(((base - price) * 1000) / base) / 10;
+
+export interface PoolSale {
+  sellerId: number;
+  salePrice: number;
+  costPrice: number;
+  status: SaleStatus;
+  approval: Approval;
+  payoutId: number | null;
+}
+
+export const countsForPool = (s: PoolSale) =>
+  s.payoutId === null &&
+  s.status !== "reserved" &&
+  (s.approval === "none" || s.approval === "approved");
+
+export function computePool(sales: PoolSale[]) {
+  const counting = sales.filter(countsForPool);
+  const profit = counting.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0);
+  const pool = Math.max(0, floor100(profit * PROVISION_RATE));
+  const sellerIds = [...new Set(counting.map((s) => s.sellerId))].sort((a, b) => a - b);
+  const equalShare = sellerIds.length ? floor100(pool / sellerIds.length) : 0;
+  return { pool, sellerIds, equalShare };
+}
+
+/**
+ * The calendar day in Germany as YYYY-MM-DD (e.g. 00:30 on a Monday in Berlin is still Monday).
+ * Read as separate parts, so the locale only names them and the date format does not matter.
+ */
+export function berlinDay(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("de-DE", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: "year" | "month" | "day") => parts.find((p) => p.type === type)!.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/** Monday of the week containing `now`, as YYYY-MM-DD in German local time. */
+export function weekStart(now: Date = new Date()): string {
+  const day = new Date(`${berlinDay(now)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+  return day.toISOString().slice(0, 10);
+}
+
+export interface SaleCheck {
+  isManagement: boolean;
+  inWeek: boolean;
+  quotaLeft: number;
+  inStock: boolean; // at least one unsold showroom unit: a "Lagerfahrzeug"
+  sellsShowroomUnit: boolean;
+  businessPrice: boolean;
+  licenceShown: boolean;
+  salePrice: number;
+  listPrice: number;
+  costPrice: number;
+}
+
+export function checkSale(
+  c: SaleCheck,
+):
+  | { ok: false; error: string }
+  | { ok: true; fromQuota: boolean; restock: boolean; approval: Approval; reasons: string[] } {
+  if (c.businessPrice && !c.licenceShown)
+    return { ok: false, error: "Gewerbeschein muss vorgezeigt werden." };
+
+  const fromQuota = !c.sellsShowroomUnit && c.inWeek && c.quotaLeft > 0;
+  // Lagerfahrzeuge can be ordered without quota, also outside the weekly catalogue.
+  // A weekly car whose quota is used up (and that has no free showroom unit) is a restock.
+  const restock = !c.sellsShowroomUnit && c.inWeek && c.quotaLeft <= 0 && !c.inStock;
+  const sellable = fromQuota || c.inStock || restock;
+  if (!sellable && !c.isManagement)
+    return { ok: false, error: "Fahrzeug ist nur auf Anfrage verfügbar." };
+  if (!c.isManagement && c.salePrice < c.costPrice) {
+    return { ok: false, error: "Preis ist zu niedrig. Bitte mit der Leitung absprechen." };
+  }
+
+  const reasons: string[] = [];
+  if (c.sellsShowroomUnit) reasons.push("Verkauf des Ausstellers");
+  if (c.salePrice <= c.listPrice * (1 - DISCOUNT_APPROVAL_FROM)) reasons.push("Rabatt ab 10 %");
+  const approval: Approval =
+    reasons.length === 0 ? "none" : c.isManagement ? "approved" : "pending";
+  return { ok: true, fromQuota, restock, approval, reasons };
+}
+
+// Prices. Margin and markup are integers in tenths of a percent (22.5 % = 225).
+
+/** Katalogaufschlag on EK for orders outside the weekly catalogue: 1.25 × 1.30 = +62.5 %. */
+export const DEFAULT_CATALOG_MARKUP = 625;
+
+/** VK Woche: EK plus margin, rounded up to the next 1,000. */
+export const weekPrice = (costPrice: number, margin: number) =>
+  Math.ceil((costPrice * (1000 + margin)) / 1_000_000) * 1000;
+
+/** VK Katalog: EK plus markup, rounded up to the next 10,000. Only cars with a weekly quota have one. */
+export const catalogPrice = (
+  costPrice: number,
+  category: Category,
+  markup: number,
+): number | null =>
+  WEEKLY_QUOTA[category] > 0
+    ? Math.ceil((costPrice * (1000 + markup)) / 10_000_000) * 10_000
+    : null;
+
+export interface PriceSituation {
+  inWeek: boolean;
+  /** The restock share when the sale is a restock, else 0. */
+  restock: number;
+  hasFreeUnit: boolean;
+  sellsShowroomUnit: boolean;
+  weekPrice: number;
+  catalogPrice: number | null;
+}
+
+/** The price a sale starts from (before a business price), and the base of the discount rule. */
+export function listPrice(s: PriceSituation): number {
+  // The restock share only applies to newly ordered cars, never to the showroom unit.
+  if (s.sellsShowroomUnit) return s.weekPrice;
+  if (s.inWeek) return s.weekPrice + s.restock;
+  if (s.hasFreeUnit) return s.weekPrice;
+  return s.catalogPrice ?? s.weekPrice;
+}

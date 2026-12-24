@@ -1,0 +1,323 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { and, desc, eq, inArray, isNotNull, isNull, like, notInArray, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { SessionUser } from './auth/auth.service.js';
+import { CatalogService, listed } from './catalog.service.js';
+import { CustomersService } from './customers/customers.service.js';
+import { Database } from './db/database.js';
+import { cars, payouts, payoutShares, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
+import {
+  checkSale, computePool, countsForPool, holdsCar, listPrice as carListPrice, needsPlate, paidStatus, pickedUp, PLATE_MISSING,
+  RESERVATION_MS, reservationExpired, SaleStatus, weekStart,
+} from './domain/rules.js';
+
+export interface NewSale {
+  carId: number;
+  /** An existing customer; otherwise customerName finds or creates one. */
+  customerId?: number;
+  showroomUnitId?: number;
+  customerName: string;
+  phone?: string;
+  plate?: string;
+  note?: string;
+  salePrice: number;
+  status: SaleStatus;
+  businessPrice?: boolean;
+  licenceShown?: boolean;
+}
+
+@Injectable()
+export class SalesService {
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly catalog: CatalogService,
+    private readonly customers: CustomersService,
+  ) {}
+
+  /** Runs money-relevant writes one after another (the app is a single instance). */
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work, work);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  create(user: SessionUser, input: NewSale) {
+    return this.exclusive(async () => {
+      const week = weekStart();
+      const car = (await this.catalog.entries(week)).find((c) => c.id === input.carId);
+      if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
+      const unit = input.showroomUnitId ? car.units.find((u) => u.id === input.showroomUnitId) : undefined;
+      if (input.showroomUnitId && !unit) throw new ConflictException('Aussteller ist nicht mehr verfügbar.');
+      const plate = (input.plate ?? '').trim();
+      if (needsPlate(input.status) && !plate) throw new BadRequestException(PLATE_MISSING);
+      if (input.businessPrice && car.businessPrice === null) {
+        throw new BadRequestException('Kein Gewerbepreis für dieses Fahrzeug.');
+      }
+
+      // A restock adds its share to the price and to the EK, so the profit (and provision) stays the same.
+      const share = car.restock && !unit ? car.restockShare : 0;
+      const listPrice = input.businessPrice ? car.businessPrice! + share : carListPrice({
+        inWeek: car.inWeek,
+        restock: share,
+        hasFreeUnit: car.units.length > 0,
+        sellsShowroomUnit: Boolean(unit),
+        weekPrice: car.weekPrice,
+        catalogPrice: car.catalogPrice,
+      });
+      const costPrice = (unit?.costPrice ?? car.costPrice) + share;
+      const check = checkSale({
+        isManagement: user.role === 'management',
+        inWeek: car.inWeek,
+        quotaLeft: car.quotaLeft,
+        inStock: car.units.length > 0,
+        sellsShowroomUnit: Boolean(unit),
+        businessPrice: Boolean(input.businessPrice),
+        licenceShown: Boolean(input.licenceShown),
+        salePrice: input.salePrice,
+        listPrice,
+        costPrice,
+      });
+      if (!check.ok) throw new BadRequestException(check.error);
+      const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
+      // A sale that waits for approval is a reservation: the customer pays once it is approved.
+      const status: SaleStatus = check.approval === 'pending' ? 'reserved' : input.status;
+      const now = Date.now();
+
+      const [row] = await this.db.insert(sales).values({
+        sellerId: user.id,
+        carId: car.id,
+        showroomUnitId: unit?.id,
+        customerId: customer.id,
+        customerName: customer.name,
+        phone: customer.phone,
+        plate,
+        note: input.note ?? '',
+        salePrice: input.salePrice,
+        costPrice,
+        listPrice,
+        status,
+        reservedUntil: status === 'reserved' ? new Date(now + RESERVATION_MS).toISOString() : null,
+        approval: check.approval,
+        approvalReason: check.reasons.join(', '),
+        weekStart: week,
+        fromQuota: check.fromQuota,
+        restock: check.restock,
+        createdAt: new Date(now).toISOString(),
+      }).returning({ id: sales.id, approval: sales.approval });
+      return row;
+    });
+  }
+
+  /**
+   * All sales for everyone (anyone may deliver a car), or all sales of one customer. Purchase prices are
+   * for everyone; who picked a car up only for management (a control).
+   */
+  async list(user: SessionUser, filter: { customerId?: number } = {}) {
+    const picker = alias(users, 'picker');
+    const rows = await this.db
+      .select({ sale: sales, carName: cars.name, sellerName: users.name, pickedUpByName: picker.name })
+      .from(sales)
+      .innerJoin(cars, eq(sales.carId, cars.id))
+      .innerJoin(users, eq(sales.sellerId, users.id))
+      .leftJoin(picker, eq(sales.pickedUpBy, picker.id))
+      .where(filter.customerId !== undefined ? eq(sales.customerId, filter.customerId) : undefined)
+      .orderBy(desc(sales.createdAt));
+    return rows.map(({ sale, carName, sellerName, pickedUpByName }) => {
+      const { pickedUpBy, pickedUpAt, ...rest } = sale;
+      const management = user.role === 'management';
+      return {
+        ...rest, carName, sellerName, reservationExpired: reservationExpired(sale),
+        ...(management ? { pickedUpBy, pickedUpByName, pickedUpAt } : {}),
+      };
+    });
+  }
+
+  /**
+   * Also after a payout: the status only tracks the car, the money no longer depends on it.
+   * Reaching the dealership from the port records who picked the car up; going back before it clears that.
+   */
+  setStatus(user: SessionUser, id: number, status: SaleStatus, plateInput?: string) {
+    return this.exclusive(async () => {
+      // Anyone may move any sale on: whoever is on duty delivers the car.
+      const [sale] = await this.db.select().from(sales).where(eq(sales.id, id));
+      if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
+      if (status === 'reserved') throw new BadRequestException('Zurück auf „Reserviert“ geht nicht.');
+      if (sale.status === 'reserved') {
+        if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
+        if (status !== paidStatus(sale.showroomUnitId !== null)) throw new BadRequestException('Zuerst die Zahlung erhalten.');
+        if (sale.approval === 'pending') throw new ConflictException('Wartet auf Freigabe der Leitung.');
+        if (sale.approval === 'rejected') throw new ConflictException('Die Leitung hat abgelehnt.');
+      }
+
+      const plate = plateInput === undefined ? sale.plate : plateInput.trim();
+      if (needsPlate(status) && !plate) throw new BadRequestException(PLATE_MISSING);
+      // A showroom unit is already in our garage: nobody picks it up at the port.
+      const pickup = !pickedUp(status)
+        ? { pickedUpBy: null, pickedUpAt: null }
+        : !pickedUp(sale.status) && sale.showroomUnitId === null
+          ? { pickedUpBy: user.id, pickedUpAt: new Date().toISOString() }
+          : {};
+      await this.db.update(sales).set({ status, plate, ...pickup }).where(eq(sales.id, id));
+    });
+  }
+
+  decide(id: number, approval: 'approved' | 'rejected') {
+    return this.exclusive(async () => {
+      const [sale] = await this.db.select().from(sales).where(and(eq(sales.id, id), eq(sales.approval, 'pending')));
+      if (!sale) throw new NotFoundException('Keine offene Freigabe.');
+      if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
+      await this.db.update(sales).set({ approval }).where(eq(sales.id, id));
+    });
+  }
+
+  /** Management: a reservation that still runs gets 48 h more. */
+  extend(id: number) {
+    return this.exclusive(async () => {
+      const [sale] = await this.db.select().from(sales).where(eq(sales.id, id));
+      if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
+      // A rejection ends the reservation (the car is free); only asking again can take it back.
+      if (sale.status !== 'reserved' || !sale.reservedUntil || reservationExpired(sale) || sale.approval === 'rejected') {
+        throw new ConflictException('Keine laufende Reservierung.');
+      }
+      const reservedUntil = new Date(Date.parse(sale.reservedUntil) + RESERVATION_MS).toISOString();
+      await this.db.update(sales).set({ reservedUntil }).where(eq(sales.id, id));
+    });
+  }
+
+  /**
+   * After a rejection the seller may ask again with a new price, within the 48 h of the old reservation.
+   * The car must be free again (the rejection released it); the price is checked like a new sale, and
+   * the reservation starts anew.
+   */
+  reprice(user: SessionUser, id: number, salePrice: number) {
+    return this.exclusive(async () => {
+      const own = user.role === 'management' ? undefined : eq(sales.sellerId, user.id);
+      const [sale] = await this.db.select().from(sales).where(and(eq(sales.id, id), own));
+      if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
+      if (sale.status !== 'reserved' || sale.approval !== 'rejected') {
+        throw new ConflictException('Nur eine abgelehnte Reservierung kann neu angefragt werden.');
+      }
+      if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
+
+      const car = (await this.catalog.entries(sale.weekStart)).find((c) => c.id === sale.carId);
+      const available = !car ? false
+        : sale.showroomUnitId !== null ? car.units.some((u) => u.id === sale.showroomUnitId)
+          : sale.fromQuota ? car.quotaLeft > 0
+            : sale.restock ? car.inWeek
+              : car.units.length > 0 || user.role === 'management';
+      if (!available) throw new ConflictException('Das Fahrzeug ist nicht mehr verfügbar.');
+
+      const check = checkSale({
+        isManagement: user.role === 'management',
+        inWeek: true, quotaLeft: 1, inStock: true,
+        sellsShowroomUnit: sale.showroomUnitId !== null,
+        businessPrice: false, licenceShown: false,
+        salePrice, listPrice: sale.listPrice, costPrice: sale.costPrice,
+      });
+      if (!check.ok) throw new BadRequestException(check.error);
+      // The rejection ended the reservation; taking the car again is a new one of 48 h.
+      const reservedUntil = new Date(Date.now() + RESERVATION_MS).toISOString();
+      await this.db.update(sales)
+        .set({ salePrice, approval: check.approval, approvalReason: check.reasons.join(', '), reservedUntil })
+        .where(eq(sales.id, id));
+    });
+  }
+
+  remove(id: number) {
+    return this.exclusive(async () => {
+      const [row] = await this.db.delete(sales)
+        .where(and(eq(sales.id, id), isNull(sales.payoutId)))
+        .returning({ id: sales.id });
+      if (!row) throw new NotFoundException('Verkauf nicht gefunden.');
+    });
+  }
+
+  /**
+   * Management removes a car from the list (soft delete: its sales keep it). It leaves this week's catalogue,
+   * and its showroom units that no sale refers to are deleted. Refused while a reservation still holds the car,
+   * because a reservation can be paid later as if the car were still offered.
+   */
+  removeCar(id: number) {
+    return this.exclusive(async () => {
+      const [car] = await this.db.select({ id: cars.id }).from(cars).where(and(eq(cars.id, id), listed));
+      if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
+      const reserved = await this.db
+        .select({ approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
+        .from(sales).where(and(eq(sales.carId, id), eq(sales.status, 'reserved')));
+      if (reserved.some((r) => holdsCar(r))) {
+        throw new ConflictException('Das Fahrzeug hat noch offene Reservierungen. Erst abschließen oder ablehnen.');
+      }
+      const usedUnits = this.db.select({ id: sales.showroomUnitId }).from(sales).where(isNotNull(sales.showroomUnitId));
+      // batch() is atomic in libSQL.
+      await this.db.batch([
+        this.db.update(cars).set({ removedAt: new Date().toISOString() }).where(eq(cars.id, id)),
+        this.db.delete(weeklyCars).where(and(eq(weeklyCars.weekStart, weekStart()), eq(weeklyCars.carId, id))),
+        this.db.delete(showroomUnits).where(and(eq(showroomUnits.carId, id), notInArray(showroomUnits.id, usedUnits))),
+      ]);
+    });
+  }
+
+  private openSales() {
+    return this.db.select().from(sales).where(isNull(sales.payoutId));
+  }
+
+  async provision(user: SessionUser) {
+    const open = await this.openSales();
+    const { pool, sellerIds, equalShare } = computePool(open);
+    if (user.role !== 'management') {
+      return { pool, eligible: sellerIds.length, myShare: sellerIds.includes(user.id) ? equalShare : 0 };
+    }
+    const people = await this.db.select().from(users);
+    const sellers = sellerIds.map((id) => {
+      const mine = open.filter((s) => s.sellerId === id && countsForPool(s));
+      return {
+        userId: id,
+        name: people.find((p) => p.id === id)?.name ?? '?',
+        count: mine.length,
+        revenue: mine.reduce((sum, s) => sum + s.salePrice, 0),
+        profit: mine.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
+        share: equalShare,
+      };
+    });
+    const history = await this.db.select().from(payouts).orderBy(desc(payouts.id));
+    const shares = await this.db.select().from(payoutShares);
+    return {
+      pool,
+      eligible: sellerIds.length,
+      sellers,
+      history: history.map((p) => ({
+        ...p,
+        shares: shares.filter((s) => s.payoutId === p.id)
+          .map((s) => ({ name: people.find((u) => u.id === s.userId)?.name ?? '?', amount: s.amount })),
+      })),
+    };
+  }
+
+  payout(user: SessionUser, expectedPool: number, shares: { userId: number; amount: number }[]) {
+    return this.exclusive(async () => {
+      const open = await this.openSales();
+      const { pool, sellerIds } = computePool(open);
+      if (pool !== expectedPool) throw new ConflictException('Der Topf hat sich geändert. Bitte neu laden.');
+      const ids = new Set(shares.map((s) => s.userId));
+      if (!sellerIds.length || ids.size !== shares.length || shares.some((s) => !sellerIds.includes(s.userId))) {
+        throw new BadRequestException('Anteile passen nicht zu den Verkäufern.');
+      }
+      if (shares.reduce((sum, s) => sum + s.amount, 0) > pool) {
+        throw new BadRequestException('Summe der Anteile ist größer als der Topf.');
+      }
+
+      const [last] = await this.db.select({ id: payouts.id }).from(payouts).orderBy(desc(payouts.id)).limit(1);
+      const payoutId = (last?.id ?? 0) + 1;
+      const saleIds = open.filter(countsForPool).map((s) => s.id);
+      // batch() is atomic in libSQL.
+      await this.db.batch([
+        this.db.insert(payouts).values({ id: payoutId, createdAt: new Date().toISOString(), createdBy: user.id, pool }),
+        this.db.insert(payoutShares).values(shares.map((s) => ({ payoutId, userId: s.userId, amount: s.amount }))),
+        this.db.update(sales).set({ payoutId }).where(inArray(sales.id, saleIds)),
+      ]);
+    });
+  }
+}

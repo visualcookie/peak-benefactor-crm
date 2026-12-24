@@ -1,0 +1,278 @@
+import { PreviewCard } from '@base-ui/react/preview-card';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
+import { DEFAULT_CATALOG_MARKUP, weekPrice } from '../../../src/domain/rules.ts';
+import { api, useApi, type CatalogCar, type Category, type Settings } from '../lib/api.ts';
+import { CATEGORY, money, percent } from '../lib/format.ts';
+import { isManagement, useSession } from '../lib/session.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { SearchInput } from '../ui/fields.tsx';
+import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
+import { row, table, td, th } from '../ui/styles.ts';
+import { MarkupDialog } from './MarkupDialog.tsx';
+
+type Filter = 'all' | Category;
+const CATEGORIES = Object.keys(CATEGORY) as Category[];
+
+/** One preview popup for the whole table; each picture is a trigger that hands over its car. */
+const preview = PreviewCard.createHandle<CatalogCar>();
+
+/**
+ * All cars in the list. Management edits them (row opens the car, margin inline, remove); salesmen see
+ * the same list read-only, EK and margin included (they must not tell customers).
+ */
+export function Cars() {
+  const navigate = useNavigate();
+  const { user } = useSession();
+  const management = isManagement(user);
+  // ?all=1: salesmen get every car here, not only the ones they can sell (that is the Verkaufen view).
+  const { data: cars, error, loading } = useApi<CatalogCar[]>('catalog?all=1');
+  const { data: settings } = useApi<Settings>(management ? 'settings' : null);
+  const markup = settings?.catalogMarkup ?? DEFAULT_CATALOG_MARKUP;
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [markupOpen, setMarkupOpen] = useState(false);
+  const confirm = useConfirm();
+  const { act, busy } = useAct();
+  // Margins just saved, shown (with their VK Woche) until the reloaded list has them.
+  const [margins, setMargins] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    setMargins((m) => {
+      const left = Object.entries(m).filter(([id, margin]) => cars?.find((c) => c.id === Number(id))?.margin !== margin);
+      return left.length === Object.keys(m).length ? m : Object.fromEntries(left);
+    });
+  }, [cars]);
+
+  const options = useMemo(() => [
+    { value: 'all' as Filter, label: 'Alle', count: cars?.length },
+    ...CATEGORIES.map((c) => ({ value: c as Filter, label: CATEGORY[c], count: cars?.filter((car) => car.category === c).length })),
+  ], [cars]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (cars ?? [])
+      .filter((c) => filter === 'all' || c.category === filter)
+      .filter((c) => !q || c.name.toLowerCase().includes(q) || c.maker.toLowerCase().includes(q))
+      .map((c) => (margins[c.id] === undefined ? c : { ...c, margin: margins[c.id], weekPrice: weekPrice(c.costPrice, margins[c.id]) }));
+  }, [cars, filter, query, margins]);
+
+  const open = (car: CatalogCar) => navigate(`/fahrzeuge/${car.id}`);
+
+  const saveMargin = async (car: CatalogCar, margin: number) => {
+    setMargins((m) => ({ ...m, [car.id]: margin }));
+    const ok = await act(() => api(`cars/${car.id}`, 'PATCH', { margin }), `Marge von ${car.name} gespeichert.`);
+    if (!ok) setMargins(({ [car.id]: _, ...rest }) => rest);
+  };
+
+  const remove = async (car: CatalogCar) => {
+    if (!(await confirm(`„${car.name}“ entfernen? Bestehende Verkäufe bleiben erhalten.`, { confirmLabel: 'Entfernen', danger: true }))) return;
+    await act(() => api(`cars/${car.id}`, 'DELETE'), `${car.name} entfernt.`);
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Fahrzeuge"
+        subtitle={management ? <>
+          VK Katalog = EK + {percent(markup)}, aufgerundet auf 10.000 ${' '}
+          <button type="button" onClick={() => setMarkupOpen(true)} disabled={!settings}
+            className="ml-1 text-gold underline-offset-4 hover:underline disabled:opacity-40">Ändern</button>
+        </> : 'Das ganze Sortiment. EK und Marge sind intern: nicht an Kunden weitergeben.'}
+        actions={management && <Button onClick={() => navigate('/fahrzeuge/neu')}>Neues Fahrzeug</Button>}
+      />
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="w-full max-w-xs">
+          <SearchInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name oder Hersteller…" aria-label="Fahrzeuge suchen" />
+        </div>
+        <Segmented label="Kategorie" value={filter} onValueChange={setFilter} options={options} />
+      </div>
+
+      {error ? <ErrorState text={error} />
+        : loading ? <Loading />
+        : !cars?.length ? (
+          <Empty text="Noch keine Fahrzeuge.">
+            {management && <Button onClick={() => navigate('/fahrzeuge/neu')}>Neues Fahrzeug</Button>}
+          </Empty>
+        )
+        : !shown.length ? <Empty text="Keine Treffer." />
+        : (
+          <div className="overflow-x-auto">
+            <table className={table}>
+              <thead>
+                <tr>
+                  <th className={th}><span className="sr-only">Bild</span></th>
+                  <th className={th}>Name</th>
+                  <th className={th}>Hersteller</th>
+                  <th className={th}>Klasse</th>
+                  <th className={th}>Kategorie</th>
+                  <th className={`${th} text-right`}>EK</th>
+                  <th className={`${th} text-right`}>Marge</th>
+                  <th className={`${th} text-right`}>VK Woche</th>
+                  <th className={`${th} text-right`}>VK Katalog</th>
+                  <th className={`${th} text-right`}>VK Gewerbe</th>
+                  <th className={th}><span className="sr-only">Hinweise</span></th>
+                  {management && <th className={th}><span className="sr-only">Aktionen</span></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((car) => (
+                  <tr key={car.id} className={management ? `${row} cursor-pointer` : row} onClick={management ? () => open(car) : undefined}>
+                    <td className={`${td} w-24`}>
+                      <CarThumb car={car} />
+                    </td>
+                    <td className={td}>
+                      {management ? (
+                        <a href={`/fahrzeuge/${car.id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(car); }}
+                          className="font-medium text-white hover:text-gold focus-visible:text-gold">{car.name}</a>
+                      ) : <span className="font-medium text-white">{car.name}</span>}
+                    </td>
+                    <td className={`${td} text-white/70`}>{car.maker}</td>
+                    <td className={`${td} text-white/70`}>{car.klass}</td>
+                    <td className={`${td} text-white/70`}>{CATEGORY[car.category]}</td>
+                    <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
+                    {management ? (
+                      <td className={`${td} cursor-default text-right`} onClick={(e) => e.stopPropagation()}>
+                        <MarginCell car={car} onSave={(m) => saveMargin(car, m)} />
+                      </td>
+                    ) : <td className={`${td} text-right tabular-nums`}>{percent(car.margin)}</td>}
+                    <td className={`${td} text-right tabular-nums text-white`}>{money(car.weekPrice)}</td>
+                    <td className={`${td} text-right tabular-nums`}>{car.catalogPrice == null ? '—' : money(car.catalogPrice)}</td>
+                    <td className={`${td} text-right tabular-nums text-white/70`}>{car.businessPrice === null ? '—' : money(car.businessPrice)}</td>
+                    <td className={td}>
+                      <div className="flex flex-wrap gap-1">
+                        {car.inWeek && <Badge tone="gold">Woche</Badge>}
+                        {car.units.length > 0 && <Badge tone="blue">Aussteller ×{car.units.length}</Badge>}
+                      </div>
+                    </td>
+                    {management && (
+                      <td className={`${td} text-right`}>
+                        <button type="button" disabled={busy} aria-label={`${car.name} entfernen`} title="Entfernen"
+                          onClick={(e) => { e.stopPropagation(); void remove(car); }}
+                          className="rounded-full px-2.5 py-1 text-xs text-white/40 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:text-red-300 disabled:opacity-40">
+                          Entfernen
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+      <PicturePreview />
+      {management && <MarkupDialog open={markupOpen} onOpenChange={setMarkupOpen} markup={markup} />}
+    </>
+  );
+}
+
+/** The small picture; hovering or focusing it shows the large one. Cars without a picture get no preview. */
+function CarThumb({ car }: { car: CatalogCar }) {
+  const thumb = <CarImage car={car} className="w-20 rounded-[3px]" />;
+  if (!car.imageUrl) return thumb;
+  return (
+    <PreviewCard.Trigger handle={preview} payload={car} delay={200} closeDelay={0}
+      render={<span tabIndex={0} aria-label={`Bild von ${car.name} groß anzeigen`} />}
+      className="block rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-gold/60">
+      {thumb}
+    </PreviewCard.Trigger>
+  );
+}
+
+/**
+ * The large picture, in a portal (so the table's overflow does not clip it) beside the thumbnail.
+ * It ignores the pointer: it never covers what is under it and cannot keep itself open (no flicker).
+ */
+function PicturePreview() {
+  return (
+    <PreviewCard.Root handle={preview}>
+      {({ payload: car }) => (
+        <PreviewCard.Portal>
+          <PreviewCard.Positioner side="right" align="center" sideOffset={14} collisionPadding={16} className="pointer-events-none z-40">
+            <PreviewCard.Popup
+              className="pointer-events-none w-[480px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[6px] border border-white/12 bg-panel shadow-2xl shadow-black/60 transition-[opacity,scale] duration-150 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0">
+              {car?.imageUrl && (
+                <>
+                  <img src={car.imageUrl} alt="" draggable={false} className="aspect-video w-full object-cover" />
+                  <p className="px-3 py-2 text-sm text-white/80">
+                    {car.name} <span className="text-white/40">· {car.maker}</span>
+                  </p>
+                </>
+              )}
+            </PreviewCard.Popup>
+          </PreviewCard.Positioner>
+        </PreviewCard.Portal>
+      )}
+    </PreviewCard.Root>
+  );
+}
+
+/** "22,5", "22.5" or "22,5 %" → 225 (tenths of a percent); null if it is not a margin of 0–1.000 %. */
+function parseMargin(text: string): number | null {
+  const bare = text.replace(/[%\s]/g, '');
+  // With a comma it is German (1.000,5); otherwise a dot is the decimal point.
+  const cleaned = bare.includes(',') ? bare.replace(/\./g, '').replace(',', '.') : bare;
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const tenths = Math.round(Number(cleaned) * 10);
+  return tenths >= 0 && tenths <= 10_000 ? tenths : null;
+}
+
+const marginText = (tenths: number) => (tenths / 10).toLocaleString('de-DE', { maximumFractionDigits: 1, useGrouping: false });
+
+/** The margin, editable in place: click, type, Enter or leaving the field saves, Escape cancels. */
+function MarginCell({ car, onSave }: { car: CatalogCar; onSave: (margin: number) => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  // Set once Enter or Escape has decided, so the blur when the input goes away does nothing more.
+  const done = useRef(false);
+
+  const start = () => {
+    done.current = false;
+    setText(marginText(car.margin));
+    setInvalid(false);
+    setEditing(true);
+  };
+
+  const commit = (fromBlur: boolean) => {
+    if (done.current) return;
+    const margin = parseMargin(text);
+    if (margin === null) {
+      if (!fromBlur) { setInvalid(true); return; }
+      toast.error('Die Marge muss zwischen 0 und 1.000 % liegen.');
+      done.current = true;
+      setEditing(false);
+      return;
+    }
+    done.current = true;
+    setEditing(false);
+    if (margin !== car.margin) void onSave(margin);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(false); }
+    if (e.key === 'Escape') { e.preventDefault(); done.current = true; setEditing(false); }
+  };
+
+  if (!editing) {
+    return (
+      <button type="button" onClick={start} title="Marge ändern" aria-label={`Marge von ${car.name} ändern, jetzt ${percent(car.margin)}`}
+        className="-mr-1.5 rounded-[3px] border border-transparent px-1.5 py-0.5 tabular-nums transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:border-gold/60 focus-visible:outline-none">
+        {percent(car.margin)}
+      </button>
+    );
+  }
+  return (
+    <span className="relative -mr-1.5 inline-flex items-center">
+      <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setInvalid(false); }}
+        onFocus={(e) => e.target.select()} onKeyDown={onKeyDown} onBlur={() => commit(true)}
+        inputMode="decimal" aria-label={`Marge von ${car.name} in Prozent`} aria-invalid={invalid || undefined}
+        className={`h-7 w-20 rounded-[3px] border bg-black/40 pr-6 pl-2 text-right text-sm tabular-nums text-white focus:outline-none ${
+          invalid ? 'border-red-400/70' : 'border-gold/70'}`} />
+      <span className="pointer-events-none absolute right-2 text-xs text-white/40">%</span>
+    </span>
+  );
+}
