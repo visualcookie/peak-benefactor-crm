@@ -69,6 +69,7 @@ export function ImageCropDialog({
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
   // Load the picked file; revoke the object URL when it changes or the dialog closes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onClose may change on every render
   useEffect(() => {
     if (!open || !file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -93,10 +94,10 @@ export function ImageCropDialog({
       setUrl(null);
       setImage(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onClose may change on every render
   }, [open, file]);
 
   // Track the frame's on-screen width (the dialog may be resized).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the frame mounts once the image is loaded
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -200,6 +201,7 @@ export function ImageCropDialog({
       </p>
       <div
         ref={frame}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the crop frame is moved with the arrow keys
         tabIndex={0}
         role="img"
         aria-label="Bildausschnitt. Mit den Pfeiltasten verschieben."

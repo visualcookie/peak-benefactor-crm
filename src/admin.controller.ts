@@ -148,7 +148,7 @@ export class AdminController {
   @Put('cars/:id')
   @HttpCode(204)
   async editCar(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: CarDto) {
-    let row;
+    let row: { id: number; name: string } | undefined;
     try {
       [row] = await this.db
         .update(cars)

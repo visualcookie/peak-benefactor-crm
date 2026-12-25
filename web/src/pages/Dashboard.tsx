@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useApi, type Provision } from '../lib/api.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { ProvisionCards } from './ProvisionCards.tsx';
@@ -10,7 +9,6 @@ import { WishDialog } from './WishDialog.tsx';
 
 /** The start page after signing in: the provision on top, below it all sales of the team. */
 export function Dashboard() {
-  const { user } = useSession();
   const provision = useApi<Provision>('provision');
   const navigate = useNavigate();
   const location = useLocation();

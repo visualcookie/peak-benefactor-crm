@@ -208,6 +208,7 @@ export function Cars() {
                   {car.category === 'exchange' ? (
                     <td className={`${td} ${nowrap} text-right text-white/50`}>je Fahrzeug</td>
                   ) : management ? (
+                    // biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from opening the row
                     <td className={`${td} ${nowrap} cursor-default text-right`} onClick={(e) => e.stopPropagation()}>
                       <MarginCell car={car} onSave={(m) => saveMargin(car, m)} />
                     </td>
@@ -258,7 +259,7 @@ export function Cars() {
 function UnitPrices({ car }: { car: CatalogCar }) {
   const range = unitPriceRange(car);
   return range ? (
-    <>{unitPriceText(range)}</>
+    unitPriceText(range)
   ) : (
     <span className="text-white/40" title="Kein freies Fahrzeug vorhanden">
       —
@@ -276,7 +277,7 @@ function CarThumb({ car }: { car: CatalogCar }) {
       payload={car}
       delay={200}
       closeDelay={0}
-      render={<span tabIndex={0} aria-label={`Bild von ${car.name} groß anzeigen`} />}
+      render={<button type="button" aria-label={`Bild von ${car.name} groß anzeigen`} />}
       className="block rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
     >
       {thumb}
@@ -391,6 +392,7 @@ function MarginCell({ car, onSave }: { car: CatalogCar; onSave: (margin: number)
   return (
     <span className="relative -mr-1.5 inline-flex items-center">
       <input
+        // biome-ignore lint/a11y/noAutofocus: the inline editor opens on a click and takes the focus
         autoFocus
         value={text}
         onChange={(e) => {

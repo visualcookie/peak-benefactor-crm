@@ -9,7 +9,7 @@ import { date, money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Checkbox, Empty, Loading, Switch } from '../ui/display.tsx';
-import { NumberField, TextArea, TextField } from '../ui/fields.tsx';
+import { TextArea, TextField } from '../ui/fields.tsx';
 import { toast, useAct } from '../ui/overlays.tsx';
 import { PriceFields } from './PriceFields.tsx';
 import { CustomerField, nameKey } from './CustomerField.tsx';
@@ -369,6 +369,7 @@ function UnitChoice({
         className="flex flex-col overflow-hidden rounded-[4px] border border-white/10"
       >
         {options.map((o) => (
+          // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI radio inside the label is the input
           <label
             key={o.value}
             className="flex cursor-pointer items-center gap-3 border-b border-white/[0.06] px-3.5 py-2.5 transition last:border-b-0 hover:bg-white/[0.03] has-[[data-checked]]:bg-gold/[0.07]"
@@ -426,6 +427,7 @@ function PaymentChoice({
         {options.map((o) => {
           const disabled = forced && o.value === 'paid';
           return (
+            // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI radio inside the label is the input
             <label
               key={o.value}
               className={`flex items-start gap-3 rounded-[4px] border border-white/10 px-3.5 py-3 transition has-[[data-checked]]:border-gold/60 has-[[data-checked]]:bg-gold/[0.07] ${

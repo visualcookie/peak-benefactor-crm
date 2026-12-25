@@ -150,6 +150,7 @@ export function Checkbox({
   name?: string;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI control inside the label is the input
     <label className="flex cursor-pointer items-center gap-2.5 text-sm text-white/80">
       <BaseCheckbox.Root
         checked={checked}
@@ -174,6 +175,7 @@ export function Switch({
   children: ReactNode;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI control inside the label is the input
     <label className="flex cursor-pointer items-center gap-3 text-sm text-white/80">
       <BaseSwitch.Root
         checked={checked}

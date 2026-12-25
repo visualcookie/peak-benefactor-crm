@@ -153,6 +153,7 @@ export function Merkliste() {
                             {w.phone || '—'}
                           </td>
                           {/* The car actions and their dialog (portalled, but its events bubble here) don't open the entry. */}
+                          {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from opening the row */}
                           <td className={`${td} min-w-[18rem] cursor-default`} onClick={(e) => e.stopPropagation()}>
                             <WishCarRows wish={w} />
                           </td>

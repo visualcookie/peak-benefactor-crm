@@ -773,7 +773,7 @@ describe('car pictures and showroom units', () => {
 
     const s = await call(anna, 'POST', '/api/sales', sale(unitCar, { showroomUnitId: sold.id, salePrice: 11_000 }));
     assert.equal(s.status, 201, JSON.stringify(s.body));
-    let res = await call(admin, 'DELETE', `/api/showroom/${sold.id}`);
+    const res = await call(admin, 'DELETE', `/api/showroom/${sold.id}`);
     assert.equal(res.status, 409);
     assert.equal(res.body.message, 'Aussteller gehört zu einem Verkauf.');
     // Also when the sale was rejected.

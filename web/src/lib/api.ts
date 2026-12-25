@@ -49,13 +49,15 @@ let version = 0;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 };
 
 /** Reload all data on screen, e.g. after a change. */
 export function refresh() {
   version += 1;
-  listeners.forEach((l) => l());
+  for (const l of listeners) l();
 }
 
 /** Loads `/api/<path>`; null loads nothing. Reloads on refresh(). */
@@ -66,6 +68,7 @@ export function useApi<T>(path: string | null) {
   const [loading, setLoading] = useState(path !== null);
   const [own, setOwn] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: v (refresh()) and own (reload) only trigger a new load
   useEffect(() => {
     if (path === null) return;
     let current = true;

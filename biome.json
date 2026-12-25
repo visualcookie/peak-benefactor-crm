@@ -39,6 +39,14 @@
       "style": {
         "useImportType": "off",
         "noNonNullAssertion": "off"
+      },
+      "a11y": {
+        "noLabelWithoutControl": {
+          "level": "error",
+          "options": {
+            "inputComponents": ["BaseCheckbox.Root", "BaseSwitch.Root", "Radio.Root"]
+          }
+        }
       }
     }
   },
@@ -57,6 +65,16 @@
         "rules": {
           "suspicious": {
             "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useHookAtTopLevel": "off"
           }
         }
       }

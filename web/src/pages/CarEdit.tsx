@@ -424,6 +424,7 @@ function PictureArea({ car }: { car: CatalogCar }) {
   return (
     <section className={`${panel} p-5`}>
       <h2 className="mb-3 text-2xl">Bild</h2>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop zone for files; the buttons inside do the same by keyboard */}
       <div
         onDragOver={(e) => {
           e.preventDefault();

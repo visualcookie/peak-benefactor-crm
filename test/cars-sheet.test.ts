@@ -159,7 +159,7 @@ test('a file that is not the car list is refused', () => {
 });
 
 test('reads Anzahl and Tuning for week and showroom', () => {
-  const head = HEADER + ',Anzahl';
+  const head = `${HEADER},Anzahl`;
   const text = [
     head,
     ',A,Obey,Coupe,Kernmodell,2,,,100.000$,10,,,,TRUE,TRUE,,Stufe3,,2',

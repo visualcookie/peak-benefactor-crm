@@ -20,6 +20,7 @@ function Choice<T extends string>({
   options: { value: T; label: string }[];
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset legend cannot be laid out as this flex column
     <div role="group" aria-label={label} className="flex flex-col gap-1.5">
       <span className={labelClass}>{label}</span>
       <div className="flex flex-wrap gap-2">
