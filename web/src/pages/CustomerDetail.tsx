@@ -27,29 +27,62 @@ export function CustomerDetail() {
 
   return (
     <>
-      <p className="mb-2 text-sm"><Link to="/kunden" className="text-white/50 hover:text-gold">← Alle Kunden</Link></p>
+      <p className="mb-2 text-sm">
+        <Link to="/kunden" className="text-white/50 hover:text-gold">
+          ← Alle Kunden
+        </Link>
+      </p>
       <PageHeader
         title={data.name}
-        subtitle={[data.phone ? data.phone + (phoneLooksWrong(data.phone) ? ' (Format?)' : '') : 'Keine Telefonnummer', `Kunde seit ${date(data.createdAt)}`].join(' · ')}
-        actions={<>
-          <Button variant="outline" onClick={() => setEditing(true)}>Bearbeiten</Button>
-          {isManagement(user) && <Button variant="outline" onClick={() => setMerging(true)}>Kunde zusammenführen</Button>}
-          {isManagement(user) && <DeleteCustomerButton customer={data} onDeleted={() => navigate('/kunden', { replace: true })} />}
-        </>}
+        subtitle={[
+          data.phone ? data.phone + (phoneLooksWrong(data.phone) ? ' (Format?)' : '') : 'Keine Telefonnummer',
+          `Kunde seit ${date(data.createdAt)}`,
+        ].join(' · ')}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              Bearbeiten
+            </Button>
+            {isManagement(user) && (
+              <Button variant="outline" onClick={() => setMerging(true)}>
+                Kunde zusammenführen
+              </Button>
+            )}
+            {isManagement(user) && (
+              <DeleteCustomerButton customer={data} onDeleted={() => navigate('/kunden', { replace: true })} />
+            )}
+          </>
+        }
       />
       {data.note && <p className={`${panel} mb-6 px-4 py-3 text-sm text-white/75`}>{data.note}</p>}
 
       <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Käufe" value={data.purchases}
-          hint={data.reserved ? `+ ${data.reserved} offene Reservierung` : data.lastPurchase ? `zuletzt ${date(data.lastPurchase)}` : undefined} />
+        <StatCard
+          label="Käufe"
+          value={data.purchases}
+          hint={
+            data.reserved
+              ? `+ ${data.reserved} offene Reservierung`
+              : data.lastPurchase
+                ? `zuletzt ${date(data.lastPurchase)}`
+                : undefined
+          }
+        />
         <StatCard label="Umsatz" value={money(data.revenue)} />
         <StatCard label="Gewinn" value={money(data.profit)} />
-        <StatCard label="Ø Rabatt" value={data.avgDiscount === null ? '–' : `${data.avgDiscount.toLocaleString('de-DE')} %`} />
+        <StatCard
+          label="Ø Rabatt"
+          value={data.avgDiscount === null ? '–' : `${data.avgDiscount.toLocaleString('de-DE')} %`}
+        />
       </div>
 
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-display text-2xl">Merkliste</h2>
-        {data.wish && <Button size="sm" variant="outline" onClick={() => setWishing(true)}>Bearbeiten</Button>}
+        {data.wish && (
+          <Button size="sm" variant="outline" onClick={() => setWishing(true)}>
+            Bearbeiten
+          </Button>
+        )}
       </div>
       <section className={`${panel} mb-8 px-4 py-3`}>
         {data.wish ? (
@@ -65,7 +98,9 @@ export function CustomerDetail() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 py-1">
             <p className="text-sm text-white/45">Kein Eintrag auf der Merkliste.</p>
-            <Button size="sm" variant="outline" onClick={() => setWishing(true)}>Auf die Merkliste</Button>
+            <Button size="sm" variant="outline" onClick={() => setWishing(true)}>
+              Auf die Merkliste
+            </Button>
           </div>
         )}
       </section>
@@ -77,9 +112,12 @@ export function CustomerDetail() {
 
       {editing && <EditDialog customer={data} onClose={() => setEditing(false)} />}
       {merging && <MergeDialog customer={data} onClose={() => setMerging(false)} />}
-      {wishing && (data.wish
-        ? <WishDialog wish={data.wish} onClose={() => setWishing(false)} />
-        : <WishDialog customer={{ id: data.id, name: data.name }} onClose={() => setWishing(false)} />)}
+      {wishing &&
+        (data.wish ? (
+          <WishDialog wish={data.wish} onClose={() => setWishing(false)} />
+        ) : (
+          <WishDialog customer={{ id: data.id, name: data.name }} onClose={() => setWishing(false)} />
+        ))}
     </>
   );
 }

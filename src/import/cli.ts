@@ -7,7 +7,11 @@ export function isMain(moduleUrl: string): boolean {
   const script = process.argv[1];
   if (!script) return false;
   const norm = (path: string) => {
-    try { path = realpathSync(path); } catch { path = resolve(path); }
+    try {
+      path = realpathSync(path);
+    } catch {
+      path = resolve(path);
+    }
     return process.platform === 'win32' ? path.toLowerCase() : path;
   };
   return norm(fileURLToPath(moduleUrl)) === norm(script);

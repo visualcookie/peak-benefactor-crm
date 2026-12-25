@@ -1,9 +1,18 @@
 // Pure Merkliste helpers. No browser globals: test/wishes-web.test.ts runs them in Node.
-import { berlinDay, SMS_NO_ANSWER, type ContactChannel, type ContactOutcome, type WishStatus } from '../../../src/domain/rules.ts';
+import {
+  berlinDay,
+  SMS_NO_ANSWER,
+  type ContactChannel,
+  type ContactOutcome,
+  type WishStatus,
+} from '../../../src/domain/rules.ts';
 import type { Wish, WishCar, WishContact, WishList } from './api.ts';
 
 export const STATUS_LABEL: Record<WishStatus, string> = {
-  open: 'Offen', contacted: 'Kontaktiert', sold: 'Verkauft', cancelled: 'Abgesagt',
+  open: 'Offen',
+  contacted: 'Kontaktiert',
+  sold: 'Verkauft',
+  cancelled: 'Abgesagt',
 };
 
 export const CHANNEL_LABEL: Record<ContactChannel, string> = { phone: 'Telefon', sms: 'SMS' };
@@ -55,7 +64,11 @@ export function addDays(day: string, n: number): string {
 }
 
 /** A car's fields as edited in the entry dialog; `callbackOn` '' = none. */
-export interface CarEdit { status: WishStatus; callbackOn: string; budget: number | null }
+export interface CarEdit {
+  status: WishStatus;
+  callbackOn: string;
+  budget: number | null;
+}
 export type CarPatch = { status?: WishStatus; callbackOn?: string | null; budget?: number | null };
 
 /**

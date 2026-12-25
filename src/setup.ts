@@ -64,7 +64,8 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
   const webDir = join(process.cwd(), 'web', 'dist');
   app.useStaticAssets(webDir);
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/media')) res.sendFile(join(webDir, 'index.html'));
+    if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/media'))
+      res.sendFile(join(webDir, 'index.html'));
     else next();
   });
 }

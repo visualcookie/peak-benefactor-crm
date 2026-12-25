@@ -4,7 +4,14 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { Database } from './db/database.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
 import {
-  catalogPrice, holdsCar, listPrice, restockShare, unitOnly, unitPrice, weekPrice, weekStart,
+  catalogPrice,
+  holdsCar,
+  listPrice,
+  restockShare,
+  unitOnly,
+  unitPrice,
+  weekPrice,
+  weekStart,
 } from './domain/rules.js';
 import { SettingsService } from './settings.service.js';
 
@@ -45,17 +52,25 @@ export const listed = isNull(cars.removedAt);
  */
 export const sellableBySalesman = (e: CatalogEntry) => e.inWeek || e.units.length > 0;
 
-
 @Injectable()
 export class CatalogService {
-  constructor(@InjectDrizzle() private readonly db: Database, private readonly settings: SettingsService) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly settings: SettingsService,
+  ) {}
 
   /** Showroom units no sale holds (a rejected or expired one frees its unit), oldest purchase first. */
   async freeUnits(): Promise<FreeUnit[]> {
     const units = await this.db.select().from(showroomUnits).orderBy(showroomUnits.boughtAt, showroomUnits.id);
     const referenced = await this.db
-      .select({ id: sales.showroomUnitId, approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
-      .from(sales).where(isNotNull(sales.showroomUnitId));
+      .select({
+        id: sales.showroomUnitId,
+        approval: sales.approval,
+        status: sales.status,
+        reservedUntil: sales.reservedUntil,
+      })
+      .from(sales)
+      .where(isNotNull(sales.showroomUnitId));
     const takenIds = new Set(referenced.filter((r) => holdsCar(r)).map((r) => r.id));
     const referencedIds = new Set(referenced.map((r) => r.id));
     return units.filter((u) => !takenIds.has(u.id)).map((u) => ({ ...u, removable: !referencedIds.has(u.id) }));
@@ -66,8 +81,15 @@ export class CatalogService {
       this.db.select().from(cars).where(listed).orderBy(cars.name),
       this.db.select().from(weeklyCars).where(eq(weeklyCars.weekStart, week)),
       this.freeUnits(),
-      this.db.select({ carId: sales.carId, approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
-        .from(sales).where(and(eq(sales.weekStart, week), eq(sales.fromQuota, true)))
+      this.db
+        .select({
+          carId: sales.carId,
+          approval: sales.approval,
+          status: sales.status,
+          reservedUntil: sales.reservedUntil,
+        })
+        .from(sales)
+        .where(and(eq(sales.weekStart, week), eq(sales.fromQuota, true)))
         .then((rows) => rows.filter((r) => holdsCar(r))),
       this.settings.catalogMarkup(),
     ]);
@@ -78,7 +100,8 @@ export class CatalogService {
         weekPrice: weekPrice(car.costPrice, car.margin),
         catalogPrice: catalogPrice(car.costPrice, car.category, markup),
       };
-      const own = units.filter((u) => u.carId === car.id)
+      const own = units
+        .filter((u) => u.carId === car.id)
         .map((u) => ({ ...u, listPrice: only ? unitPrice(u, car) : prices.weekPrice }));
       const sold = used.filter((u) => u.carId === car.id).length;
       // A unit-only car is never ordered: what is left in the week is its free units.
@@ -89,7 +112,11 @@ export class CatalogService {
         ...car,
         ...prices,
         listPrice: listPrice({
-          ...prices, inWeek: Boolean(w), restock: restock ? share : 0, hasFreeUnit: own.length > 0, sellsShowroomUnit: false,
+          ...prices,
+          inWeek: Boolean(w),
+          restock: restock ? share : 0,
+          hasFreeUnit: own.length > 0,
+          sellsShowroomUnit: false,
         }),
         restock,
         restockShare: share,

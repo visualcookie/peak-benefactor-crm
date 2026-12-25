@@ -12,32 +12,54 @@ import { input, label as labelClass } from '../ui/styles.ts';
 import { CustomerField, nameKey } from './CustomerField.tsx';
 
 /** A sale takes a car off the list, so "Verkauft" is not offered; an old sold row still shows its status. */
-const statusOptions = (current: WishStatus) => WISH_STATUSES
-  .filter((s) => s !== 'sold' || current === 'sold')
-  .map((s) => ({ value: s, label: STATUS_LABEL[s] }));
+const statusOptions = (current: WishStatus) =>
+  WISH_STATUSES.filter((s) => s !== 'sold' || current === 'sold').map((s) => ({ value: s, label: STATUS_LABEL[s] }));
 
-interface CarOption { id: number; name: string; category: Category }
+interface CarOption {
+  id: number;
+  name: string;
+  category: Category;
+}
 
 /** One wished car: type to search the catalogue; empty = none (the row's ✕ removes the field). */
-function CarPick({ label, value, onValueChange, options, required }: {
-  label: string; value: CarOption | null; onValueChange: (car: CarOption | null) => void;
-  options: CarOption[]; required?: boolean;
+function CarPick({
+  label,
+  value,
+  onValueChange,
+  options,
+  required,
+}: {
+  label: string;
+  value: CarOption | null;
+  onValueChange: (car: CarOption | null) => void;
+  options: CarOption[];
+  required?: boolean;
 }) {
   return (
     <Wrapper label={label}>
-      <Combobox.Root items={options} value={value} onValueChange={(v) => onValueChange(v)}
-        itemToStringLabel={(c: CarOption) => c.name} isItemEqualToValue={(a: CarOption, b: CarOption) => a.id === b.id}>
+      <Combobox.Root
+        items={options}
+        value={value}
+        onValueChange={(v) => onValueChange(v)}
+        itemToStringLabel={(c: CarOption) => c.name}
+        isItemEqualToValue={(a: CarOption, b: CarOption) => a.id === b.id}
+      >
         <div className="relative">
           <Combobox.Input required={required} placeholder="Fahrzeug suchen" className={input} />
         </div>
         <Combobox.Portal>
           <Combobox.Positioner sideOffset={4} className="z-50 outline-none">
             <Combobox.Popup className="max-h-72 w-[var(--anchor-width)] overflow-y-auto rounded-[4px] border border-white/12 bg-panel p-1 shadow-xl shadow-black/50">
-              <Combobox.Empty className="px-3 py-2 text-sm text-white/45 empty:hidden">Kein Fahrzeug gefunden.</Combobox.Empty>
+              <Combobox.Empty className="px-3 py-2 text-sm text-white/45 empty:hidden">
+                Kein Fahrzeug gefunden.
+              </Combobox.Empty>
               <Combobox.List>
                 {(c: CarOption) => (
-                  <Combobox.Item key={c.id} value={c}
-                    className="flex cursor-default items-center gap-2 rounded-[3px] px-3 py-2 text-sm text-white/80 outline-none select-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white">
+                  <Combobox.Item
+                    key={c.id}
+                    value={c}
+                    className="flex cursor-default items-center gap-2 rounded-[3px] px-3 py-2 text-sm text-white/80 outline-none select-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white"
+                  >
                     <Combobox.ItemIndicator className="w-3 text-gold">✓</Combobox.ItemIndicator>
                     {c.name}
                   </Combobox.Item>
@@ -51,14 +73,23 @@ function CarPick({ label, value, onValueChange, options, required }: {
   );
 }
 
-interface Errors { customerName?: string; cars?: string }
+interface Errors {
+  customerName?: string;
+  cars?: string;
+}
 
 /**
  * Creates or edits a Merkliste entry. With `wish` it edits; with `customer` it creates one for that
  * client (customer fixed); with neither the customer is typed or picked as on the sale form.
  */
-export function WishDialog({ wish, customer, onClose }: {
-  wish?: Wish; customer?: { id: number; name: string }; onClose: () => void;
+export function WishDialog({
+  wish,
+  customer,
+  onClose,
+}: {
+  wish?: Wish;
+  customer?: { id: number; name: string };
+  onClose: () => void;
 }) {
   const { user } = useSession();
   const { act, busy } = useAct();
@@ -68,9 +99,13 @@ export function WishDialog({ wish, customer, onClose }: {
 
   const catalog = useApi<CatalogCar[]>('catalog?all=1');
   const customers = useApi<Customer[]>(fixed ? null : 'customers');
-  const cars = useMemo(() => (catalog.data ?? [])
-    .map((c) => ({ id: c.id, name: c.name, category: c.category }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de')), [catalog.data]);
+  const cars = useMemo(
+    () =>
+      (catalog.data ?? [])
+        .map((c) => ({ id: c.id, name: c.name, category: c.category }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    [catalog.data],
+  );
 
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -79,7 +114,10 @@ export function WishDialog({ wish, customer, onClose }: {
   // An entry's cars, also one removed from the catalogue since (kept by name until it is replaced); any number,
   // one empty field to start. key keeps each field's input when one above is removed.
   const [picks, setPicks] = useState<{ key: number; car: CarOption | null }[]>(() => {
-    const saved = (wish?.cars ?? []).map((c, key) => ({ key, car: { id: c.id, name: c.name, category: c.category } as CarOption | null }));
+    const saved = (wish?.cars ?? []).map((c, key) => ({
+      key,
+      car: { id: c.id, name: c.name, category: c.category } as CarOption | null,
+    }));
     return saved.length ? saved : [{ key: 0, car: null }];
   });
   const addPick = () => setPicks((p) => [...p, { key: Math.max(...p.map((x) => x.key)) + 1, car: null }]);
@@ -88,13 +126,19 @@ export function WishDialog({ wish, customer, onClose }: {
     setErrors((e) => ({ ...e, cars: undefined }));
   };
   /** The budget per Börse car, by car id, so it stays with the car when the picks move. */
-  const [budgets, setBudgets] = useState<Map<number, number | null>>(() => new Map(wish?.cars.map((c) => [c.id, c.budget])));
+  const [budgets, setBudgets] = useState<Map<number, number | null>>(
+    () => new Map(wish?.cars.map((c) => [c.id, c.budget])),
+  );
   const budgetOf = (carId: number) => budgets.get(carId) ?? null;
   /** Status and callback ('' = none) of the entry's saved cars, by car id; a newly added car has none. */
-  const [states, setStates] = useState<Map<number, { status: WishStatus; callbackOn: string }>>(() =>
-    new Map(wish?.cars.map((c) => [c.id, { status: c.status, callbackOn: c.callbackOn ?? '' }])));
+  const [states, setStates] = useState<Map<number, { status: WishStatus; callbackOn: string }>>(
+    () => new Map(wish?.cars.map((c) => [c.id, { status: c.status, callbackOn: c.callbackOn ?? '' }])),
+  );
   const setState = (carId: number, change: Partial<{ status: WishStatus; callbackOn: string }>) =>
-    setStates((s) => { const was = s.get(carId); return was ? new Map(s).set(carId, { ...was, ...change }) : s; });
+    setStates((s) => {
+      const was = s.get(carId);
+      return was ? new Map(s).set(carId, { ...was, ...change }) : s;
+    });
   const [note, setNote] = useState(wish?.note ?? '');
   const [errors, setErrors] = useState<Errors>({});
 
@@ -123,10 +167,13 @@ export function WishDialog({ wish, customer, onClose }: {
     // Status, callback and (list unchanged) budget of the saved cars that stay: one PATCH per changed car.
     const edits = new Map([...states].map(([id, s]) => [id, { ...s, budget: budgetOf(id) }]));
     const patches = wish ? carPatches(wish.cars, carIds, edits, !changed) : [];
-    const list = chosen.map((p) => (p.category === 'exchange' ? { carId: p.id, budget: budgetOf(p.id) } : { carId: p.id }));
+    const list = chosen.map((p) =>
+      p.category === 'exchange' ? { carId: p.id, budget: budgetOf(p.id) } : { carId: p.id },
+    );
     const gone = changed && catalog.data ? chosen.filter((p) => !cars.some((c) => c.id === p.id)) : [];
     if (changed && carIds.length === 0) next.cars = 'Bitte mindestens ein Wunschauto angeben.';
-    else if (gone.length) next.cars = `Nicht mehr im Katalog: ${gone.map((p) => p.name).join(', ')}. Bitte entfernen oder ersetzen.`;
+    else if (gone.length)
+      next.cars = `Nicht mehr im Katalog: ${gone.map((p) => p.name).join(', ')}. Bitte entfernen oder ersetzen.`;
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -145,15 +192,23 @@ export function WishDialog({ wish, customer, onClose }: {
         cars: list,
         note: note.trim(),
       });
-      toast.success(added === 0 ? 'Diese Autos stehen schon auf der Merkliste.'
-        : added === 1 ? '1 Auto auf die Merkliste gesetzt.' : `${added} Autos auf die Merkliste gesetzt.`);
+      toast.success(
+        added === 0
+          ? 'Diese Autos stehen schon auf der Merkliste.'
+          : added === 1
+            ? '1 Auto auf die Merkliste gesetzt.'
+            : `${added} Autos auf die Merkliste gesetzt.`,
+      );
     });
     if (ok) onClose();
   };
 
   const remove = async () => {
     if (!wish) return;
-    const sure = await confirm(`Eintrag von „${wish.customerName}“ löschen? Sonst lieber „Abgesagt“ setzen.`, { confirmLabel: 'Löschen', danger: true });
+    const sure = await confirm(`Eintrag von „${wish.customerName}“ löschen? Sonst lieber „Abgesagt“ setzen.`, {
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
     if (sure && (await act(() => api(`merkliste/${wish.id}`, 'DELETE'), 'Eintrag gelöscht.'))) onClose();
   };
 
@@ -164,21 +219,37 @@ export function WishDialog({ wish, customer, onClose }: {
           <div className="flex flex-col gap-1.5">
             <span className={labelClass}>Kunde</span>
             <p className="text-sm text-white">
-              <Link to={`/kunden/${fixed.id}`} className="hover:text-gold">{fixed.name}</Link>
+              <Link to={`/kunden/${fixed.id}`} className="hover:text-gold">
+                {fixed.name}
+              </Link>
               {wish?.phone && <span className="text-white/50"> · {wish.phone}</span>}
             </p>
             {errors.customerName && <p className="text-xs text-red-300">{errors.customerName}</p>}
           </div>
         ) : (
           <>
-            <CustomerField value={customerName} customers={customers.data ?? []} error={errors.customerName}
+            <CustomerField
+              value={customerName}
+              customers={customers.data ?? []}
+              error={errors.customerName}
               onValueChange={(name, match) => {
                 setCustomerName(name);
                 setErrors((x) => ({ ...x, customerName: undefined }));
                 // A known customer brings their phone number, unless one was typed by hand.
-                if (match && (!phone || phone === filledPhone)) { setPhone(match.phone); setFilledPhone(match.phone); }
-              }} />
-            <TextField label="Telefon" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} autoComplete="off" />
+                if (match && (!phone || phone === filledPhone)) {
+                  setPhone(match.phone);
+                  setFilledPhone(match.phone);
+                }
+              }}
+            />
+            <TextField
+              label="Telefon"
+              name="phone"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              maxLength={30}
+              autoComplete="off"
+            />
           </>
         )}
 
@@ -190,29 +261,61 @@ export function WishDialog({ wish, customer, onClose }: {
             const state = pick ? states.get(pick.id) : undefined;
             return (
               <div key={key} className="flex flex-col gap-2">
-                <div className={`grid items-end gap-2 ${exchange ? 'grid-cols-[1fr_9rem_auto]' : 'grid-cols-[1fr_auto]'}`}>
-                  <CarPick label={`Wunschauto ${i + 1}`} value={pick} onValueChange={(c) => setPick(i, c)}
-                    options={optionsFor(i)} required={i === 0} />
+                <div
+                  className={`grid items-end gap-2 ${exchange ? 'grid-cols-[1fr_9rem_auto]' : 'grid-cols-[1fr_auto]'}`}
+                >
+                  <CarPick
+                    label={`Wunschauto ${i + 1}`}
+                    value={pick}
+                    onValueChange={(c) => setPick(i, c)}
+                    options={optionsFor(i)}
+                    required={i === 0}
+                  />
                   {exchange && (
-                    <NumberField label="Budget" value={budgetOf(pick.id)} min={0} suffix="$" placeholder="Optional"
-                      onValueChange={(v) => setBudgets((b) => new Map(b).set(pick.id, v))} />
+                    <NumberField
+                      label="Budget"
+                      value={budgetOf(pick.id)}
+                      min={0}
+                      suffix="$"
+                      placeholder="Optional"
+                      onValueChange={(v) => setBudgets((b) => new Map(b).set(pick.id, v))}
+                    />
                   )}
-                  <Button variant="ghost" size="sm" aria-label={`Wunschauto ${i + 1} entfernen`} title="Entfernen"
-                    disabled={picks.length === 1 && !pick} onClick={() => removePick(i)} className="mb-0.5">✕</Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Wunschauto ${i + 1} entfernen`}
+                    title="Entfernen"
+                    disabled={picks.length === 1 && !pick}
+                    onClick={() => removePick(i)}
+                    className="mb-0.5"
+                  >
+                    ✕
+                  </Button>
                 </div>
                 {pick && state && (
                   <div className="grid grid-cols-2 items-start gap-3">
-                    <Select label="Status" value={state.status} onValueChange={(v) => setState(pick.id, { status: v })}
-                      options={statusOptions(state.status)} />
-                    <TextField label="Rückruf am" type="date" value={state.callbackOn}
-                      onChange={(e) => setState(pick.id, { callbackOn: e.target.value })} />
+                    <Select
+                      label="Status"
+                      value={state.status}
+                      onValueChange={(v) => setState(pick.id, { status: v })}
+                      options={statusOptions(state.status)}
+                    />
+                    <TextField
+                      label="Rückruf am"
+                      type="date"
+                      value={state.callbackOn}
+                      onChange={(e) => setState(pick.id, { callbackOn: e.target.value })}
+                    />
                   </div>
                 )}
               </div>
             );
           })}
           <div>
-            <Button variant="outline" size="sm" onClick={addPick}>+ Weiteres Auto</Button>
+            <Button variant="outline" size="sm" onClick={addPick}>
+              + Weiteres Auto
+            </Button>
           </div>
           {errors.cars && <p className="text-xs text-red-300">{errors.cars}</p>}
           {catalog.error && <p className="text-xs text-red-300">{catalog.error}</p>}
@@ -239,11 +342,17 @@ export function WishDialog({ wish, customer, onClose }: {
 
         <div className="mt-2 flex items-center gap-2">
           {editing && isManagement(user) && (
-            <Button variant="danger" size="sm" disabled={busy} onClick={() => void remove()}>Löschen</Button>
+            <Button variant="danger" size="sm" disabled={busy} onClick={() => void remove()}>
+              Löschen
+            </Button>
           )}
           <span className="flex-1" />
-          <Button variant="ghost" onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" disabled={busy}>Speichern</Button>
+          <Button variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button type="submit" disabled={busy}>
+            Speichern
+          </Button>
         </div>
       </form>
     </Dialog>

@@ -9,7 +9,10 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import { cars } from '../db/schema.js';
 import { deleteCarImage, writeCarImage } from '../images/storage.js';
 
-interface Vehicle { name: string; image: string | null }
+interface Vehicle {
+  name: string;
+  image: string | null;
+}
 
 const args = process.argv.slice(2);
 const overwrite = args.includes('--overwrite');
@@ -60,11 +63,23 @@ let skipped = 0;
 
 for (const v of vehicles) {
   const car = all.find((c) => c.name === v.name) ?? all.find((c) => key(c.name) === key(v.name));
-  if (!car) { notInApp.push(v.name); continue; }
-  if (matched.has(car.id)) { errors.push(`${v.name}: zweiter Eintrag für „${car.name}“ im Grafik-Tool, übersprungen.`); continue; }
+  if (!car) {
+    notInApp.push(v.name);
+    continue;
+  }
+  if (matched.has(car.id)) {
+    errors.push(`${v.name}: zweiter Eintrag für „${car.name}“ im Grafik-Tool, übersprungen.`);
+    continue;
+  }
   matched.add(car.id);
-  if (car.image && !overwrite) { skipped++; continue; }
-  if (!v.image) { errors.push(`${car.name}: kein Bild im Grafik-Tool.`); continue; }
+  if (car.image && !overwrite) {
+    skipped++;
+    continue;
+  }
+  if (!v.image) {
+    errors.push(`${car.name}: kein Bild im Grafik-Tool.`);
+    continue;
+  }
   try {
     const file = await writeCarImage(car.id, await download(v.image));
     await db.update(cars).set({ image: file }).where(eq(cars.id, car.id));
@@ -80,7 +95,9 @@ const list = (names: string[]) => (names.length ? names.join(', ') : '–');
 
 console.log(`Grafik-Tool: ${vehicles.length} Fahrzeuge, App: ${all.length} Fahrzeuge`);
 console.log(`Kopiert: ${copied}`);
-console.log(`Übersprungen (hat schon ein Bild): ${skipped}${skipped && !overwrite ? ' (mit --overwrite neu kopieren)' : ''}`);
+console.log(
+  `Übersprungen (hat schon ein Bild): ${skipped}${skipped && !overwrite ? ' (mit --overwrite neu kopieren)' : ''}`,
+);
 console.log(`Ohne Treffer in der App: ${list(notInApp)}`);
 console.log(`Ohne Treffer im Grafik-Tool: ${list(notInGfx)}`);
 for (const e of errors) console.log(`Fehler: ${e}`);

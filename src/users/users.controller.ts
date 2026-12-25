@@ -36,12 +36,16 @@ export class UsersController {
     return this.users.list(me);
   }
 
-  @Management() @Post('users') @HttpCode(204)
+  @Management()
+  @Post('users')
+  @HttpCode(204)
   async invite(@CurrentUser() me: SessionUser, @Body() body: UserDto) {
     await this.users.invite(me, body);
   }
 
-  @Management() @Patch('users/:id') @HttpCode(204)
+  @Management()
+  @Patch('users/:id')
+  @HttpCode(204)
   async update(@CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: UserChangesDto) {
     await this.users.update(me, id, body);
   }
@@ -51,7 +55,8 @@ export class UsersController {
     return this.users.ownProfile(me);
   }
 
-  @Patch('profile') @HttpCode(204)
+  @Patch('profile')
+  @HttpCode(204)
   async updateOwn(@CurrentUser() me: SessionUser, @Body() body: ProfileDto) {
     await this.users.updateOwn(me, body);
   }
@@ -63,8 +68,10 @@ export class UsersController {
 
   @Get('users/:id/activities')
   activities(
-    @CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number,
-    @Query('before') before?: string, @Query('area') area?: string,
+    @CurrentUser() me: SessionUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Query('before') before?: string,
+    @Query('area') area?: string,
   ) {
     return this.users.activities(me, id, before, area);
   }

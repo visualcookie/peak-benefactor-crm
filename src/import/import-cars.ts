@@ -21,8 +21,13 @@ export async function runCars(db: Database, rows: SheetCar[], { dryRun = false }
 
   for (const row of rows) {
     const values = {
-      maker: row.maker, klass: row.klass, category: row.category, costPrice: row.costPrice, margin: row.margin,
-      businessPrice: row.businessPrice, note: row.note,
+      maker: row.maker,
+      klass: row.klass,
+      category: row.category,
+      costPrice: row.costPrice,
+      margin: row.margin,
+      businessPrice: row.businessPrice,
+      note: row.note,
     };
     const old = existing.get(row.name);
     if (!old) added.push(row.name);
@@ -31,13 +36,17 @@ export async function runCars(db: Database, rows: SheetCar[], { dryRun = false }
       if (!diff.length) continue;
       changed.push(`${row.name} (${diff.map((f) => `${f}: ${old[f]} → ${values[f]}`).join(', ')})`);
     }
-    statements.push(db.insert(cars).values({ name: row.name, ...values })
-      .onConflictDoUpdate({ target: cars.name, set: values }));
+    statements.push(
+      db
+        .insert(cars)
+        .values({ name: row.name, ...values })
+        .onConflictDoUpdate({ target: cars.name, set: values }),
+    );
   }
 
   if (statements.length && !dryRun) {
     // batch() is atomic in libSQL: all cars or none.
-    await db.batch(statements as [typeof statements[number], ...typeof statements]);
+    await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
   }
 
   const dollars = (n: number) => `${new Intl.NumberFormat('de-DE').format(n)} $`;

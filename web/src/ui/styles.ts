@@ -9,6 +9,7 @@ export const label = 'text-xs font-semibold uppercase tracking-[0.14em] text-whi
 export const panel = 'rounded-[4px] border border-white/10 bg-white/[0.025]';
 
 export const table = 'w-full border-collapse text-sm';
-export const th = 'border-b border-white/10 px-3 py-2 text-left text-xs font-semibold uppercase tracking-[0.12em] text-white/45';
+export const th =
+  'border-b border-white/10 px-3 py-2 text-left text-xs font-semibold uppercase tracking-[0.12em] text-white/45';
 export const td = 'border-b border-white/[0.06] px-3 py-2.5 align-middle';
 export const row = 'transition hover:bg-white/[0.03]';

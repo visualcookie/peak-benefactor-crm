@@ -10,8 +10,14 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 
 const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
 const WEBP = new Uint8Array([...Buffer.from('RIFF'), 0x24, 0, 0, 0, ...Buffer.from('WEBP')]);
 
-before(() => { process.env.IMAGES_DIR = join(root, 'not-there-yet'); });
-after(() => { try { rmSync(root, { recursive: true, force: true }); } catch {} });
+before(() => {
+  process.env.IMAGES_DIR = join(root, 'not-there-yet');
+});
+after(() => {
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {}
+});
 
 test('the image type comes from the bytes', () => {
   assert.equal(WEBP.length, 12);

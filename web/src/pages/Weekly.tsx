@@ -28,39 +28,80 @@ export function Weekly() {
     const cars = data ?? [];
     const available = cars.filter((c) => !c.inWeek).sort(byName);
     const q = query.trim().toLowerCase();
-    const matches = q ? available.filter((c) => `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q)) : available;
+    const matches = q
+      ? available.filter((c) => `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q))
+      : available;
     return { available, matches, chosen: cars.filter((c) => c.inWeek).sort(byName) };
   }, [data, query]);
 
   const header = (
     <PageHeader
       title="Wochensortiment"
-      subtitle={<>
-        KW {isoWeek(week)} · {weekRange(week)}
-        {data && <span className="block">{chosen.length === 1 ? '1 Fahrzeug' : `${chosen.length} Fahrzeuge`} im Sortiment</span>}
-      </>}
+      subtitle={
+        <>
+          KW {isoWeek(week)} · {weekRange(week)}
+          {data && (
+            <span className="block">
+              {chosen.length === 1 ? '1 Fahrzeug' : `${chosen.length} Fahrzeuge`} im Sortiment
+            </span>
+          )}
+        </>
+      }
     />
   );
 
-  if (error && !data) return <>{header}<ErrorState text={error} /></>;
-  if (loading || !data) return <>{header}<Loading /></>;
+  if (error && !data)
+    return (
+      <>
+        {header}
+        <ErrorState text={error} />
+      </>
+    );
+  if (loading || !data)
+    return (
+      <>
+        {header}
+        <Loading />
+      </>
+    );
 
   return (
     <>
       {header}
-      {error && <div className="mb-4"><ErrorState text={error} /></div>}
+      {error && (
+        <div className="mb-4">
+          <ErrorState text={error} />
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <section className={`${panel} p-4`} aria-label="Verfügbar">
           <ColumnHeader title="Verfügbar" count={available.length} />
-          <div className="mb-3"><SearchInput value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Fahrzeuge suchen" /></div>
-          {available.length === 0 ? <Empty text="Alle Fahrzeuge sind ausgewählt." />
-            : matches.length === 0 ? <Empty text="Keine Treffer." />
-            : <ul className={list}>{matches.map((c) => <AvailableRow key={c.id} car={c} />)}</ul>}
+          <div className="mb-3">
+            <SearchInput value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Fahrzeuge suchen" />
+          </div>
+          {available.length === 0 ? (
+            <Empty text="Alle Fahrzeuge sind ausgewählt." />
+          ) : matches.length === 0 ? (
+            <Empty text="Keine Treffer." />
+          ) : (
+            <ul className={list}>
+              {matches.map((c) => (
+                <AvailableRow key={c.id} car={c} />
+              ))}
+            </ul>
+          )}
         </section>
         <section className={`${panel} p-4`} aria-label="Diese Woche">
           <ColumnHeader title="Diese Woche" count={chosen.length} />
-          {chosen.length === 0 ? <Empty text="Noch keine Auswahl." />
-            : <ul className={list}>{chosen.map((c) => <ChosenRow key={c.id} car={c} />)}</ul>}
+          {chosen.length === 0 ? (
+            <Empty text="Noch keine Auswahl." />
+          ) : (
+            <ul className={list}>
+              {chosen.map((c) => (
+                <ChosenRow key={c.id} car={c} />
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </>

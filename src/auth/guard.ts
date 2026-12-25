@@ -1,6 +1,11 @@
 import {
-  CanActivate, createParamDecorator, ExecutionContext, ForbiddenException, Injectable,
-  SetMetadata, UnauthorizedException,
+  CanActivate,
+  createParamDecorator,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  SetMetadata,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthService, SessionUser } from './auth.service.js';
@@ -14,12 +19,18 @@ export const CurrentUser = createParamDecorator(
 export const SESSION_COOKIE = 'session';
 
 export function readCookie(header: string | undefined, name: string): string | undefined {
-  return header?.split(';').map((p) => p.trim().split('=')).find(([k]) => k === name)?.[1];
+  return header
+    ?.split(';')
+    .map((p) => p.trim().split('='))
+    .find(([k]) => k === name)?.[1];
 }
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector, private readonly auth: AuthService) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly auth: AuthService,
+  ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const targets = [ctx.getHandler(), ctx.getClass()];

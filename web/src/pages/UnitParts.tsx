@@ -31,7 +31,11 @@ export function PlateTag({ plate }: { plate: string }) {
 
 /** A unit bought second-hand (Ankauf); shaped like the "Restock" tag in the sales table. */
 export function AnkaufTag() {
-  return <span className="rounded-full border border-sky-400/30 px-1.5 text-[10px] uppercase tracking-wider text-sky-200/80">Ankauf</span>;
+  return (
+    <span className="rounded-full border border-sky-400/30 px-1.5 text-[10px] uppercase tracking-wider text-sky-200/80">
+      Ankauf
+    </span>
+  );
 }
 
 /** Kennzeichen, Tuningstand and the Ankauf tag of a unit, in one line. */
@@ -60,25 +64,54 @@ export function marginFor(costPrice: number, price: number): number | null {
  * typing the margin sets the VK, typing a VK shows the margin it means. The VK snaps to the price the
  * margin gives (rounded up to 1,000) when the field is left. `margin` is in percent as typed (22.5).
  */
-export function MarginPriceFields({ costPrice, margin, onMarginChange, error }: {
-  costPrice: number | null; margin: number | null; onMarginChange: (margin: number | null) => void; error?: string;
+export function MarginPriceFields({
+  costPrice,
+  margin,
+  onMarginChange,
+  error,
+}: {
+  costPrice: number | null;
+  margin: number | null;
+  onMarginChange: (margin: number | null) => void;
+  error?: string;
 }) {
   // A VK being typed; undefined = show the VK of the margin.
   const [typed, setTyped] = useState<number | null | undefined>(undefined);
-  const computed = costPrice !== null && margin !== null ? weekPrice(Math.round(costPrice), Math.round(margin * 10)) : null;
+  const computed =
+    costPrice !== null && margin !== null ? weekPrice(Math.round(costPrice), Math.round(margin * 10)) : null;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="grid grid-cols-[7rem_1fr] gap-3">
-        <NumberField label="Marge" value={margin} min={0} max={1000} step={0.1}
-          format={{ maximumFractionDigits: 1 }} suffix="%" name="unitMargin" required error={error}
-          onValueChange={(v) => { setTyped(undefined); onMarginChange(v); }} />
-        <NumberField label="VK" value={typed === undefined ? computed : typed} min={0} step={1000} suffix="$" name="unitPrice"
+        <NumberField
+          label="Marge"
+          value={margin}
+          min={0}
+          max={1000}
+          step={0.1}
+          format={{ maximumFractionDigits: 1 }}
+          suffix="%"
+          name="unitMargin"
+          required
+          error={error}
+          onValueChange={(v) => {
+            setTyped(undefined);
+            onMarginChange(v);
+          }}
+        />
+        <NumberField
+          label="VK"
+          value={typed === undefined ? computed : typed}
+          min={0}
+          step={1000}
+          suffix="$"
+          name="unitPrice"
           onValueChange={(v) => {
             setTyped(v);
             const tenths = v === null || costPrice === null ? null : marginFor(Math.round(costPrice), v);
             onMarginChange(tenths === null ? null : tenths / 10);
           }}
-          onValueCommitted={() => setTyped(undefined)} />
+          onValueCommitted={() => setTyped(undefined)}
+        />
       </div>
       <p className="text-xs text-white/45">EK + Marge, aufgerundet auf 1.000 $</p>
     </div>
@@ -91,7 +124,10 @@ const PLATE_MAX = 12;
 
 /** The form values of a new showroom unit (Aussteller, Ankauf or Ersteigert). */
 export interface UnitDraft {
-  cost: number | null; plate: string; tuning: Tuning; usedPurchase: boolean;
+  cost: number | null;
+  plate: string;
+  tuning: Tuning;
+  usedPurchase: boolean;
   /** Börse only: the unit's own margin in percent as typed (22.5). */
   margin: number | null;
 }
@@ -112,7 +148,10 @@ export function validateUnit(d: UnitDraft, exchange: boolean): UnitErrors {
 
 /** The request body of POST /api/showroom for a validated draft. */
 export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
-  carId, costPrice: Math.round(d.cost!), plate: d.plate.trim().toUpperCase(), tuning: d.tuning,
+  carId,
+  costPrice: Math.round(d.cost!),
+  plate: d.plate.trim().toUpperCase(),
+  tuning: d.tuning,
   margin: exchange ? Math.round(d.margin! * 10) : undefined,
   usedPurchase: d.usedPurchase,
 });
@@ -121,18 +160,55 @@ export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
  * EK, Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
  * other units show the VK `preview` the model's rules give.
  */
-export function UnitFields({ draft, set, errors, exchange, preview, previewHint, costLabel, costHint }: {
-  draft: UnitDraft; set: <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => void; errors: UnitErrors;
-  exchange: boolean; preview?: number | null; previewHint?: string; costLabel: string; costHint?: string;
+export function UnitFields({
+  draft,
+  set,
+  errors,
+  exchange,
+  preview,
+  previewHint,
+  costLabel,
+  costHint,
+}: {
+  draft: UnitDraft;
+  set: <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => void;
+  errors: UnitErrors;
+  exchange: boolean;
+  preview?: number | null;
+  previewHint?: string;
+  costLabel: string;
+  costHint?: string;
 }) {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <NumberField label={costLabel} value={draft.cost} onValueChange={(v) => set('cost', v)} min={0} step={1000} suffix="$"
-          error={errors.cost} required hint={costHint} />
-        <TextField label="Kennzeichen" name="unitPlate" value={draft.plate} maxLength={PLATE_MAX} autoComplete="off" required
-          onChange={(e) => set('plate', e.target.value.toUpperCase())} error={errors.plate} />
-        <Select label="Tuningstand" value={draft.tuning} onValueChange={(v) => set('tuning', v)} options={TUNING_OPTIONS} />
+        <NumberField
+          label={costLabel}
+          value={draft.cost}
+          onValueChange={(v) => set('cost', v)}
+          min={0}
+          step={1000}
+          suffix="$"
+          error={errors.cost}
+          required
+          hint={costHint}
+        />
+        <TextField
+          label="Kennzeichen"
+          name="unitPlate"
+          value={draft.plate}
+          maxLength={PLATE_MAX}
+          autoComplete="off"
+          required
+          onChange={(e) => set('plate', e.target.value.toUpperCase())}
+          error={errors.plate}
+        />
+        <Select
+          label="Tuningstand"
+          value={draft.tuning}
+          onValueChange={(v) => set('tuning', v)}
+          options={TUNING_OPTIONS}
+        />
         {!exchange && (
           <div className="flex flex-col justify-end gap-0.5 pb-1">
             <span className="text-xs text-white/50">VK</span>
@@ -142,8 +218,12 @@ export function UnitFields({ draft, set, errors, exchange, preview, previewHint,
         )}
       </div>
       {exchange && (
-        <MarginPriceFields costPrice={draft.cost} margin={draft.margin} error={errors.margin}
-          onMarginChange={(m) => set('margin', m)} />
+        <MarginPriceFields
+          costPrice={draft.cost}
+          margin={draft.margin}
+          error={errors.margin}
+          onMarginChange={(m) => set('margin', m)}
+        />
       )}
     </>
   );

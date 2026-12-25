@@ -23,10 +23,17 @@ export async function runBoerse(db: Database, rows: BoerseCar[], { dryRun = fals
     const old = existing.get(row.name);
     if (!old) {
       added.push(row.name);
-      statements.push(db.insert(cars).values({
-        name: row.name, maker: row.maker, klass: '–', category: 'exchange', costPrice: row.costPrice, margin: 0,
-        spawnName: row.spawnName,
-      }));
+      statements.push(
+        db.insert(cars).values({
+          name: row.name,
+          maker: row.maker,
+          klass: '–',
+          category: 'exchange',
+          costPrice: row.costPrice,
+          margin: 0,
+          spawnName: row.spawnName,
+        }),
+      );
       continue;
     }
     const set: { spawnName?: string; category?: 'exchange' } = {};
@@ -47,7 +54,7 @@ export async function runBoerse(db: Database, rows: BoerseCar[], { dryRun = fals
 
   if (statements.length && !dryRun) {
     // batch() is atomic in libSQL: all cars or none.
-    await db.batch(statements as [typeof statements[number], ...typeof statements]);
+    await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
   }
 
   const lines: string[] = [];

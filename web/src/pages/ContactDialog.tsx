@@ -8,16 +8,31 @@ import { Dialog, useAct } from '../ui/overlays.tsx';
 import { label as labelClass } from '../ui/styles.ts';
 
 /** One question with its answers as buttons; the chosen one is gold. */
-function Choice<T extends string>({ label, value, onChange, options }: {
-  label: string; value: T | null; onChange: (v: T) => void; options: { value: T; label: string }[];
+function Choice<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T | null;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-col gap-1.5">
       <span className={labelClass}>{label}</span>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
-          <Button key={o.value} size="sm" variant={value === o.value ? 'primary' : 'outline'} aria-pressed={value === o.value}
-            onClick={() => onChange(o.value)}>{o.label}</Button>
+          <Button
+            key={o.value}
+            size="sm"
+            variant={value === o.value ? 'primary' : 'outline'}
+            aria-pressed={value === o.value}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </Button>
         ))}
       </div>
     </div>
@@ -37,18 +52,27 @@ export function ContactDialog({ wish, car, onClose }: { wish: Wish; car: WishCar
   const [callbackDay, setCallbackDay] = useState(() => addDays(berlinDay(), 1));
   const [error, setError] = useState('');
 
-  const outcome: ContactOutcome | null = channel === 'sms' ? 'sms_sent'
-    : channel === 'phone' && reached === 'no' ? 'no_answer'
-    : channel === 'phone' && reached === 'yes' ? result
-    : null;
+  const outcome: ContactOutcome | null =
+    channel === 'sms'
+      ? 'sms_sent'
+      : channel === 'phone' && reached === 'no'
+        ? 'no_answer'
+        : channel === 'phone' && reached === 'yes'
+          ? result
+          : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!channel || !outcome) return;
-    if (outcome === 'no_answer' && !callbackDay) { setError('Bitte den Rückruf angeben.'); return; }
+    if (outcome === 'no_answer' && !callbackDay) {
+      setError('Bitte den Rückruf angeben.');
+      return;
+    }
     const callbackOn = outcome === 'no_answer' ? callbackDay : outcome === 'waiting' ? waitDay || null : undefined;
-    const ok = await act(() => api(`merkliste/${wish.id}/cars/${car.id}/contacts`, 'POST', { channel, outcome, callbackOn }),
-      `${wish.customerName}: kontaktiert.`);
+    const ok = await act(
+      () => api(`merkliste/${wish.id}/cars/${car.id}/contacts`, 'POST', { channel, outcome, callbackOn }),
+      `${wish.customerName}: kontaktiert.`,
+    );
     if (ok) onClose();
   };
 
@@ -58,19 +82,50 @@ export function ContactDialog({ wish, car, onClose }: { wish: Wish; car: WishCar
   } else if (channel === 'phone') {
     step = (
       <>
-        <Choice label="Erreicht?" value={reached} onChange={(v) => { setReached(v); setError(''); }}
-          options={[{ value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nein' }]} />
+        <Choice
+          label="Erreicht?"
+          value={reached}
+          onChange={(v) => {
+            setReached(v);
+            setError('');
+          }}
+          options={[
+            { value: 'yes', label: 'Ja' },
+            { value: 'no', label: 'Nein' },
+          ]}
+        />
         {reached === 'yes' && (
-          <Choice label="Ergebnis" value={result} onChange={setResult}
-            options={[{ value: 'waiting', label: 'Will weiter warten' }, { value: 'no_interest', label: 'Kein Interesse' }]} />
+          <Choice
+            label="Ergebnis"
+            value={result}
+            onChange={setResult}
+            options={[
+              { value: 'waiting', label: 'Will weiter warten' },
+              { value: 'no_interest', label: 'Kein Interesse' },
+            ]}
+          />
         )}
         {reached === 'yes' && result === 'waiting' && (
-          <TextField label="Nächster Rückruf" type="date" value={waitDay} onChange={(e) => setWaitDay(e.target.value)}
-            hint="Optional. Ohne Datum steht das Auto wieder unter „Jetzt anrufen“, sobald es verfügbar ist (ist es schon da, also sofort)." />
+          <TextField
+            label="Nächster Rückruf"
+            type="date"
+            value={waitDay}
+            onChange={(e) => setWaitDay(e.target.value)}
+            hint="Optional. Ohne Datum steht das Auto wieder unter „Jetzt anrufen“, sobald es verfügbar ist (ist es schon da, also sofort)."
+          />
         )}
         {reached === 'no' && (
-          <TextField label="Rückruf am" type="date" required value={callbackDay} error={error}
-            onChange={(e) => { setCallbackDay(e.target.value); setError(''); }} />
+          <TextField
+            label="Rückruf am"
+            type="date"
+            required
+            value={callbackDay}
+            error={error}
+            onChange={(e) => {
+              setCallbackDay(e.target.value);
+              setError('');
+            }}
+          />
         )}
       </>
     );
@@ -79,13 +134,30 @@ export function ContactDialog({ wish, car, onClose }: { wish: Wish; car: WishCar
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`${wish.customerName} kontaktiert`}>
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <p className="-mt-2 text-sm text-white/60">{car.name}{wish.phone && <span className="text-white/40"> · {wish.phone}</span>}</p>
-        <Choice label="Wie?" value={channel} onChange={(v) => { setChannel(v); setError(''); }}
-          options={[{ value: 'phone', label: 'Telefon' }, { value: 'sms', label: 'SMS' }]} />
+        <p className="-mt-2 text-sm text-white/60">
+          {car.name}
+          {wish.phone && <span className="text-white/40"> · {wish.phone}</span>}
+        </p>
+        <Choice
+          label="Wie?"
+          value={channel}
+          onChange={(v) => {
+            setChannel(v);
+            setError('');
+          }}
+          options={[
+            { value: 'phone', label: 'Telefon' },
+            { value: 'sms', label: 'SMS' },
+          ]}
+        />
         {step}
         <div className="mt-2 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" disabled={busy || !outcome}>{channel === 'sms' ? 'SMS geschickt' : 'Speichern'}</Button>
+          <Button variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button type="submit" disabled={busy || !outcome}>
+            {channel === 'sms' ? 'SMS geschickt' : 'Speichern'}
+          </Button>
         </div>
       </form>
     </Dialog>

@@ -25,11 +25,17 @@ export function CarBadges({ car }: { car: CatalogCar }) {
       {car.category === 'special' && <Badge tone="blue">Sondermodell</Badge>}
       {car.category === 'exchange' && <Badge tone="blue">Börse</Badge>}
       {only && car.inWeek && units > 0 && <Badge tone="gold">Woche</Badge>}
-      {!only && car.inWeek && car.quotaLeft > 0 && <Badge tone="gold">Woche · noch {car.quotaLeft}/{car.quota}</Badge>}
+      {!only && car.inWeek && car.quotaLeft > 0 && (
+        <Badge tone="gold">
+          Woche · noch {car.quotaLeft}/{car.quota}
+        </Badge>
+      )}
       {car.restock && <Badge tone="red">Kontingent erschöpft · Restock</Badge>}
       {!only && car.inWeek && car.quotaLeft === 0 && !car.restock && <Badge>Kontingent erschöpft</Badge>}
       {soldOut(car) && <Badge>Ausverkauft</Badge>}
-      {units > 0 && <Badge tone="green">{only ? `${units} frei` : <>Aussteller vor Ort{units > 1 && ` · ${units}`}</>}</Badge>}
+      {units > 0 && (
+        <Badge tone="green">{only ? `${units} frei` : <>Aussteller vor Ort{units > 1 && ` · ${units}`}</>}</Badge>
+      )}
       {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
       {onRequest(car) && <Badge>Auf Anfrage</Badge>}
     </div>
@@ -37,8 +43,16 @@ export function CarBadges({ car }: { car: CatalogCar }) {
 }
 
 /** One card per car; a Börse car gets one card per unit (`unit`), because each has its own price. */
-export function CarCard({ car, unit, selected, onSelect }: {
-  car: CatalogCar; unit?: ShowroomUnit; selected: boolean; onSelect: () => void;
+export function CarCard({
+  car,
+  unit,
+  selected,
+  onSelect,
+}: {
+  car: CatalogCar;
+  unit?: ShowroomUnit;
+  selected: boolean;
+  onSelect: () => void;
 }) {
   const only = unitOnly(car.category);
   const gone = soldOut(car);
@@ -58,24 +72,39 @@ export function CarCard({ car, unit, selected, onSelect }: {
       }
     >
       {/* A restock is still for sale, at a raised price: faded, not hidden. A sold-out Sondermodell/Börse car is faded and not for sale. */}
-      <div className={`overflow-hidden border-b border-white/[0.06] transition ${
-        gone ? 'opacity-35 grayscale' : car.restock ? 'opacity-45 grayscale-[60%] group-hover:opacity-80' : ''}`}>
+      <div
+        className={`overflow-hidden border-b border-white/[0.06] transition ${
+          gone ? 'opacity-35 grayscale' : car.restock ? 'opacity-45 grayscale-[60%] group-hover:opacity-80' : ''
+        }`}
+      >
         <CarImage car={car} className={gone ? '' : 'transition duration-300 group-hover:scale-[1.03]'} />
       </div>
       <div className={`flex flex-1 flex-col gap-2.5 p-3.5 ${gone ? 'opacity-60' : ''}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="truncate font-display text-xl leading-tight text-white" title={car.name}>{car.name}</h3>
+            <h3 className="truncate font-display text-xl leading-tight text-white" title={car.name}>
+              {car.name}
+            </h3>
             <p className="truncate text-xs text-white/50">
-              {car.maker}{car.category !== 'none' && !only && <span className="text-white/30"> · {CATEGORY[car.category]}</span>}
+              {car.maker}
+              {car.category !== 'none' && !only && <span className="text-white/30"> · {CATEGORY[car.category]}</span>}
             </p>
           </div>
           <span className="flex shrink-0 flex-col items-end pt-0.5">
-            {gone ? <span className="text-sm text-white/40">–</span>
-              : unit ? <span className="text-sm font-semibold tabular-nums text-gold">{money(unit.listPrice)}</span>
-              : range ? <span className="text-sm font-semibold tabular-nums text-gold">{unitPriceText(range)}</span>
-              : <span className={`text-sm font-semibold tabular-nums ${car.restock ? 'text-red-200' : 'text-gold'}`}>{money(car.listPrice)}</span>}
-            {car.restock && <span className="text-[11px] tabular-nums text-white/45">inkl. {money(car.restockShare)} Restock</span>}
+            {gone ? (
+              <span className="text-sm text-white/40">–</span>
+            ) : unit ? (
+              <span className="text-sm font-semibold tabular-nums text-gold">{money(unit.listPrice)}</span>
+            ) : range ? (
+              <span className="text-sm font-semibold tabular-nums text-gold">{unitPriceText(range)}</span>
+            ) : (
+              <span className={`text-sm font-semibold tabular-nums ${car.restock ? 'text-red-200' : 'text-gold'}`}>
+                {money(car.listPrice)}
+              </span>
+            )}
+            {car.restock && (
+              <span className="text-[11px] tabular-nums text-white/45">inkl. {money(car.restockShare)} Restock</span>
+            )}
           </span>
         </div>
         <div className="mt-auto">
@@ -85,7 +114,9 @@ export function CarCard({ car, unit, selected, onSelect }: {
               {car.inWeek && <Badge tone="gold">Woche</Badge>}
               <UnitTags unit={unit} />
             </div>
-          ) : <CarBadges car={car} />}
+          ) : (
+            <CarBadges car={car} />
+          )}
         </div>
       </div>
     </button>

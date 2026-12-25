@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import { reconcile, type ReconcileInput } from '../dist/import/reconcile.js';
 
 const base = (): ReconcileInput => ({
-  counts: [['Fahrzeuge', 2], ['Verkäufe', 3]],
+  counts: [
+    ['Fahrzeuge', 2],
+    ['Verkäufe', 3],
+  ],
   sales: { sheet: 3, imported: 3 },
   revenueByMonth: { sheet: { '2026-11': 1_000, '2026-12': 8_000 }, db: { '2026-11': 1_000, '2026-12': 8_000 } },
   revenueBySeller: { sheet: { Brian: 8_000, Hank: 1_000 }, db: { brian: 8_000, Hank: 1_000 } },
@@ -23,7 +26,10 @@ test('equal inputs give no mismatch', () => {
   const { lines, mismatches } = reconcile(base());
   assert.equal(mismatches, 0);
   assert.equal(lines.filter((l) => l.includes('ABWEICHUNG')).length, 0);
-  assert.ok(lines.some((l) => /Topf.*500 \$/.test(l)), lines.join('\n'));
+  assert.ok(
+    lines.some((l) => /Topf.*500 \$/.test(l)),
+    lines.join('\n'),
+  );
   assert.ok(lines.some((l) => l.includes('Keine Abweichungen')));
 });
 
@@ -47,7 +53,10 @@ test('a month only in the database is a mismatch too', () => {
 
 test('a client count difference names the client', () => {
   const input = base();
-  input.purchases = [{ name: 'Klaus Tahler', sheet: 2, db: 1 }, { name: 'Derek Ofsmaw', sheet: 1, db: 1 }];
+  input.purchases = [
+    { name: 'Klaus Tahler', sheet: 2, db: 1 },
+    { name: 'Derek Ofsmaw', sheet: 1, db: 1 },
+  ];
   const { lines, mismatches } = reconcile(input);
   assert.equal(mismatches, 1);
   const hits = lines.filter((l) => l.includes('ABWEICHUNG'));
@@ -59,7 +68,10 @@ test('a client count difference names the client', () => {
 test('sales count, week, units and skipped rows count as mismatches; patched rows are listed', () => {
   const input = base();
   input.sales.imported = 2;
-  input.week = [{ name: 'Panto', sheet: 4, app: 3 }, { name: 'Dubsta', sheet: null, app: 2 }];
+  input.week = [
+    { name: 'Panto', sheet: 4, app: 3 },
+    { name: 'Dubsta', sheet: null, app: 2 },
+  ];
   input.showroomOnlyTicked = ['Dubsta'];
   input.skipped = [{ file: 'lager-kapital.csv', line: 7, name: 'Zentorno', reason: 'nicht im Katalog' }];
   input.patched = [{ line: 4, customer: 'Derek Ofsmaw', reasons: ['Datum fehlte', 'Preis fehlte'] }];

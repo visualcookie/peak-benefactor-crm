@@ -8,9 +8,11 @@ import { SalesTable } from './SalesTable.tsx';
 
 /** A customer's cars: every sale, from all sellers, with status and Gewinn. */
 export function CustomerSales({ customer, management }: { customer: Detail; management: boolean }) {
-  return customer.sales.length === 0
-    ? <Empty text="Noch keine Verkäufe." />
-    : <SalesTable sales={customer.sales} management={management} showCustomer={false} showProfit />;
+  return customer.sales.length === 0 ? (
+    <Empty text="Noch keine Verkäufe." />
+  ) : (
+    <SalesTable sales={customer.sales} management={management} showCustomer={false} showProfit />
+  );
 }
 
 /** Management: removes the customer from the list. Their sales stay, with the name, unlinked. */
@@ -25,7 +27,11 @@ export function DeleteCustomerButton({ customer, onDeleted }: { customer: Detail
     );
     if (ok && (await act(() => api(`customers/${customer.id}`, 'DELETE'), 'Kunde gelöscht.'))) onDeleted();
   };
-  return <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>Löschen</Button>;
+  return (
+    <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>
+      Löschen
+    </Button>
+  );
 }
 
 /** Name, phone and note of a customer. Anyone may edit them; names stay unique. */
@@ -44,14 +50,33 @@ export function EditDialog({ customer, onClose }: { customer: Detail; onClose: (
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Kunde bearbeiten">
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <TextField label="Name" value={name} onChange={(e) => { setName(e.target.value); setError(''); }}
-          maxLength={100} required autoFocus error={error} />
+        <TextField
+          label="Name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError('');
+          }}
+          maxLength={100}
+          required
+          autoFocus
+          error={error}
+        />
         <TextField label="Telefon" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} />
-        <TextArea label="Notiz" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500}
-          placeholder="z. B. Stammkunde, bevorzugt SUVs" />
+        <TextArea
+          label="Notiz"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={500}
+          placeholder="z. B. Stammkunde, bevorzugt SUVs"
+        />
         <div className="mt-2 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" disabled={busy}>Speichern</Button>
+          <Button variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button type="submit" disabled={busy}>
+            Speichern
+          </Button>
         </div>
       </form>
     </Dialog>

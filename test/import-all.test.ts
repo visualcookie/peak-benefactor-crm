@@ -15,7 +15,9 @@ const folder = join(dir, 'csv');
 const dbPath = join(dir, 'probe.db');
 mkdirSync(folder);
 after(() => {
-  try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {}
 });
 
 const today = berlinDay().split('-').reverse().join('.');
@@ -55,7 +57,8 @@ for (const [name, lines] of Object.entries(files)) writeFileSync(join(folder, na
 async function importAll(args: string[], env: Record<string, string | undefined> = {}, cwd = process.cwd()) {
   try {
     const { stdout } = await run(process.execPath, [resolve('dist/import/import-all.js'), ...args], {
-      cwd, env: { ...process.env, ADMIN_EMAIL: 'chef@example.com', ADMIN_NAME: 'Chef', DATABASE_URL: undefined, ...env },
+      cwd,
+      env: { ...process.env, ADMIN_EMAIL: 'chef@example.com', ADMIN_NAME: 'Chef', DATABASE_URL: undefined, ...env },
     });
     return { code: 0, out: stdout };
   } catch (e: any) {
@@ -75,7 +78,17 @@ async function query(sql: string, db = dbPath) {
 
 const counts = async () => {
   const out: Record<string, unknown> = {};
-  for (const t of ['users', 'customers', 'cars', 'weekly_cars', 'showroom_units', 'sales', 'payouts', 'wishes', 'wish_cars']) {
+  for (const t of [
+    'users',
+    'customers',
+    'cars',
+    'weekly_cars',
+    'showroom_units',
+    'sales',
+    'payouts',
+    'wishes',
+    'wish_cars',
+  ]) {
     out[t] = (await query(`select count(*) n from ${t}`))[0].n;
   }
   return out;
@@ -139,7 +152,10 @@ test('imports everything into the target database', async () => {
   assert.equal(unit.plate, '');
 
   const week = await query('select w.*, c.name from weekly_cars w join cars c on c.id = w.car_id');
-  assert.deepEqual(week.map((w) => [w.name, w.quota]), [['Panto', 5]]);
+  assert.deepEqual(
+    week.map((w) => [w.name, w.quota]),
+    [['Panto', 5]],
+  );
 
   const [klausCustomer] = await query(`select * from customers where name = 'Klaus Tahler'`);
   assert.equal(klausCustomer.phone, '015-111');
@@ -192,23 +208,32 @@ test("import puts the row's budget on Börse cars and status/callback on every c
   mkdirSync(wishFolder);
   const wishDb = join(dir, 'wishes.db');
   for (const [name, lines] of Object.entries(files)) writeFileSync(join(wishFolder, name), lines.join('\n'));
-  writeFileSync(join(wishFolder, 'merkliste.csv'), [
-    'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
-    ',01.12.2026,Mia Meyer,,Rhapsody,Panto,,20000,Brian,Kontaktiert,30.12.2026,',
-    ',02.12.2026,Mia Meyer,,Dubsta,,,15000,Brian,Offen,,',
-  ].join('\n'));
+  writeFileSync(
+    join(wishFolder, 'merkliste.csv'),
+    [
+      'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
+      ',01.12.2026,Mia Meyer,,Rhapsody,Panto,,20000,Brian,Kontaktiert,30.12.2026,',
+      ',02.12.2026,Mia Meyer,,Dubsta,,,15000,Brian,Offen,,',
+    ].join('\n'),
+  );
   const r = await importAll([wishFolder, '--db', wishDb]);
   assert.equal(r.code, 0, r.out);
 
-  const rows = await query(`select c.name, wc.status, wc.budget, wc.callback_on from wish_cars wc
+  const rows = await query(
+    `select c.name, wc.status, wc.budget, wc.callback_on from wish_cars wc
     join cars c on c.id = wc.car_id join wishes w on w.id = wc.wish_id join customers cu on cu.id = w.customer_id
-    where cu.name = 'Mia Meyer' order by wc.position`, wishDb);
-  assert.deepEqual(rows.map((x) => [x.name, x.status, x.budget, x.callback_on]), [
-    ['Rhapsody', 'contacted', 20000, '2026-12-30'],
-    ['Panto', 'contacted', null, '2026-12-30'],
-    // merged in by the second row: that row's values, no budget on a core car
-    ['Dubsta', 'open', null, null],
-  ]);
+    where cu.name = 'Mia Meyer' order by wc.position`,
+    wishDb,
+  );
+  assert.deepEqual(
+    rows.map((x) => [x.name, x.status, x.budget, x.callback_on]),
+    [
+      ['Rhapsody', 'contacted', 20000, '2026-12-30'],
+      ['Panto', 'contacted', null, '2026-12-30'],
+      // merged in by the second row: that row's values, no budget on a core car
+      ['Dubsta', 'open', null, null],
+    ],
+  );
 });
 
 test('a car the client bought after wishing for it leaves the Merkliste, and the report lists it', async () => {
@@ -216,16 +241,28 @@ test('a car the client bought after wishing for it leaves the Merkliste, and the
   mkdirSync(wishFolder);
   const wishDb = join(dir, 'fulfil.db');
   for (const [name, lines] of Object.entries(files)) writeFileSync(join(wishFolder, name), lines.join('\n'));
-  writeFileSync(join(wishFolder, 'merkliste.csv'), [
-    'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
-    // Jane bought a Panto today; Klaus bought his Dubsta before the entry.
-    ',01.12.2026,Jane Doe,,Panto,Dubsta,,,Brian,Offen,,',
-    ',01.12.2026,Klaus Tahler,,Dubsta,,,,Brian,Offen,,',
-  ].join('\n'));
+  writeFileSync(
+    join(wishFolder, 'merkliste.csv'),
+    [
+      'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
+      // Jane bought a Panto today; Klaus bought his Dubsta before the entry.
+      ',01.12.2026,Jane Doe,,Panto,Dubsta,,,Brian,Offen,,',
+      ',01.12.2026,Klaus Tahler,,Dubsta,,,,Brian,Offen,,',
+    ].join('\n'),
+  );
   const r = await importAll([wishFolder, '--db', wishDb]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Merkliste erfüllt \(schon gekauft\): 1\n\s+Jane Doe: Panto\n/);
-  const rows = await query(`select cu.name, c.name car from wish_cars wc join cars c on c.id = wc.car_id
-    join wishes w on w.id = wc.wish_id join customers cu on cu.id = w.customer_id order by cu.name`, wishDb);
-  assert.deepEqual(rows.map((x) => [x.name, x.car]), [['Jane Doe', 'Dubsta'], ['Klaus Tahler', 'Dubsta']]);
+  const rows = await query(
+    `select cu.name, c.name car from wish_cars wc join cars c on c.id = wc.car_id
+    join wishes w on w.id = wc.wish_id join customers cu on cu.id = w.customer_id order by cu.name`,
+    wishDb,
+  );
+  assert.deepEqual(
+    rows.map((x) => [x.name, x.car]),
+    [
+      ['Jane Doe', 'Dubsta'],
+      ['Klaus Tahler', 'Dubsta'],
+    ],
+  );
 });

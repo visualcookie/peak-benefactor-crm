@@ -1,13 +1,28 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  ArrayMinSize, ArrayUnique, IsArray, IsIn, IsInt, IsNotEmpty, IsString, Matches, MaxLength, Min,
-  ValidateIf, ValidateNested,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsString,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { SessionUser } from '../auth/auth.service.js';
 import { CurrentUser, Management } from '../auth/guard.js';
 import {
-  CONTACT_CHANNELS, CONTACT_OUTCOMES, WISH_STATUSES, type ContactChannel, type ContactOutcome, type WishStatus,
+  CONTACT_CHANNELS,
+  CONTACT_OUTCOMES,
+  WISH_STATUSES,
+  type ContactChannel,
+  type ContactOutcome,
+  type WishStatus,
 } from '../domain/rules.js';
 import { WishesService } from './wishes.service.js';
 
@@ -26,14 +41,23 @@ class NewWishDto {
   @ValidateIf(given) @IsInt() customerId?: number;
   @IsString() @IsNotEmpty() @MaxLength(100) customerName: string;
   @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
-  @IsArray() @ArrayMinSize(1) @ArrayUnique(carIdOf)
-  @ValidateNested({ each: true }) @Type(() => WishCarDto) cars: WishCarDto[];
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique(carIdOf)
+  @ValidateNested({ each: true })
+  @Type(() => WishCarDto)
+  cars: WishCarDto[];
   @ValidateIf(given) @IsString() @MaxLength(500) note?: string;
 }
 
 class WishChangesDto {
-  @ValidateIf(given) @IsArray() @ArrayMinSize(1) @ArrayUnique(carIdOf)
-  @ValidateNested({ each: true }) @Type(() => WishCarDto) cars?: WishCarDto[];
+  @ValidateIf(given)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayUnique(carIdOf)
+  @ValidateNested({ each: true })
+  @Type(() => WishCarDto)
+  cars?: WishCarDto[];
   @ValidateIf(given) @IsString() @MaxLength(500) note?: string;
 }
 
@@ -64,12 +88,14 @@ export class WishesController {
     return this.wishes.create(user, body);
   }
 
-  @Patch(':id') @HttpCode(204)
+  @Patch(':id')
+  @HttpCode(204)
   async update(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: WishChangesDto) {
     await this.wishes.update(user, id, body);
   }
 
-  @Patch(':id/cars/:carId') @HttpCode(204)
+  @Patch(':id/cars/:carId')
+  @HttpCode(204)
   async updateCar(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseIntPipe) id: number,
@@ -99,7 +125,9 @@ export class WishesController {
     return this.wishes.removeCar(user, id, carId);
   }
 
-  @Management() @Delete(':id') @HttpCode(204)
+  @Management()
+  @Delete(':id')
+  @HttpCode(204)
   async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     await this.wishes.remove(user, id);
   }

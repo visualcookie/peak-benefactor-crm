@@ -12,7 +12,8 @@ const run = promisify(execFile);
 const dir = mkdtempSync(join(tmpdir(), 'benefactor-import-'));
 const url = `file:${join(dir, 'import.db').replaceAll('\\', '/')}`;
 
-const HEADER = 'Bild,Fahrzeug,Hersteller,Klasse,Kategorie,Sitze,Kofferraum,Status,EK,Marge %,VK Woche,VK Katalog,VK Gewerbe,Woche,Aussteller,Sonder-VK,Tuning,Kundentyp';
+const HEADER =
+  'Bild,Fahrzeug,Hersteller,Klasse,Kategorie,Sitze,Kofferraum,Status,EK,Marge %,VK Woche,VK Katalog,VK Gewerbe,Woche,Aussteller,Sonder-VK,Tuning,Kundentyp';
 const csv = (name: string, ...rows: string[]) => {
   const path = join(dir, name);
   writeFileSync(path, ['GESAMTSORTIMENT 2.0', HEADER, ...rows].join('\n'));
@@ -32,17 +33,22 @@ async function importCars(file: string, ...flags: string[]) {
 
 async function carsInDb() {
   const c = createClient({ url });
-  const { rows } = await c.execute('select name, category, cost_price, margin, business_price, note from cars order by name');
+  const { rows } = await c.execute(
+    'select name, category, cost_price, margin, business_price, note from cars order by name',
+  );
   c.close();
   return rows.map((r) => ({ ...r }));
 }
 
 after(() => {
-  try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {}
 });
 
 const panto = ',Panto,Benefactor,Kompaktwagen,Kernmodell,2,50 kg,,6.000$,30,8.000$,10.000$,,FALSE,TRUE,,,';
-const imperial = ',Imperial,Benefactor,Commercial,Sondermodell,4,150 kg,,35.000$,30,46.000$,,42.000$,FALSE,TRUE,,Optik,Privat + Gewerbe';
+const imperial =
+  ',Imperial,Benefactor,Commercial,Sondermodell,4,150 kg,,35.000$,30,46.000$,,42.000$,FALSE,TRUE,,Optik,Privat + Gewerbe';
 
 test('a dry run on a fresh database saves nothing', async () => {
   const r = await importCars(csv('a.csv', panto, imperial), '--dry-run');
@@ -59,8 +65,22 @@ test('imports new cars', async () => {
   assert.match(r.out, /Aussteller vor Ort laut Liste: 2/);
   assert.doesNotMatch(r.out, /Abweichung/);
   assert.deepEqual(await carsInDb(), [
-    { name: 'Imperial', category: 'special', cost_price: 35_000, margin: 300, business_price: 42_000, note: '4 Sitze · 150 kg Kofferraum · Privat + Gewerbe' },
-    { name: 'Panto', category: 'core', cost_price: 6_000, margin: 300, business_price: null, note: '2 Sitze · 50 kg Kofferraum' },
+    {
+      name: 'Imperial',
+      category: 'special',
+      cost_price: 35_000,
+      margin: 300,
+      business_price: 42_000,
+      note: '4 Sitze · 150 kg Kofferraum · Privat + Gewerbe',
+    },
+    {
+      name: 'Panto',
+      category: 'core',
+      cost_price: 6_000,
+      margin: 300,
+      business_price: null,
+      note: '2 Sitze · 50 kg Kofferraum',
+    },
   ]);
 });
 
@@ -75,8 +95,15 @@ test('running it again updates changed prices and keeps the rest', async () => {
 });
 
 test('unreadable rows are reported and the readable ones still imported', async () => {
-  const r = await importCars(csv('c.csv', ',Broken,Benefactor,SUV,Kernmodell,4,,,abc,30,8.000$,,,FALSE,FALSE,,,', panto, imperial,
-    ',Newcomer,Obey,SUV,Topmodell,4,,,90.000$,22,110.000$,150.000$,,TRUE,FALSE,,,'));
+  const r = await importCars(
+    csv(
+      'c.csv',
+      ',Broken,Benefactor,SUV,Kernmodell,4,,,abc,30,8.000$,,,FALSE,FALSE,,,',
+      panto,
+      imperial,
+      ',Newcomer,Obey,SUV,Topmodell,4,,,90.000$,22,110.000$,150.000$,,TRUE,FALSE,,,',
+    ),
+  );
   assert.equal(r.code, 1);
   assert.match(r.out, /Neu: 1/);
   assert.match(r.out, /Zeile 3 „Broken“: EK „abc“/);
@@ -124,7 +151,10 @@ async function importBoerse(file: string, ...flags: string[]) {
 test('import:boerse adds exchange cars and leaves EK, margin and a set category of existing cars', async () => {
   await importCars(csv('b.csv', panto));
   const path = join(dir, 'boerse.csv');
-  writeFileSync(path, 'Fahrzeugname,Hersteller,Spawnname,Preis EK,"Händler\nRelease"\nPanto,Benefactor,panto,9999,\n10F,Obey,tenf,130000,Kernmodell\n');
+  writeFileSync(
+    path,
+    'Fahrzeugname,Hersteller,Spawnname,Preis EK,"Händler\nRelease"\nPanto,Benefactor,panto,9999,\n10F,Obey,tenf,130000,Kernmodell\n',
+  );
   const dry = await importBoerse(path, '--dry-run');
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.out, /Neu: 1/);
@@ -133,10 +163,15 @@ test('import:boerse adds exchange cars and leaves EK, margin and a set category 
   assert.equal((await c.execute("select 1 from cars where name = '10F'")).rows.length, 0);
   const r = await importBoerse(path);
   assert.equal(r.code, 0, r.out);
-  const { rows } = await c.execute('select name, klass, category, cost_price, margin, spawn_name from cars where name in (\'10F\', \'Panto\') order by name');
+  const { rows } = await c.execute(
+    "select name, klass, category, cost_price, margin, spawn_name from cars where name in ('10F', 'Panto') order by name",
+  );
   c.close();
-  assert.deepEqual(rows.map((x) => ({ ...x })), [
-    { name: '10F', klass: '–', category: 'exchange', cost_price: 130_000, margin: 0, spawn_name: 'tenf' },
-    { name: 'Panto', klass: 'Kompaktwagen', category: 'core', cost_price: 6_000, margin: 300, spawn_name: 'panto' },
-  ]);
+  assert.deepEqual(
+    rows.map((x) => ({ ...x })),
+    [
+      { name: '10F', klass: '–', category: 'exchange', cost_price: 130_000, margin: 0, spawn_name: 'tenf' },
+      { name: 'Panto', klass: 'Kompaktwagen', category: 'core', cost_price: 6_000, margin: 300, spawn_name: 'panto' },
+    ],
+  );
 });

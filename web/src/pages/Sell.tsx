@@ -13,9 +13,14 @@ type Filter = 'alle' | 'woche' | 'lager' | 'anfrage';
 const FILTERS: Filter[] = ['alle', 'woche', 'lager', 'anfrage'];
 
 /** A card in the grid: a car, or one unit of a Börse car (each unit has its own auction price). */
-interface Item { car: CatalogCar; unit?: ShowroomUnit }
-const toItems = (cars: CatalogCar[]): Item[] => cars.flatMap((car) =>
-  car.category === 'exchange' && car.units.length > 0 ? car.units.map((unit) => ({ car, unit })) : [{ car }]);
+interface Item {
+  car: CatalogCar;
+  unit?: ShowroomUnit;
+}
+const toItems = (cars: CatalogCar[]): Item[] =>
+  cars.flatMap((car) =>
+    car.category === 'exchange' && car.units.length > 0 ? car.units.map((unit) => ({ car, unit })) : [{ car }],
+  );
 const itemKey = ({ car, unit }: Item) => (unit ? `${car.id}-${unit.id}` : String(car.id));
 
 const MATCH: Record<Filter, (car: CatalogCar) => boolean> = {
@@ -44,31 +49,40 @@ export function Sell() {
   const search = useRef<HTMLInputElement>(null);
 
   const { data, error, loading } = useApi<CatalogCar[]>('catalog');
-  useEffect(() => { if (data) lastCatalog = { userId: user.id, cars: data }; }, [data, user.id]);
+  useEffect(() => {
+    if (data) lastCatalog = { userId: user.id, cars: data };
+  }, [data, user.id]);
   const catalog = data ?? (lastCatalog?.userId === user.id ? lastCatalog.cars : undefined);
 
   // Salesmen see what they can sell (restocks included); management also sees cars on request.
   // A Sondermodell without a unit cannot be ordered: shown only while in the week (as sold out).
   // A Börse car without a unit is gone (every unit is a single auction car).
   const visible = useMemo(
-    () => (catalog ?? []).filter((car) => !(car.category === 'exchange' && soldOut(car))
-      && (sellable(car) || (management && onRequest(car)))),
+    () =>
+      (catalog ?? []).filter(
+        (car) => !(car.category === 'exchange' && soldOut(car)) && (sellable(car) || (management && onRequest(car))),
+      ),
     [catalog, management],
   );
 
   const requested = params.get('filter') as Filter | null;
-  const filter: Filter = requested && FILTERS.includes(requested) && (requested !== 'anfrage' || management)
-    ? requested
-    : visible.some((car) => car.inWeek) ? 'woche' : 'alle';
+  const filter: Filter =
+    requested && FILTERS.includes(requested) && (requested !== 'anfrage' || management)
+      ? requested
+      : visible.some((car) => car.inWeek)
+        ? 'woche'
+        : 'alle';
   const query = params.get('q') ?? '';
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return toItems(visible
-      .filter(MATCH[filter])
-      .filter((car) => !q || car.name.toLowerCase().includes(q) || car.maker.toLowerCase().includes(q))
-      // Week cars with quota left first, then the rest; each by name (the API sorts by name).
-      .sort((a, b) => Number(orderable(b)) - Number(orderable(a))));
+    return toItems(
+      visible
+        .filter(MATCH[filter])
+        .filter((car) => !q || car.name.toLowerCase().includes(q) || car.maker.toLowerCase().includes(q))
+        // Week cars with quota left first, then the rest; each by name (the API sorts by name).
+        .sort((a, b) => Number(orderable(b)) - Number(orderable(a))),
+    );
   }, [visible, filter, query]);
 
   /** Counted in cards, so two Börse units of one model count twice. */
@@ -81,11 +95,15 @@ export function Sell() {
   ];
 
   const setParam = (key: 'filter' | 'q', value: string) => {
-    setParams((p) => {
-      const next = new URLSearchParams(p);
-      if (value) next.set(key, value); else next.delete(key);
-      return next;
-    }, { replace: true });
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
   };
 
   // "/" focuses the search, unless the user is typing somewhere or the panel is open.
@@ -111,7 +129,10 @@ export function Sell() {
   const open = ({ car, unit }: Item) => {
     const next = new URLSearchParams(listSearch());
     if (unit) next.set('stueck', String(unit.id));
-    navigate({ pathname: `/verkaufen/${car.id}`, search: next.toString() ? `?${next}` : '' }, { state: { fromList: true } });
+    navigate(
+      { pathname: `/verkaufen/${car.id}`, search: next.toString() ? `?${next}` : '' },
+      { state: { fromList: true } },
+    );
   };
 
   const close = () => {
@@ -132,7 +153,12 @@ export function Sell() {
       />
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <Segmented label="Fahrzeuge filtern" value={filter} onValueChange={(v) => setParam('filter', v)} options={options} />
+        <Segmented
+          label="Fahrzeuge filtern"
+          value={filter}
+          onValueChange={(v) => setParam('filter', v)}
+          options={options}
+        />
         <div className="relative w-full sm:w-72">
           <input
             ref={search}
@@ -140,7 +166,10 @@ export function Sell() {
             value={query}
             onChange={(e) => setParam('q', e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && query) { e.preventDefault(); setParam('q', ''); }
+              if (e.key === 'Escape' && query) {
+                e.preventDefault();
+                setParam('q', '');
+              }
               if (e.key === 'Enter' && shown.length === 1) open(shown[0]);
             }}
             placeholder="Fahrzeug oder Hersteller suchen"
@@ -148,29 +177,43 @@ export function Sell() {
             className={`${input} pr-9`}
           />
           {!query && (
-            <kbd className="pointer-events-none absolute inset-y-0 right-3 my-auto flex h-5 items-center rounded-[3px] border border-white/15 px-1.5 text-[11px] text-white/40">/</kbd>
+            <kbd className="pointer-events-none absolute inset-y-0 right-3 my-auto flex h-5 items-center rounded-[3px] border border-white/15 px-1.5 text-[11px] text-white/40">
+              /
+            </kbd>
           )}
         </div>
       </div>
 
-      {error && catalog && <div className="mb-4"><ErrorState text={error} /></div>}
-      {error && !catalog ? <ErrorState text={error} />
-        : loading && !catalog ? <Loading />
-        : visible.length === 0 ? <Empty text="Gerade sind keine Fahrzeuge verkäuflich." />
-        : shown.length === 0 ? (
-          <Empty text="Keine Fahrzeuge gefunden.">
-            <Button variant="outline" size="sm" onClick={() => setParams({ filter: 'alle' }, { replace: true })}>
-              Alle Fahrzeuge zeigen
-            </Button>
-          </Empty>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
-            {shown.map((item) => (
-              <CarCard key={itemKey(item)} car={item.car} unit={item.unit} onSelect={() => open(item)}
-                selected={item.car.id === selectedId && (!item.unit || item.unit.id === selectedUnit)} />
-            ))}
-          </div>
-        )}
+      {error && catalog && (
+        <div className="mb-4">
+          <ErrorState text={error} />
+        </div>
+      )}
+      {error && !catalog ? (
+        <ErrorState text={error} />
+      ) : loading && !catalog ? (
+        <Loading />
+      ) : visible.length === 0 ? (
+        <Empty text="Gerade sind keine Fahrzeuge verkäuflich." />
+      ) : shown.length === 0 ? (
+        <Empty text="Keine Fahrzeuge gefunden.">
+          <Button variant="outline" size="sm" onClick={() => setParams({ filter: 'alle' }, { replace: true })}>
+            Alle Fahrzeuge zeigen
+          </Button>
+        </Empty>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4">
+          {shown.map((item) => (
+            <CarCard
+              key={itemKey(item)}
+              car={item.car}
+              unit={item.unit}
+              onSelect={() => open(item)}
+              selected={item.car.id === selectedId && (!item.unit || item.unit.id === selectedUnit)}
+            />
+          ))}
+        </div>
+      )}
 
       {selectedId !== null && (
         <SalePanel car={selected} unitId={selectedUnit} loading={!catalog && !error} onClose={close} />

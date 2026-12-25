@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
     super(message);
   }
 }
@@ -13,7 +16,9 @@ async function handle<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const error = await res.json().catch(() => null);
     if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
-    const message = [error?.message ?? (res.status === 413 ? 'Datei ist zu groß (max. 8 MB).' : res.statusText)].flat().join(', ');
+    const message = [error?.message ?? (res.status === 413 ? 'Datei ist zu groß (max. 8 MB).' : res.statusText)]
+      .flat()
+      .join(', ');
     throw new ApiError(message || 'Unbekannter Fehler', res.status);
   }
   const text = await res.text();
@@ -65,11 +70,24 @@ export function useApi<T>(path: string | null) {
     if (path === null) return;
     let current = true;
     setLoading(true);
-    api<T>(path).then(
-      (d) => { if (current) { setData(d); setError(''); } },
-      (e: Error) => { if (current) setError(e.message); },
-    ).finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+    api<T>(path)
+      .then(
+        (d) => {
+          if (current) {
+            setData(d);
+            setError('');
+          }
+        },
+        (e: Error) => {
+          if (current) setError(e.message);
+        },
+      )
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
   }, [path, v, own]);
 
   const reload = useCallback(() => setOwn((n) => n + 1), []);
@@ -86,19 +104,47 @@ export type { WishStatus } from '../../../src/domain/rules.ts';
 import type { WishStatus } from '../../../src/domain/rules.ts';
 export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
-export interface User { id: number; name: string; email: string; role: Role; active?: boolean }
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: Role;
+  active?: boolean;
+}
 
 /** GET /api/users. email and iban for management only. */
-export interface Member { id: number; name: string; role: Role; phone: string; active: boolean; email?: string; iban?: string }
+export interface Member {
+  id: number;
+  name: string;
+  role: Role;
+  phone: string;
+  active: boolean;
+  email?: string;
+  iban?: string;
+}
 
 export type { ActivityArea } from '../../../src/domain/rules.ts';
 import type { ActivityArea } from '../../../src/domain/rules.ts';
 
 /** One line of a member's timeline. link is an app path, or null. */
-export interface Activity { id: number; at: string; kind: string; area: ActivityArea; text: string; link: string | null }
+export interface Activity {
+  id: number;
+  at: string;
+  kind: string;
+  area: ActivityArea;
+  text: string;
+  link: string | null;
+}
 
 /** A member's figures (paid sales only; revenue and paidOut in $). pickups: port pickups. */
-export interface Figures { sales: number; revenue: number; contacts: number; wishes: number; pickups: number; paidOut: number }
+export interface Figures {
+  sales: number;
+  revenue: number;
+  contacts: number;
+  wishes: number;
+  pickups: number;
+  paidOut: number;
+}
 
 /** GET /api/users/:id/profile: the member, the figures this week and all time, and the first timeline page. */
 export interface Profile {
@@ -112,59 +158,127 @@ export interface Profile {
  * margin: the unit's own margin in tenths of a percent, null = the car's. listPrice: its VK.
  */
 export interface ShowroomUnit {
-  id: number; carId: number; boughtAt: string; costPrice: number;
-  plate: string; tuning: Tuning; margin: number | null; usedPurchase: boolean; listPrice: number;
+  id: number;
+  carId: number;
+  boughtAt: string;
+  costPrice: number;
+  plate: string;
+  tuning: Tuning;
+  margin: number | null;
+  usedPurchase: boolean;
+  listPrice: number;
   removable?: boolean;
 }
 
 /** GET /api/catalog. margin in tenths of a percent. Salesmen see EK too (they must not tell customers). */
 export interface CatalogCar {
-  id: number; name: string; maker: string; klass: string; category: Category;
+  id: number;
+  name: string;
+  maker: string;
+  klass: string;
+  category: Category;
   /** The name to spawn the car with in the game ('' when unknown). */
   spawnName: string;
-  costPrice: number; margin: number;
-  weekPrice: number; catalogPrice: number | null; listPrice: number;
+  costPrice: number;
+  margin: number;
+  weekPrice: number;
+  catalogPrice: number | null;
+  listPrice: number;
   /** Quota used up, no free showroom unit: a sale is a restock, listPrice includes restockShare. */
-  restock: boolean; restockShare: number;
-  businessPrice: number | null; note: string; imageUrl: string | null;
-  inWeek: boolean; quota: number; quotaLeft: number; soldInWeek: number; units: ShowroomUnit[];
+  restock: boolean;
+  restockShare: number;
+  businessPrice: number | null;
+  note: string;
+  imageUrl: string | null;
+  inWeek: boolean;
+  quota: number;
+  quotaLeft: number;
+  soldInWeek: number;
+  units: ShowroomUnit[];
 }
 
 export interface Sale {
-  id: number; sellerId: number; sellerName: string; carId: number; carName: string; showroomUnitId: number | null;
+  id: number;
+  sellerId: number;
+  sellerName: string;
+  carId: number;
+  carName: string;
+  showroomUnitId: number | null;
   customerId: number | null;
-  customerName: string; phone: string; plate: string; note: string;
-  salePrice: number; listPrice: number; costPrice: number; status: SaleStatus;
-  approval: Approval; approvalReason: string; weekStart: string; fromQuota: boolean; restock: boolean;
+  customerName: string;
+  phone: string;
+  plate: string;
+  note: string;
+  salePrice: number;
+  listPrice: number;
+  costPrice: number;
+  status: SaleStatus;
+  approval: Approval;
+  approvalReason: string;
+  weekStart: string;
+  fromQuota: boolean;
+  restock: boolean;
   catalogOrder: boolean;
   /** False for imported sales: their Rabatt is unknown and left out of the average Rabatt. */
   discountKnown: boolean;
-  createdAt: string; payoutId: number | null;
+  createdAt: string;
+  payoutId: number | null;
   /** Deadline of a reservation; reservationExpired once it has passed while still reserved. */
-  reservedUntil: string | null; reservationExpired: boolean;
+  reservedUntil: string | null;
+  reservationExpired: boolean;
   /** Management only: who brought the car from the port to the dealership. */
-  pickedUpBy?: number | null; pickedUpByName?: string | null; pickedUpAt?: string | null;
+  pickedUpBy?: number | null;
+  pickedUpByName?: string | null;
+  pickedUpAt?: string | null;
 }
 
 export interface Provision {
-  pool: number; eligible: number; myShare?: number;
-  sellers?: { userId: number; name: string; iban: string; count: number; revenue: number; profit: number; share: number }[];
-  history?: { id: number; createdAt: string; createdBy: number; pool: number; shares: { name: string; amount: number }[] }[];
+  pool: number;
+  eligible: number;
+  myShare?: number;
+  sellers?: {
+    userId: number;
+    name: string;
+    iban: string;
+    count: number;
+    revenue: number;
+    profit: number;
+    share: number;
+  }[];
+  history?: {
+    id: number;
+    createdAt: string;
+    createdBy: number;
+    pool: number;
+    shares: { name: string; amount: number }[];
+  }[];
 }
 
 /** GET /api/customers: a customer with what they bought. Purchases are paid sales; open reservations count apart. */
 export interface Customer {
-  id: number; name: string; phone: string; note: string; createdAt: string;
-  purchases: number; reserved: number; revenue: number; profit: number;
+  id: number;
+  name: string;
+  phone: string;
+  note: string;
+  createdAt: string;
+  purchases: number;
+  reserved: number;
+  revenue: number;
+  profit: number;
   /** Average Rabatt in percent (one decimal) over purchases with a known Rabatt; null without any. */
-  avgDiscount: number | null; lastPurchase: string | null; plates: string[];
+  avgDiscount: number | null;
+  lastPurchase: string | null;
+  plates: string[];
   /** All sales, reservations included: 0 is a client without any purchase. */
   saleCount: number;
   /** Has a Merkliste entry (it is deleted with the client). */
   hasWish: boolean;
 }
 /** GET /api/customers/:id */
-export interface CustomerDetail extends Customer { sales: Sale[]; wish: Wish | null }
+export interface CustomerDetail extends Customer {
+  sales: Sale[];
+  wish: Wish | null;
+}
 
 export type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
 import type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
@@ -175,15 +289,27 @@ import type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.t
  * cancelReason is 'Keine Antwort' when the SMS rule cancelled it. due says why the client should be called now.
  */
 export interface WishCar {
-  id: number; name: string; category: Category; available: boolean; status: WishStatus;
-  budget: number | null; callbackOn: string | null; cancelReason: string; smsSentAt: string | null;
+  id: number;
+  name: string;
+  category: Category;
+  available: boolean;
+  status: WishStatus;
+  budget: number | null;
+  callbackOn: string | null;
+  cancelReason: string;
+  smsSentAt: string | null;
   due: 'callback' | 'available' | null;
 }
 
 /** One logged contact about a car of an entry. */
 export interface WishContact {
-  id: number; carId: number; carName: string; userName: string; at: string;
-  channel: ContactChannel; outcome: ContactOutcome;
+  id: number;
+  carId: number;
+  carName: string;
+  userName: string;
+  at: string;
+  channel: ContactChannel;
+  outcome: ContactOutcome;
 }
 
 /**
@@ -191,12 +317,25 @@ export interface WishContact {
  * position order, contacts newest first. open: a car is open or contacted (or there are none); due: any car is due.
  */
 export interface Wish {
-  id: number; customerId: number; customerName: string; phone: string;
-  sellerId: number | null; sellerName: string | null;
-  cars: WishCar[]; contacts: WishContact[];
-  note: string; createdAt: string; open: boolean; due: boolean;
+  id: number;
+  customerId: number;
+  customerName: string;
+  phone: string;
+  sellerId: number | null;
+  sellerName: string | null;
+  cars: WishCar[];
+  contacts: WishContact[];
+  note: string;
+  createdAt: string;
+  open: boolean;
+  due: boolean;
 }
 /** GET /api/merkliste: entries with a due car first, then the longest waiting; mostWanted counts open cars. */
-export interface WishList { entries: Wish[]; mostWanted: { carId: number; name: string; count: number }[] }
+export interface WishList {
+  entries: Wish[];
+  mostWanted: { carId: number; name: string; count: number }[];
+}
 
-export interface Settings { catalogMarkup: number }
+export interface Settings {
+  catalogMarkup: number;
+}

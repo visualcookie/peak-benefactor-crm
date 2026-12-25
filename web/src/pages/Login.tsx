@@ -56,21 +56,40 @@ export function Login() {
     <div className="flex min-h-screen items-center justify-center px-6">
       <div className="w-full max-w-sm">
         <p className="text-center font-display text-5xl font-semibold tracking-[0.06em] text-white">Benefactor</p>
-        <p className="mt-2 mb-10 text-center text-[11px] font-semibold uppercase tracking-[0.32em] text-gold">Cars · CRM</p>
+        <p className="mt-2 mb-10 text-center text-[11px] font-semibold uppercase tracking-[0.32em] text-gold">
+          Cars · CRM
+        </p>
         <div className="rounded-[6px] border border-white/10 bg-white/[0.03] p-6">
-          {error && <div className="mb-4"><ErrorState text={error} /></div>}
+          {error && (
+            <div className="mb-4">
+              <ErrorState text={error} />
+            </div>
+          )}
           {token ? (
             <>
               <p className="mb-5 text-sm text-white/70">Dein Anmeldelink ist bereit.</p>
-              <Button className="w-full" onClick={redeem} disabled={busy}>Anmelden</Button>
+              <Button className="w-full" onClick={redeem} disabled={busy}>
+                Anmelden
+              </Button>
             </>
           ) : sent ? (
-            <p className="text-sm text-white/75">Wenn die Adresse eingeladen ist, kommt gleich eine E-Mail mit dem Anmeldelink.</p>
+            <p className="text-sm text-white/75">
+              Wenn die Adresse eingeladen ist, kommt gleich eine E-Mail mit dem Anmeldelink.
+            </p>
           ) : (
             <form className="space-y-4" onSubmit={requestLink}>
-              <TextField label="E-Mail" type="email" required autoComplete="email" autoFocus value={email}
-                onChange={(e) => setEmail(e.target.value)} />
-              <Button type="submit" className="w-full" disabled={busy}>Anmeldelink senden</Button>
+              <TextField
+                label="E-Mail"
+                type="email"
+                required
+                autoComplete="email"
+                autoFocus
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <Button type="submit" className="w-full" disabled={busy}>
+                Anmeldelink senden
+              </Button>
             </form>
           )}
         </div>

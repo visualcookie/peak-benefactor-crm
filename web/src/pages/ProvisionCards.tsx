@@ -1,7 +1,7 @@
-import type { Provision } from "../lib/api.ts";
-import { money } from "../lib/format.ts";
-import { useSession } from "../lib/session.tsx";
-import { StatCard } from "../ui/display.tsx";
+import type { Provision } from '../lib/api.ts';
+import { money } from '../lib/format.ts';
+import { useSession } from '../lib/session.tsx';
+import { StatCard } from '../ui/display.tsx';
 
 /** Pool and own expected share, as two cards side by side (not stretched across wide screens). */
 export function ProvisionCards({ data }: { data: Provision }) {

@@ -15,12 +15,16 @@ class RedeemDto {
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  @Public() @Post('link') @HttpCode(204)
+  @Public()
+  @Post('link')
+  @HttpCode(204)
   async link(@Body() body: LinkDto) {
     await this.auth.requestLink(body.email);
   }
 
-  @Public() @Post('redeem') @HttpCode(204)
+  @Public()
+  @Post('redeem')
+  @HttpCode(204)
   async redeem(@Body() body: RedeemDto, @Res({ passthrough: true }) res: Response) {
     const session = await this.auth.redeem(body.token);
     res.cookie(SESSION_COOKIE, session, {
@@ -37,7 +41,9 @@ export class AuthController {
   }
 
   /** Public, so a stale cookie is cleared too. */
-  @Public() @Post('logout') @HttpCode(204)
+  @Public()
+  @Post('logout')
+  @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.logout(readCookie(req.headers.cookie, SESSION_COOKIE));
     res.clearCookie(SESSION_COOKIE);

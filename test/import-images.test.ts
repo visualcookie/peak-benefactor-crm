@@ -18,7 +18,10 @@ const url = `file:${join(dir, 'images.db').replaceAll('\\', '/')}`;
 const imagesDir = join(dir, 'images');
 const carsDir = join(imagesDir, 'cars');
 
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
 let version = 0; // appended to the pictures, so a new run downloads different bytes
 let server: Server;
 let baseUrl = '';
@@ -61,7 +64,9 @@ before(async () => {
 
 after(async () => {
   await new Promise((resolve) => server?.close(resolve));
-  try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {}
 });
 
 async function importImages(...args: string[]) {

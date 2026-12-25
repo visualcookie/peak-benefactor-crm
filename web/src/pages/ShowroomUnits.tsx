@@ -14,7 +14,13 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
   const confirm = useConfirm();
   const only = unitOnly(car.category);
   const exchange = car.category === 'exchange';
-  const fresh = (): UnitDraft => ({ cost: car.costPrice ?? null, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin / 10 });
+  const fresh = (): UnitDraft => ({
+    cost: car.costPrice ?? null,
+    plate: '',
+    tuning: 'stock',
+    usedPurchase: false,
+    margin: car.margin / 10,
+  });
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<UnitDraft>(fresh);
   const [errors, setErrors] = useState<UnitErrors>({});
@@ -45,8 +51,12 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
 
   // What the new unit will sell at: Sondermodelle from its own EK and the model's margin,
   // regular cars at the model's VK Woche. Börse units set their own margin below.
-  const preview = draft.cost === null ? null
-    : only ? unitPrice({ costPrice: Math.round(draft.cost), margin: null }, car) : car.weekPrice;
+  const preview =
+    draft.cost === null
+      ? null
+      : only
+        ? unitPrice({ costPrice: Math.round(draft.cost), margin: null }, car)
+        : car.weekPrice;
 
   return (
     <section className={`${panel} p-5`}>
@@ -54,25 +64,47 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
         <div>
           <h2 className="text-2xl">Aussteller</h2>
           <p className="text-xs text-white/45">
-            {only ? 'Nur als Aussteller verkaufbar: jedes Fahrzeug mit eigenem EK und VK.'
+            {only
+              ? 'Nur als Aussteller verkaufbar: jedes Fahrzeug mit eigenem EK und VK.'
               : 'Freie Fahrzeuge im Showroom, ohne Kontingent bestellbar.'}
           </p>
         </div>
-        {!adding && <Button variant="outline" size="sm" onClick={startAdding}>Aussteller hinzufügen</Button>}
+        {!adding && (
+          <Button variant="outline" size="sm" onClick={startAdding}>
+            Aussteller hinzufügen
+          </Button>
+        )}
       </div>
 
       {adding && (
-        <form onSubmit={(e) => { e.preventDefault(); void add(); }} noValidate
-          className="mb-4 flex flex-col gap-3 rounded-[4px] border border-gold/25 bg-gold/[0.04] p-3">
-          <UnitFields draft={draft} set={set} errors={errors} exchange={exchange} preview={preview}
-            previewHint={only ? 'EK + Marge des Modells' : 'VK Woche des Modells'} costLabel="EK"
-            costHint={draft.usedPurchase ? 'Bei Ankauf: der Ankaufspreis.' : undefined} />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+          noValidate
+          className="mb-4 flex flex-col gap-3 rounded-[4px] border border-gold/25 bg-gold/[0.04] p-3"
+        >
+          <UnitFields
+            draft={draft}
+            set={set}
+            errors={errors}
+            exchange={exchange}
+            preview={preview}
+            previewHint={only ? 'EK + Marge des Modells' : 'VK Woche des Modells'}
+            costLabel="EK"
+            costHint={draft.usedPurchase ? 'Bei Ankauf: der Ankaufspreis.' : undefined}
+          />
           <Checkbox checked={draft.usedPurchase} onCheckedChange={(c) => set('usedPurchase', c)} name="usedPurchase">
             Ankauf (gebraucht)
           </Checkbox>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setAdding(false)} disabled={busy}>Abbrechen</Button>
-            <Button type="submit" disabled={busy}>Hinzufügen</Button>
+            <Button variant="ghost" onClick={() => setAdding(false)} disabled={busy}>
+              Abbrechen
+            </Button>
+            <Button type="submit" disabled={busy}>
+              Hinzufügen
+            </Button>
           </div>
         </form>
       )}
@@ -91,10 +123,20 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
                 <span className="text-white/50">EK {unit.costPrice === undefined ? '—' : money(unit.costPrice)}</span>
                 <span className="text-sm text-white">VK {money(unit.listPrice)}</span>
               </span>
-              {unit.removable === false
-                ? <span className="text-xs text-white/45" title="Ein Verkauf verweist auf diesen Aussteller.">Mit Verkauf verknüpft</span>
-                : <Button variant="danger" size="sm" disabled={busy}
-                    onClick={() => void remove(unit.id, unit.plate || `vom ${date(unit.boughtAt)}`)}>Entfernen</Button>}
+              {unit.removable === false ? (
+                <span className="text-xs text-white/45" title="Ein Verkauf verweist auf diesen Aussteller.">
+                  Mit Verkauf verknüpft
+                </span>
+              ) : (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void remove(unit.id, unit.plate || `vom ${date(unit.boughtAt)}`)}
+                >
+                  Entfernen
+                </Button>
+              )}
             </li>
           ))}
         </ul>

@@ -15,7 +15,8 @@ export function AppLayout() {
   // Desktop only: the sidebar collapsed to a narrow rail, remembered in this browser.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === 'collapsed');
   useEffect(() => {
-    if (collapsed) localStorage.setItem(SIDEBAR_KEY, 'collapsed'); else localStorage.removeItem(SIDEBAR_KEY);
+    if (collapsed) localStorage.setItem(SIDEBAR_KEY, 'collapsed');
+    else localStorage.removeItem(SIDEBAR_KEY);
   }, [collapsed]);
 
   if (user === undefined) return <Loading />;
@@ -23,15 +24,21 @@ export function AppLayout() {
 
   return (
     <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? 'lg:pl-14' : 'lg:pl-64'}`}>
-      <aside className={`fixed inset-y-0 left-0 hidden overflow-hidden border-r border-white/10 bg-black/40 backdrop-blur transition-[width] duration-200 lg:block ${
-        collapsed ? 'w-14' : 'w-64'}`}>
+      <aside
+        className={`fixed inset-y-0 left-0 hidden overflow-hidden border-r border-white/10 bg-black/40 backdrop-blur transition-[width] duration-200 lg:block ${
+          collapsed ? 'w-14' : 'w-64'
+        }`}
+      >
         <Sidebar collapsed={collapsed} />
       </aside>
       <SidebarToggle collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
 
       <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-ink/90 px-4 py-3 backdrop-blur lg:hidden">
         <Dialog.Root open={menuOpen} onOpenChange={(o) => setMenuOpen(o)}>
-          <Dialog.Trigger className="rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/80" aria-label="Menü öffnen">
+          <Dialog.Trigger
+            className="rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/80"
+            aria-label="Menü öffnen"
+          >
             ☰ Menü
           </Dialog.Trigger>
           <Dialog.Portal>

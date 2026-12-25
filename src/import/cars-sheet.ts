@@ -53,17 +53,27 @@ export function parseCsv(text: string): string[][] {
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (ch === '"') quoted = false;
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
       else field += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === sep) { row.push(field); field = ''; }
-    else if (ch === '\n' || ch === '\r') {
+    else if (ch === sep) {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(field); rows.push(row); row = []; field = '';
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
     } else field += ch;
   }
-  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  if (field !== '' || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
   return rows;
 }
 
@@ -153,7 +163,10 @@ export function readCars(rows: string[][]): { cars: SheetCar[]; problems: Proble
     if (!name) continue; // empty template rows
 
     const fail = (reason: string) => problems.push({ line, name, reason });
-    if (seen.has(name.toLowerCase())) { fail('Fahrzeug steht doppelt in der Liste.'); continue; }
+    if (seen.has(name.toLowerCase())) {
+      fail('Fahrzeug steht doppelt in der Liste.');
+      continue;
+    }
 
     const category = CATEGORIES[cell('Kategorie')];
     const costPrice = parseMoney(cell('EK'));
@@ -161,15 +174,34 @@ export function readCars(rows: string[][]): { cars: SheetCar[]; problems: Proble
     const sheetWeekPrice = parseMoney(cell('VK Woche'));
     const businessPrice = parseMoney(cell('VK Gewerbe'));
 
-    if (!cell('Hersteller') || !cell('Klasse')) { fail('Hersteller oder Klasse fehlt.'); continue; }
-    if (!category) { fail(`Unbekannte Kategorie „${cell('Kategorie')}“.`); continue; }
-    if (costPrice === null || Number.isNaN(costPrice)) { fail(`EK „${cell('EK')}“ ist keine ganze Zahl.`); continue; }
-    if (margin === null) { fail('Marge fehlt.'); continue; }
-    if (Number.isNaN(margin) || margin > MAX_MARGIN) {
-      fail(`Marge „${cell('Marge %')}“ ist keine Prozentzahl mit höchstens einer Nachkommastelle.`); continue;
+    if (!cell('Hersteller') || !cell('Klasse')) {
+      fail('Hersteller oder Klasse fehlt.');
+      continue;
     }
-    if (Number.isNaN(sheetWeekPrice)) { fail(`VK Woche „${cell('VK Woche')}“ ist keine ganze Zahl.`); continue; }
-    if (Number.isNaN(businessPrice)) { fail(`VK Gewerbe „${cell('VK Gewerbe')}“ ist keine ganze Zahl.`); continue; }
+    if (!category) {
+      fail(`Unbekannte Kategorie „${cell('Kategorie')}“.`);
+      continue;
+    }
+    if (costPrice === null || Number.isNaN(costPrice)) {
+      fail(`EK „${cell('EK')}“ ist keine ganze Zahl.`);
+      continue;
+    }
+    if (margin === null) {
+      fail('Marge fehlt.');
+      continue;
+    }
+    if (Number.isNaN(margin) || margin > MAX_MARGIN) {
+      fail(`Marge „${cell('Marge %')}“ ist keine Prozentzahl mit höchstens einer Nachkommastelle.`);
+      continue;
+    }
+    if (Number.isNaN(sheetWeekPrice)) {
+      fail(`VK Woche „${cell('VK Woche')}“ ist keine ganze Zahl.`);
+      continue;
+    }
+    if (Number.isNaN(businessPrice)) {
+      fail(`VK Gewerbe „${cell('VK Gewerbe')}“ ist keine ganze Zahl.`);
+      continue;
+    }
 
     seen.add(name.toLowerCase());
     const inShowroom = isTrue(cell('Aussteller'));

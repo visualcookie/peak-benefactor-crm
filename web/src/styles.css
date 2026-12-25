@@ -10,17 +10,30 @@
 }
 
 @layer base {
-  html { color-scheme: dark; }
+  html {
+    color-scheme: dark;
+  }
   body {
     @apply min-h-screen font-body text-white/90 antialiased;
     background:
       radial-gradient(ellipse 80% 50% at 50% -10%, #c4a5741f, transparent 55%),
-      radial-gradient(ellipse 60% 40% at 100% 100%, #ffffff0a, transparent 50%),
-      var(--color-ink);
+      radial-gradient(ellipse 60% 40% at 100% 100%, #ffffff0a, transparent 50%), var(--color-ink);
     background-attachment: fixed;
   }
-  h1, h2, h3 { @apply font-display font-semibold tracking-wide text-white; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-gold; }
-  input[type='number'] { -moz-appearance: textfield; }
-  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-semibold tracking-wide text-white;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-gold;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
 }

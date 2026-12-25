@@ -15,16 +15,25 @@ const HIDE_DELIVERED = 'dashboard.hideDelivered';
 /** The switch "Ausgelieferte ausblenden", kept in this browser. */
 function useHideDelivered() {
   const [hide, setHide] = useState(() => {
-    try { return localStorage.getItem(HIDE_DELIVERED) === '1'; } catch { return false; }
+    try {
+      return localStorage.getItem(HIDE_DELIVERED) === '1';
+    } catch {
+      return false;
+    }
   });
   const change = (on: boolean) => {
     setHide(on);
-    try { localStorage.setItem(HIDE_DELIVERED, on ? '1' : '0'); } catch { /* storage blocked: only for this visit */ }
+    try {
+      localStorage.setItem(HIDE_DELIVERED, on ? '1' : '0');
+    } catch {
+      /* storage blocked: only for this visit */
+    }
   };
   return [hide, change] as const;
 }
 
-const arrow = 'flex size-8 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:border-white/35 hover:text-white';
+const arrow =
+  'flex size-8 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:border-white/35 hover:text-white';
 
 /**
  * The team's sales one week at a time (Monday to Sunday, Berlin), opening on this week. On this week the
@@ -49,7 +58,9 @@ export function SalesOverview({ highlightId }: { highlightId?: number }) {
   const { open, shown } = useMemo(() => {
     const visible = (data ?? []).filter((s) => !(hideDelivered && s.status === 'delivered'));
     return {
-      open: isCurrent ? visible.filter((s) => s.status !== 'delivered' && !isClosed(s) && berlinDay(s.createdAt) < week) : [],
+      open: isCurrent
+        ? visible.filter((s) => s.status !== 'delivered' && !isClosed(s) && berlinDay(s.createdAt) < week)
+        : [],
       shown: visible.filter((s) => inWeek(s.createdAt, week)),
     };
   }, [data, week, isCurrent, hideDelivered]);
@@ -58,18 +69,32 @@ export function SalesOverview({ highlightId }: { highlightId?: number }) {
     <>
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <h2 className="font-display text-2xl">Verkäufe</h2>
-        <Switch checked={hideDelivered} onCheckedChange={setHideDelivered}>Ausgelieferte ausblenden</Switch>
+        <Switch checked={hideDelivered} onCheckedChange={setHideDelivered}>
+          Ausgelieferte ausblenden
+        </Switch>
         <div className="ml-auto flex items-center gap-2">
-          <button type="button" className={arrow} aria-label="Woche zurück" onClick={() => setOffset((o) => o - 1)}>‹</button>
+          <button type="button" className={arrow} aria-label="Woche zurück" onClick={() => setOffset((o) => o - 1)}>
+            ‹
+          </button>
           <span className="min-w-[13rem] text-center text-sm tabular-nums text-white/80">
             KW {isoWeek(week)} · {weekRange(week)}
           </span>
-          <button type="button" className={arrow} aria-label="Woche vor" onClick={() => setOffset((o) => o + 1)}>›</button>
+          <button type="button" className={arrow} aria-label="Woche vor" onClick={() => setOffset((o) => o + 1)}>
+            ›
+          </button>
         </div>
-        {!isCurrent && <Button variant="ghost" size="sm" onClick={() => setOffset(0)}>Diese Woche</Button>}
+        {!isCurrent && (
+          <Button variant="ghost" size="sm" onClick={() => setOffset(0)}>
+            Diese Woche
+          </Button>
+        )}
       </div>
 
-      {error ? <ErrorState text={error} /> : loading ? <Loading /> : (
+      {error ? (
+        <ErrorState text={error} />
+      ) : loading ? (
+        <Loading />
+      ) : (
         <div className="flex flex-col gap-6">
           {open.length > 0 && (
             <section className="flex flex-col gap-2">
@@ -79,13 +104,13 @@ export function SalesOverview({ highlightId }: { highlightId?: number }) {
               </div>
             </section>
           )}
-          {shown.length === 0
-            ? <Empty text="Keine Verkäufe in dieser Woche." />
-            : (
-              <section className={panel}>
-                <SalesTable sales={shown} management={management} highlightId={highlightId} />
-              </section>
-            )}
+          {shown.length === 0 ? (
+            <Empty text="Keine Verkäufe in dieser Woche." />
+          ) : (
+            <section className={panel}>
+              <SalesTable sales={shown} management={management} highlightId={highlightId} />
+            </section>
+          )}
         </div>
       )}
     </>

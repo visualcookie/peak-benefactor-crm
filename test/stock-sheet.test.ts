@@ -3,14 +3,16 @@ import { test } from 'node:test';
 import { parseStockCsv, parseWeekCsv } from '../dist/import/stock-sheet.js';
 
 test('stock: tuning and empty EK', () => {
-  const { units, problems } = parseStockCsv([
-    'Bild,Fahrzeugname,Hersteller,EK / Ausstellerpreis,Tuning,,',
-    ',9F,Obey,95000,Optik,,',
-    ',Dubsta,Benefactor,57500,,,',
-    ',Zentorno,Pegassi,,Stufe4,,',
-    ',Ruiner,Imponte,"30.000$",Stufe 2,,',
-    ',,,,,,',
-  ].join('\n'));
+  const { units, problems } = parseStockCsv(
+    [
+      'Bild,Fahrzeugname,Hersteller,EK / Ausstellerpreis,Tuning,,',
+      ',9F,Obey,95000,Optik,,',
+      ',Dubsta,Benefactor,57500,,,',
+      ',Zentorno,Pegassi,,Stufe4,,',
+      ',Ruiner,Imponte,"30.000$",Stufe 2,,',
+      ',,,,,,',
+    ].join('\n'),
+  );
   assert.deepEqual(problems, []);
   assert.deepEqual(units, [
     { line: 2, name: '9F', costPrice: 95_000, tuning: 'stock' },
@@ -44,11 +46,13 @@ test('week: first block only, quota and left', () => {
 });
 
 test('week: stops at an empty name; a bad quota is a problem', () => {
-  const { week, problems } = parseWeekCsv([
-    'Fahrzeugname,Wochen-Kontingent,Noch bestellbar',
-    'A,3,3', 'B,viele,1', ',,', 'C,5,5',
-  ].join('\n'));
-  assert.deepEqual(week.map((w) => w.name), ['A']);
+  const { week, problems } = parseWeekCsv(
+    ['Fahrzeugname,Wochen-Kontingent,Noch bestellbar', 'A,3,3', 'B,viele,1', ',,', 'C,5,5'].join('\n'),
+  );
+  assert.deepEqual(
+    week.map((w) => w.name),
+    ['A'],
+  );
   assert.equal(problems.length, 1);
 });
 

@@ -22,26 +22,48 @@ export interface SaleRow {
 }
 
 const STATUSES: Record<string, SaleStatus> = {
-  Ausgeliefert: 'delivered', 'Bestellt, Bezahlt': 'ordered', Bezahlt: 'paid',
+  Ausgeliefert: 'delivered',
+  'Bestellt, Bezahlt': 'ordered',
+  Bezahlt: 'paid',
 };
 
 /** "Ausgeliefert, Finanzierung" → "Ausgeliefert": the Finanzierung part is dropped. */
 const statusOf = (cell: string) =>
-  STATUSES[cell.split(',').map((p) => p.trim()).filter((p) => p && p !== 'Finanzierung').join(', ')];
+  STATUSES[
+    cell
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => p && p !== 'Finanzierung')
+      .join(', ')
+  ];
 
 export function parseSalesCsv(text: string): { sales: SaleRow[]; problems: Problem[] } {
   const table = parseCsv(text);
   const find = (header: string[], name: string) => header.findIndex((c) => c.trim() === name);
-  const headerIndex = table.findIndex((r) => find(r, 'Kunde') >= 0 && find(r, 'Fahrzeug') >= 0 && find(r, 'VK Preis') >= 0);
+  const headerIndex = table.findIndex(
+    (r) => find(r, 'Kunde') >= 0 && find(r, 'Fahrzeug') >= 0 && find(r, 'VK Preis') >= 0,
+  );
   if (headerIndex < 0) {
-    throw new Error('Kopfzeile mit „Kunde“, „Fahrzeug“ und „VK Preis“ nicht gefunden. Ist das der Reiter „Kundenkartei Gesamt“?');
+    throw new Error(
+      'Kopfzeile mit „Kunde“, „Fahrzeug“ und „VK Preis“ nicht gefunden. Ist das der Reiter „Kundenkartei Gesamt“?',
+    );
   }
   const header = table[headerIndex];
   const col = (name: string) => find(header, name);
   const idx = {
-    customer: col('Kunde'), car: col('Fahrzeug'), plate: col('Kennzeichen'), phone: col('Telefon'), date: col('Datum'),
-    status: col('Status'), seller: col('Verkäufer'), price: col('VK Preis'), special: col('Sonder-EK'),
-    specialPrice: col('Sonder-EK Preis'), note: col('Bemerkung'), books: col('Buchhaltung'), cost: col('Einkauf (EK)'),
+    customer: col('Kunde'),
+    car: col('Fahrzeug'),
+    plate: col('Kennzeichen'),
+    phone: col('Telefon'),
+    date: col('Datum'),
+    status: col('Status'),
+    seller: col('Verkäufer'),
+    price: col('VK Preis'),
+    special: col('Sonder-EK'),
+    specialPrice: col('Sonder-EK Preis'),
+    note: col('Bemerkung'),
+    books: col('Buchhaltung'),
+    cost: col('Einkauf (EK)'),
   };
 
   const sales: SaleRow[] = [];
@@ -56,11 +78,17 @@ export function parseSalesCsv(text: string): { sales: SaleRow[]; problems: Probl
 
     const statusCell = cell(idx.status);
     const status = statusOf(statusCell);
-    if (!status) { fail(`Status „${statusCell}“ ist unbekannt, Zeile übersprungen.`); continue; }
+    if (!status) {
+      fail(`Status „${statusCell}“ ist unbekannt, Zeile übersprungen.`);
+      continue;
+    }
 
     const money = (c: number, label: string) => {
       const value = parseMoney(cell(c));
-      if (value !== null && Number.isNaN(value)) { fail(`${label} „${cell(c)}“ ist keine ganze Zahl.`, true); return null; }
+      if (value !== null && Number.isNaN(value)) {
+        fail(`${label} „${cell(c)}“ ist keine ganze Zahl.`, true);
+        return null;
+      }
       return value;
     };
     const dateCell = cell(idx.date);
@@ -69,13 +97,18 @@ export function parseSalesCsv(text: string): { sales: SaleRow[]; problems: Probl
 
     const note = cell(idx.note);
     sales.push({
-      line, customer, car,
+      line,
+      customer,
+      car,
       plate: cell(idx.plate).toUpperCase(),
       phone: fixPhone(cell(idx.phone)),
-      date, status,
+      date,
+      status,
       seller: cell(idx.seller),
       salePrice: money(idx.price, 'VK Preis'),
-      costPrice: isTrue(cell(idx.special)) ? money(idx.specialPrice, 'Sonder-EK Preis') : money(idx.cost, 'Einkauf (EK)'),
+      costPrice: isTrue(cell(idx.special))
+        ? money(idx.specialPrice, 'Sonder-EK Preis')
+        : money(idx.cost, 'Einkauf (EK)'),
       note,
       settled: cell(idx.books).toUpperCase() === 'ERFOLGT',
       showroomSale: /aussteller|lagerfahrzeug/i.test(note),

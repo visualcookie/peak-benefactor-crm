@@ -9,9 +9,21 @@ import { Database, Tx } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
 import { cars, customers, users, wishCars, wishContacts, wishes } from '../db/schema.js';
 import {
-  berlinDay, CHANNEL_LABEL, carAvailable, contactEffect, moneyText, OUTCOME_LABEL, SMS_NO_ANSWER, SMS_WAIT_MS, wishCarDue,
-  WISH_STATUS_LABEL, wishOpen,
-  type Category, type ContactChannel, type ContactOutcome, type WishStatus,
+  berlinDay,
+  CHANNEL_LABEL,
+  carAvailable,
+  contactEffect,
+  moneyText,
+  OUTCOME_LABEL,
+  SMS_NO_ANSWER,
+  SMS_WAIT_MS,
+  wishCarDue,
+  WISH_STATUS_LABEL,
+  wishOpen,
+  type Category,
+  type ContactChannel,
+  type ContactOutcome,
+  type WishStatus,
 } from '../domain/rules.js';
 
 /** One wished car of an entry, with its own state. */
@@ -133,7 +145,8 @@ export class WishesService {
   /** An SMS without an answer for SMS_WAIT_MS cancels its car ("Keine Antwort"). */
   async sweepSms(now = new Date()): Promise<void> {
     const cutoff = new Date(now.getTime() - SMS_WAIT_MS).toISOString();
-    await this.db.update(wishCars)
+    await this.db
+      .update(wishCars)
       .set({ status: 'cancelled', cancelReason: SMS_NO_ANSWER, smsSentAt: null })
       .where(and(lte(wishCars.smsSentAt, cutoff), inArray(wishCars.status, ['open', 'contacted'])));
   }
@@ -146,38 +159,66 @@ export class WishesService {
     await this.checkCars(input.cars);
     const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
     const note = (input.note ?? '').trim();
-    const logAdded = (tx: Tx, n: number) => this.activity.log(tx, user.id, 'wish.create',
-      `Merkliste ${customer.name}: ${n} ${n === 1 ? 'Auto' : 'Autos'} hinzugefügt`, `/kunden/${customer.id}`);
-    const attempt = () => this.db.transaction(async (tx) => {
-      const [existing] = await tx.select({ id: wishes.id, note: wishes.note }).from(wishes).where(eq(wishes.customerId, customer.id));
-      if (existing) {
-        const listed = await tx.select({ carId: wishCars.carId, position: wishCars.position }).from(wishCars)
-          .where(eq(wishCars.wishId, existing.id));
-        const fresh = input.cars.filter((c) => !listed.some((l) => l.carId === c.carId));
-        const next = Math.max(-1, ...listed.map((l) => l.position)) + 1;
-        if (fresh.length) {
-          await tx.insert(wishCars).values(fresh.map((c, i) => ({
-            wishId: existing.id, carId: c.carId, position: next + i, budget: c.budget ?? null,
-          })));
+    const logAdded = (tx: Tx, n: number) =>
+      this.activity.log(
+        tx,
+        user.id,
+        'wish.create',
+        `Merkliste ${customer.name}: ${n} ${n === 1 ? 'Auto' : 'Autos'} hinzugefügt`,
+        `/kunden/${customer.id}`,
+      );
+    const attempt = () =>
+      this.db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({ id: wishes.id, note: wishes.note })
+          .from(wishes)
+          .where(eq(wishes.customerId, customer.id));
+        if (existing) {
+          const listed = await tx
+            .select({ carId: wishCars.carId, position: wishCars.position })
+            .from(wishCars)
+            .where(eq(wishCars.wishId, existing.id));
+          const fresh = input.cars.filter((c) => !listed.some((l) => l.carId === c.carId));
+          const next = Math.max(-1, ...listed.map((l) => l.position)) + 1;
+          if (fresh.length) {
+            await tx.insert(wishCars).values(
+              fresh.map((c, i) => ({
+                wishId: existing.id,
+                carId: c.carId,
+                position: next + i,
+                budget: c.budget ?? null,
+              })),
+            );
+          }
+          if (note && !existing.note.includes(note)) {
+            await tx
+              .update(wishes)
+              .set({ note: existing.note ? `${existing.note} / ${note}` : note })
+              .where(eq(wishes.id, existing.id));
+          }
+          if (fresh.length) await logAdded(tx, fresh.length);
+          return { id: existing.id, added: fresh.length };
         }
-        if (note && !existing.note.includes(note)) {
-          await tx.update(wishes).set({ note: existing.note ? `${existing.note} / ${note}` : note }).where(eq(wishes.id, existing.id));
-        }
-        if (fresh.length) await logAdded(tx, fresh.length);
-        return { id: existing.id, added: fresh.length };
-      }
-      const [row] = await tx.insert(wishes).values({
-        customerId: customer.id,
-        sellerId: user.id,
-        note,
-        createdAt: new Date().toISOString(),
-      }).returning({ id: wishes.id });
-      await tx.insert(wishCars).values(input.cars.map((c, position) => ({
-        wishId: row.id, carId: c.carId, position, budget: c.budget ?? null,
-      })));
-      await logAdded(tx, input.cars.length);
-      return { id: row.id, added: input.cars.length };
-    });
+        const [row] = await tx
+          .insert(wishes)
+          .values({
+            customerId: customer.id,
+            sellerId: user.id,
+            note,
+            createdAt: new Date().toISOString(),
+          })
+          .returning({ id: wishes.id });
+        await tx.insert(wishCars).values(
+          input.cars.map((c, position) => ({
+            wishId: row.id,
+            carId: c.carId,
+            position,
+            budget: c.budget ?? null,
+          })),
+        );
+        await logAdded(tx, input.cars.length);
+        return { id: row.id, added: input.cars.length };
+      });
     try {
       return await attempt();
     } catch (e) {
@@ -191,25 +232,40 @@ export class WishesService {
   async update(user: SessionUser, id: number, changes: WishChanges): Promise<void> {
     if (changes.cars !== undefined) await this.checkCars(changes.cars);
     await this.db.transaction(async (tx) => {
-      const [row] = changes.note !== undefined
-        ? await tx.update(wishes).set({ note: changes.note.trim() }).where(eq(wishes.id, id)).returning({ id: wishes.id })
-        : await tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.id, id));
+      const [row] =
+        changes.note !== undefined
+          ? await tx
+              .update(wishes)
+              .set({ note: changes.note.trim() })
+              .where(eq(wishes.id, id))
+              .returning({ id: wishes.id })
+          : await tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.id, id));
       if (!row) throw new NotFoundException(NOT_FOUND);
       if (changes.note !== undefined || changes.cars !== undefined) {
         const client = await this.clientOf(tx, id);
-        await this.activity.log(tx, user.id, 'wish.update', `Merkliste ${client.name} bearbeitet`, `/kunden/${client.id}`);
+        await this.activity.log(
+          tx,
+          user.id,
+          'wish.update',
+          `Merkliste ${client.name} bearbeitet`,
+          `/kunden/${client.id}`,
+        );
       }
       if (changes.cars === undefined) return;
       const wanted = changes.cars.map((c) => c.carId);
-      const have = new Set((await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, id)))
-        .map((r) => r.carId));
+      const have = new Set(
+        (await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, id))).map((r) => r.carId),
+      );
       const gone = [...have].filter((carId) => !wanted.includes(carId));
       if (gone.length) await tx.delete(wishCars).where(and(eq(wishCars.wishId, id), inArray(wishCars.carId, gone)));
       for (const [position, c] of changes.cars.entries()) {
         if (have.has(c.carId)) {
           const set: Partial<typeof wishCars.$inferInsert> = { position };
           if (c.budget !== undefined) set.budget = c.budget;
-          await tx.update(wishCars).set(set).where(and(eq(wishCars.wishId, id), eq(wishCars.carId, c.carId)));
+          await tx
+            .update(wishCars)
+            .set(set)
+            .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, c.carId)));
         } else {
           await tx.insert(wishCars).values({ wishId: id, carId: c.carId, position, budget: c.budget ?? null });
         }
@@ -230,15 +286,29 @@ export class WishesService {
     if (!Object.keys(set).length) return;
     const parts = [
       ...(changes.status !== undefined ? [WISH_STATUS_LABEL[changes.status]] : []),
-      ...(changes.budget !== undefined ? [changes.budget === null ? 'kein Budget' : `Budget ${moneyText(changes.budget)}`] : []),
+      ...(changes.budget !== undefined
+        ? [changes.budget === null ? 'kein Budget' : `Budget ${moneyText(changes.budget)}`]
+        : []),
       ...(changes.callbackOn !== undefined
-        ? [changes.callbackOn === null ? 'kein Rückruf' : `Rückruf ${changes.callbackOn.split('-').reverse().join('.')}`]
+        ? [
+            changes.callbackOn === null
+              ? 'kein Rückruf'
+              : `Rückruf ${changes.callbackOn.split('-').reverse().join('.')}`,
+          ]
         : []),
     ];
     await this.db.transaction(async (tx) => {
-      await tx.update(wishCars).set(set).where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
-      await this.activity.log(tx, user.id, 'wish.car', `Merkliste ${car.customerName}: ${car.name} ${parts.join(', ')}`,
-        `/kunden/${car.customerId}`);
+      await tx
+        .update(wishCars)
+        .set(set)
+        .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
+      await this.activity.log(
+        tx,
+        user.id,
+        'wish.car',
+        `Merkliste ${car.customerName}: ${car.name} ${parts.join(', ')}`,
+        `/kunden/${car.customerId}`,
+      );
     });
   }
 
@@ -253,15 +323,29 @@ export class WishesService {
     if (!wishOpen(car.status)) throw new BadRequestException('Fahrzeug ist nicht mehr offen.');
     if (input.outcome === 'sms_answered' && car.smsSentAt === null) throw new BadRequestException('Keine SMS offen.');
     return this.db.transaction(async (tx) => {
-      const [row] = await tx.insert(wishContacts).values({
-        wishId: id, carId, userId: user.id, at, channel: input.channel, outcome: input.outcome,
-      }).returning({ id: wishContacts.id });
+      const [row] = await tx
+        .insert(wishContacts)
+        .values({
+          wishId: id,
+          carId,
+          userId: user.id,
+          at,
+          channel: input.channel,
+          outcome: input.outcome,
+        })
+        .returning({ id: wishContacts.id });
       // The car was open, so its cancel reason was empty; a "no interest" cancels it without one.
-      await tx.update(wishCars).set({ ...effect, cancelReason: '' })
+      await tx
+        .update(wishCars)
+        .set({ ...effect, cancelReason: '' })
         .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
-      await this.activity.log(tx, user.id, 'wish.contact',
+      await this.activity.log(
+        tx,
+        user.id,
+        'wish.contact',
         `${car.customerName}, ${car.name}: ${CHANNEL_LABEL[input.channel]} – ${OUTCOME_LABEL[input.outcome]}`,
-        `/kunden/${car.customerId}`);
+        `/kunden/${car.customerId}`,
+      );
       return row;
     });
   }
@@ -269,15 +353,24 @@ export class WishesService {
   /** Management only (the controller checks); everyone else cancels the cars. */
   async remove(user: SessionUser, id: number): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const [client] = await tx.select({ id: customers.id, name: customers.name }).from(wishes)
-        .innerJoin(customers, eq(wishes.customerId, customers.id)).where(eq(wishes.id, id));
+      const [client] = await tx
+        .select({ id: customers.id, name: customers.name })
+        .from(wishes)
+        .innerJoin(customers, eq(wishes.customerId, customers.id))
+        .where(eq(wishes.id, id));
       // The connection doesn't enforce the cascade, so contacts and cars go first, explicitly.
       await tx.delete(wishContacts).where(eq(wishContacts.wishId, id));
       await tx.delete(wishCars).where(eq(wishCars.wishId, id));
       const [row] = await tx.delete(wishes).where(eq(wishes.id, id)).returning({ id: wishes.id });
       if (!row) throw new NotFoundException(NOT_FOUND);
       if (client) {
-        await this.activity.log(tx, user.id, 'wish.remove', `Merkliste-Eintrag ${client.name} gelöscht`, `/kunden/${client.id}`);
+        await this.activity.log(
+          tx,
+          user.id,
+          'wish.remove',
+          `Merkliste-Eintrag ${client.name} gelöscht`,
+          `/kunden/${client.id}`,
+        );
       }
     });
   }
@@ -288,14 +381,23 @@ export class WishesService {
    */
   async removeCar(user: SessionUser, id: number, carId: number): Promise<{ entryRemoved: boolean }> {
     return this.db.transaction(async (tx) => {
-      const [car] = await tx.select({ status: wishCars.status, name: cars.name }).from(wishCars)
+      const [car] = await tx
+        .select({ status: wishCars.status, name: cars.name })
+        .from(wishCars)
         .innerJoin(cars, eq(wishCars.carId, cars.id))
         .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
       if (!car) throw new NotFoundException(NOT_FOUND);
-      if (car.status !== 'cancelled' && car.status !== 'sold') throw new BadRequestException('Nur abgesagte oder verkaufte Autos können entfernt werden.');
+      if (car.status !== 'cancelled' && car.status !== 'sold')
+        throw new BadRequestException('Nur abgesagte oder verkaufte Autos können entfernt werden.');
       const client = await this.clientOf(tx, id);
       await tx.delete(wishCars).where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
-      await this.activity.log(tx, user.id, 'wish.remove', `Merkliste ${client.name}: ${car.name} entfernt`, `/kunden/${client.id}`);
+      await this.activity.log(
+        tx,
+        user.id,
+        'wish.remove',
+        `Merkliste ${client.name}: ${car.name} entfernt`,
+        `/kunden/${client.id}`,
+      );
       const [left] = await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, id)).limit(1);
       if (left) return { entryRemoved: false };
       await tx.delete(wishContacts).where(eq(wishContacts.wishId, id));
@@ -313,10 +415,16 @@ export class WishesService {
     if (!tx) return this.db.transaction((t) => this.fulfil(customerId, carId, t));
     const [own] = await tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, customerId));
     if (!own) return;
-    const gone = await tx.delete(wishCars).where(and(eq(wishCars.wishId, own.id), eq(wishCars.carId, carId)))
+    const gone = await tx
+      .delete(wishCars)
+      .where(and(eq(wishCars.wishId, own.id), eq(wishCars.carId, carId)))
       .returning({ carId: wishCars.carId });
     if (!gone.length) return;
-    const [left] = await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, own.id)).limit(1);
+    const [left] = await tx
+      .select({ carId: wishCars.carId })
+      .from(wishCars)
+      .where(eq(wishCars.wishId, own.id))
+      .limit(1);
     if (left) return;
     // The connection doesn't enforce the cascade: contacts first, then the entry.
     await tx.delete(wishContacts).where(eq(wishContacts.wishId, own.id));
@@ -327,8 +435,12 @@ export class WishesService {
   private async carRow(id: number, carId: number) {
     const [row] = await this.db
       .select({
-        status: wishCars.status, smsSentAt: wishCars.smsSentAt, category: cars.category, name: cars.name,
-        customerId: customers.id, customerName: customers.name,
+        status: wishCars.status,
+        smsSentAt: wishCars.smsSentAt,
+        category: cars.category,
+        name: cars.name,
+        customerId: customers.id,
+        customerName: customers.name,
       })
       .from(wishCars)
       .innerJoin(cars, eq(wishCars.carId, cars.id))
@@ -341,15 +453,28 @@ export class WishesService {
 
   /** The client of an existing entry, for the log. */
   private async clientOf(tx: Tx, id: number) {
-    const [client] = await tx.select({ id: customers.id, name: customers.name }).from(wishes)
-      .innerJoin(customers, eq(wishes.customerId, customers.id)).where(eq(wishes.id, id));
+    const [client] = await tx
+      .select({ id: customers.id, name: customers.name })
+      .from(wishes)
+      .innerJoin(customers, eq(wishes.customerId, customers.id))
+      .where(eq(wishes.id, id));
     return client;
   }
 
   /** Only cars in the list (not removed); a budget only on Börse cars. The DTO refuses none and duplicates. */
   private async checkCars(list: WishCarInput[]) {
-    const found = await this.db.select({ id: cars.id, category: cars.category }).from(cars)
-      .where(and(inArray(cars.id, list.map((c) => c.carId)), listed));
+    const found = await this.db
+      .select({ id: cars.id, category: cars.category })
+      .from(cars)
+      .where(
+        and(
+          inArray(
+            cars.id,
+            list.map((c) => c.carId),
+          ),
+          listed,
+        ),
+      );
     if (found.length !== list.length) throw new BadRequestException('Fahrzeug nicht gefunden.');
     const category = new Map(found.map((c) => [c.id, c.category]));
     if (list.some((c) => c.budget !== undefined && c.budget !== null && category.get(c.carId) !== 'exchange')) {
@@ -367,12 +492,14 @@ export class WishesService {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.wish.id);
     const [carRows, contactRows, catalog] = await Promise.all([
-      this.db.select({ row: wishCars, name: cars.name, category: cars.category })
+      this.db
+        .select({ row: wishCars, name: cars.name, category: cars.category })
         .from(wishCars)
         .innerJoin(cars, eq(wishCars.carId, cars.id))
         .where(inArray(wishCars.wishId, ids))
         .orderBy(asc(wishCars.position)),
-      this.db.select({ contact: wishContacts, carName: cars.name, userName: users.name })
+      this.db
+        .select({ contact: wishContacts, carName: cars.name, userName: users.name })
         .from(wishContacts)
         .innerJoin(cars, eq(wishContacts.carId, cars.id))
         .innerJoin(users, eq(wishContacts.userId, users.id))
@@ -381,26 +508,31 @@ export class WishesService {
       this.catalog.entries(),
     ]);
     // A removed car is not in the catalogue, so it is never available.
-    const available = new Set(catalog
-      .filter((c) => carAvailable({ category: c.category, inWeek: c.inWeek, freeUnits: c.units.length }))
-      .map((c) => c.id));
+    const available = new Set(
+      catalog
+        .filter((c) => carAvailable({ category: c.category, inWeek: c.inWeek, freeUnits: c.units.length }))
+        .map((c) => c.id),
+    );
     const today = berlinDay();
     return rows.map(({ wish, customerName, phone, sellerName }) => {
-      const wished: WishCarEntry[] = carRows.filter((c) => c.row.wishId === wish.id).map(({ row, name, category }) => {
-        const car = {
-          id: row.carId,
-          name,
-          category,
-          available: available.has(row.carId),
-          status: row.status,
-          budget: row.budget,
-          callbackOn: row.callbackOn,
-          cancelReason: row.cancelReason,
-          smsSentAt: row.smsSentAt,
-        };
-        return { ...car, due: wishCarDue(car, today) };
-      });
-      const contacts: WishContactEntry[] = contactRows.filter((c) => c.contact.wishId === wish.id)
+      const wished: WishCarEntry[] = carRows
+        .filter((c) => c.row.wishId === wish.id)
+        .map(({ row, name, category }) => {
+          const car = {
+            id: row.carId,
+            name,
+            category,
+            available: available.has(row.carId),
+            status: row.status,
+            budget: row.budget,
+            callbackOn: row.callbackOn,
+            cancelReason: row.cancelReason,
+            smsSentAt: row.smsSentAt,
+          };
+          return { ...car, due: wishCarDue(car, today) };
+        });
+      const contacts: WishContactEntry[] = contactRows
+        .filter((c) => c.contact.wishId === wish.id)
         .map(({ contact, carName, userName }) => ({
           id: contact.id,
           carId: contact.carId,

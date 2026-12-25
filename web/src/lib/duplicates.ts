@@ -1,7 +1,11 @@
 // Possible duplicate clients, for management. Pure: also imported by test/duplicates.test.ts.
 
 /** A name in letters only: "Nick O´Brien" and "nick o brien" are both "nickobrien". */
-const letters = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z]/g, '');
+const letters = (name: string) =>
+  name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z]/g, '');
 
 /**
  * Groups of client ids that may be the same person, each with 2 or more, sorted by the first member's name.

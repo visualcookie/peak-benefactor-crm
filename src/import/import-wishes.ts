@@ -17,11 +17,25 @@ import { parseWishesCsv, type WishRow } from './wishes-sheet.js';
 /** Writes the Merkliste (unless dryRun, in one transaction) and returns what happened plus the report lines. */
 export async function runWishes(db: Database, rows: WishRow[], { dryRun = false } = {}) {
   const carKey = (name: string) => name.toLowerCase().replace(/\s+/g, '');
-  const carByKey = new Map((await db.select().from(cars).where(isNull(cars.removedAt))).map((c) => [carKey(c.name), c.id]));
+  const carByKey = new Map(
+    (await db.select().from(cars).where(isNull(cars.removedAt))).map((c) => [carKey(c.name), c.id]),
+  );
   const userByName = new Map((await db.select().from(users)).map((u) => [u.name.toLowerCase(), u.id]));
 
-  interface CustomerState { id: number | null; name: string; phone: string; newPhone: string }
-  interface WishState { id: number | null; carIds: number[]; added: number[]; addedRows: Map<number, WishRow>; note: string; newNote: string }
+  interface CustomerState {
+    id: number | null;
+    name: string;
+    phone: string;
+    newPhone: string;
+  }
+  interface WishState {
+    id: number | null;
+    carIds: number[];
+    added: number[];
+    addedRows: Map<number, WishRow>;
+    note: string;
+    newNote: string;
+  }
   const customerByKey = new Map<string, CustomerState>();
   for (const c of await db.select().from(customers)) {
     customerByKey.set(c.nameKey, { id: c.id, name: c.name, phone: c.phone, newPhone: c.phone });
@@ -30,11 +44,22 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
   const existingCars = await db.select().from(wishCars).orderBy(wishCars.position);
   for (const w of await db.select().from(wishes)) {
     const ids = existingCars.filter((c) => c.wishId === w.id).map((c) => c.carId);
-    wishByCustomer.set(w.customerId, { id: w.id, carIds: ids, added: [], addedRows: new Map(), note: w.note, newNote: w.note });
+    wishByCustomer.set(w.customerId, {
+      id: w.id,
+      carIds: ids,
+      added: [],
+      addedRows: new Map(),
+      note: w.note,
+      newNote: w.note,
+    });
   }
 
   interface NewWish {
-    key: string; row: WishRow; sellerId: number | null; carIds: number[]; note: string;
+    key: string;
+    row: WishRow;
+    sellerId: number | null;
+    carIds: number[];
+    note: string;
     /** The sheet row each car came from: its status, budget and callback go on the car. */
     rowOf: Map<number, WishRow>;
   }
@@ -65,8 +90,10 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
     const unknown: string[] = [];
     for (const name of row.cars) {
       const id = carByKey.get(carKey(name));
-      if (id === undefined) { unknown.push(name); unknownCars.add(name); }
-      else if (!known.includes(id)) known.push(id);
+      if (id === undefined) {
+        unknown.push(name);
+        unknownCars.add(name);
+      } else if (!known.includes(id)) known.push(id);
     }
     if (!known.length && !row.note) {
       skipped.push(`Zeile ${row.line} „${row.customer}“: kein bekanntes Fahrzeug und keine Notiz`);
@@ -119,7 +146,10 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
       const idOf = async (key: string) => {
         const c = customerByKey.get(key)!;
         if (c.id === null) {
-          const [made] = await tx.insert(customers).values({ name: c.name, nameKey: key, phone: c.newPhone, createdAt: now }).returning();
+          const [made] = await tx
+            .insert(customers)
+            .values({ name: c.name, nameKey: key, phone: c.newPhone, createdAt: now })
+            .returning();
           c.id = made.id;
           c.phone = c.newPhone;
         }
@@ -127,20 +157,32 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
       };
       for (const w of newWishes.values()) {
         const customerId = await idOf(w.key);
-        const [made] = await tx.insert(wishes).values({
-          customerId, sellerId: w.sellerId, note: w.note, createdAt: w.row.createdAt ?? now,
-        }).returning();
+        const [made] = await tx
+          .insert(wishes)
+          .values({
+            customerId,
+            sellerId: w.sellerId,
+            note: w.note,
+            createdAt: w.row.createdAt ?? now,
+          })
+          .returning();
         for (const [position, carId] of w.carIds.entries()) {
-          await tx.insert(wishCars).values({ wishId: made.id, carId, position, ...carState(carId, w.rowOf.get(carId)!) });
+          await tx
+            .insert(wishCars)
+            .values({ wishId: made.id, carId, position, ...carState(carId, w.rowOf.get(carId)!) });
         }
       }
       for (const state of wishByCustomer.values()) {
-        if (state.newNote !== state.note) await tx.update(wishes).set({ note: state.newNote }).where(eq(wishes.id, state.id!));
+        if (state.newNote !== state.note)
+          await tx.update(wishes).set({ note: state.newNote }).where(eq(wishes.id, state.id!));
       }
       for (const [state, ids] of mergedInto) {
         for (const [i, carId] of ids.entries()) {
           await tx.insert(wishCars).values({
-            wishId: state.id!, carId, position: state.carIds.length + i, ...carState(carId, state.addedRows.get(carId)!),
+            wishId: state.id!,
+            carId,
+            position: state.carIds.length + i,
+            ...carState(carId, state.addedRows.get(carId)!),
           });
         }
       }

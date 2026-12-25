@@ -15,7 +15,11 @@ export interface StaffRow {
  * The heart "<3" is dropped first, otherwise its digit would stay ("katelyn-3").
  */
 export const staffEmail = (name: string) =>
-  `${name.toLowerCase().replaceAll('<3', ' ').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')}@benefactor.test`;
+  `${name
+    .toLowerCase()
+    .replaceAll('<3', ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')}@benefactor.test`;
 
 export function parseStaffCsv(text: string): { staff: StaffRow[]; problems: Problem[] } {
   const table = parseCsv(text);
@@ -36,14 +40,28 @@ export function parseStaffCsv(text: string): { staff: StaffRow[]; problems: Prob
     const name = (table[i][0] ?? '').trim();
     if (!name) continue;
     const email = staffEmail(name);
-    if (email === '@benefactor.test') { problems.push({ line, name, reason: 'Aus dem Namen lässt sich keine E-Mail-Adresse bilden.' }); continue; }
-    if (emails.has(email)) { problems.push({ line, name, reason: `E-Mail ${email} gibt es schon, Name übersprungen.` }); continue; }
+    if (email === '@benefactor.test') {
+      problems.push({ line, name, reason: 'Aus dem Namen lässt sich keine E-Mail-Adresse bilden.' });
+      continue;
+    }
+    if (emails.has(email)) {
+      problems.push({ line, name, reason: `E-Mail ${email} gibt es schon, Name übersprungen.` });
+      continue;
+    }
     emails.add(email);
     const last = (table[i][lastDay] ?? '').trim();
-    if (last && !parseDay(last)) problems.push({ line, name, reason: `Letzter Tag „${last}“ ist nicht lesbar, als ausgeschieden gelesen.`, kept: true });
+    if (last && !parseDay(last))
+      problems.push({
+        line,
+        name,
+        reason: `Letzter Tag „${last}“ ist nicht lesbar, als ausgeschieden gelesen.`,
+        kept: true,
+      });
     const rankCell = (table[i][rank] ?? '').trim().toLowerCase();
     staff.push({
-      line, name, email,
+      line,
+      name,
+      email,
       role: rankCell === 'ceo' || rankCell === 'leitung' ? 'management' : 'sales',
       active: !last,
     });

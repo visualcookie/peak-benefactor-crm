@@ -45,11 +45,23 @@ export function parseBoerseCsv(text: string): { cars: BoerseCar[]; problems: Pro
     const name = cell('name');
     const fail = (reason: string) => problems.push({ line, name, reason });
 
-    if (!name) { fail('Fahrzeugname fehlt.'); continue; }
-    if (seen.has(name.toLowerCase())) { fail('Fahrzeug steht doppelt in der Liste.'); continue; }
+    if (!name) {
+      fail('Fahrzeugname fehlt.');
+      continue;
+    }
+    if (seen.has(name.toLowerCase())) {
+      fail('Fahrzeug steht doppelt in der Liste.');
+      continue;
+    }
     const costPrice = parseMoney(cell('costPrice'));
-    if (costPrice === null || Number.isNaN(costPrice)) { fail(`EK „${cell('costPrice')}“ ist keine ganze Zahl.`); continue; }
-    if (!cell('maker')) { fail('Hersteller fehlt.'); continue; }
+    if (costPrice === null || Number.isNaN(costPrice)) {
+      fail(`EK „${cell('costPrice')}“ ist keine ganze Zahl.`);
+      continue;
+    }
+    if (!cell('maker')) {
+      fail('Hersteller fehlt.');
+      continue;
+    }
 
     seen.add(name.toLowerCase());
     cars.push({ line, name, maker: cell('maker'), spawnName: cell('spawnName'), costPrice });

@@ -32,59 +32,98 @@ export function Team() {
       () => api('users', 'POST', { name: name.trim(), email: email.trim(), role }),
       `Einladung an ${email.trim()} verschickt.`,
     );
-    if (ok) { setName(''); setEmail(''); setRole('sales'); }
+    if (ok) {
+      setName('');
+      setEmail('');
+      setRole('sales');
+    }
   };
 
   const toggle = async (u: Member) => {
     const active = u.active !== false;
     if (active && !(await confirm(`${u.name} sperren?`, { danger: true, confirmLabel: 'Sperren' }))) return;
-    await lock.act(() => api(`users/${u.id}`, 'PATCH', { active: !active }), active ? `${u.name} gesperrt.` : `${u.name} entsperrt.`);
+    await lock.act(
+      () => api(`users/${u.id}`, 'PATCH', { active: !active }),
+      active ? `${u.name} gesperrt.` : `${u.name} entsperrt.`,
+    );
   };
 
   return (
     <>
       <PageHeader title="Team" subtitle={management ? 'Mitarbeiter einladen und Zugänge verwalten' : 'Telefonliste'} />
 
-      {management && <form onSubmit={submit} className={`${panel} mb-8 grid gap-4 p-4 md:grid-cols-[1fr_1fr_12rem_auto] md:items-end`}>
-        <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-        <TextField label="E-Mail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
-        <Select label="Rolle" value={role} onValueChange={setRole} options={ROLE_OPTIONS} />
-        <Button type="submit" disabled={invite.busy || !name.trim() || !email.trim()}>Einladen</Button>
-      </form>}
+      {management && (
+        <form
+          onSubmit={submit}
+          className={`${panel} mb-8 grid gap-4 p-4 md:grid-cols-[1fr_1fr_12rem_auto] md:items-end`}
+        >
+          <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          <TextField
+            label="E-Mail"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="off"
+          />
+          <Select label="Rolle" value={role} onValueChange={setRole} options={ROLE_OPTIONS} />
+          <Button type="submit" disabled={invite.busy || !name.trim() || !email.trim()}>
+            Einladen
+          </Button>
+        </form>
+      )}
 
-      {error ? <ErrorState text={error} />
-        : loading || !data ? <Loading />
-        : data.length === 0 ? <Empty text="Noch niemand im Team." />
-        : (
-          <ul className={`${panel} divide-y divide-white/[0.06]`}>
-            {data.map((u) => {
-              const active = u.active !== false;
-              // Salesmen may open only their own profile.
-              const linked = management || u.id === me.id;
-              return (
-                <li key={u.id} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${active ? '' : 'opacity-60'}`}>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2">
-                      {linked ? <Link to={`/team/${u.id}`} className="underline-offset-4 hover:text-gold hover:underline">{u.name}</Link> : u.name}
-                      {u.id === me.id && <span className="text-xs text-white/40">(du)</span>}
-                    </p>
-                    {management && u.email && <p className="truncate text-xs text-white/45">{u.email}</p>}
-                  </div>
-                  {u.phone
-                    ? <a href={`tel:${u.phone}`} className="tabular-nums text-sm text-white/70 hover:text-gold">{u.phone}</a>
-                    : <span className="text-sm text-white/30">Keine Telefonnummer</span>}
-                  <Badge tone={u.role === 'management' ? 'gold' : 'neutral'}>{ROLE[u.role]}</Badge>
-                  <Badge tone={active ? 'green' : 'red'}>{active ? 'Aktiv' : 'Gesperrt'}</Badge>
-                  {management && (active || !u.email?.endsWith('@benefactor.invalid')) && (
-                    <Button size="sm" variant={active ? 'danger' : 'outline'} disabled={lock.busy} onClick={() => toggle(u)}>
-                      {active ? 'Sperren' : 'Entsperren'}
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+      {error ? (
+        <ErrorState text={error} />
+      ) : loading || !data ? (
+        <Loading />
+      ) : data.length === 0 ? (
+        <Empty text="Noch niemand im Team." />
+      ) : (
+        <ul className={`${panel} divide-y divide-white/[0.06]`}>
+          {data.map((u) => {
+            const active = u.active !== false;
+            // Salesmen may open only their own profile.
+            const linked = management || u.id === me.id;
+            return (
+              <li key={u.id} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${active ? '' : 'opacity-60'}`}>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2">
+                    {linked ? (
+                      <Link to={`/team/${u.id}`} className="underline-offset-4 hover:text-gold hover:underline">
+                        {u.name}
+                      </Link>
+                    ) : (
+                      u.name
+                    )}
+                    {u.id === me.id && <span className="text-xs text-white/40">(du)</span>}
+                  </p>
+                  {management && u.email && <p className="truncate text-xs text-white/45">{u.email}</p>}
+                </div>
+                {u.phone ? (
+                  <a href={`tel:${u.phone}`} className="tabular-nums text-sm text-white/70 hover:text-gold">
+                    {u.phone}
+                  </a>
+                ) : (
+                  <span className="text-sm text-white/30">Keine Telefonnummer</span>
+                )}
+                <Badge tone={u.role === 'management' ? 'gold' : 'neutral'}>{ROLE[u.role]}</Badge>
+                <Badge tone={active ? 'green' : 'red'}>{active ? 'Aktiv' : 'Gesperrt'}</Badge>
+                {management && (active || !u.email?.endsWith('@benefactor.invalid')) && (
+                  <Button
+                    size="sm"
+                    variant={active ? 'danger' : 'outline'}
+                    disabled={lock.busy}
+                    onClick={() => toggle(u)}
+                  >
+                    {active ? 'Sperren' : 'Entsperren'}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </>
   );
 }

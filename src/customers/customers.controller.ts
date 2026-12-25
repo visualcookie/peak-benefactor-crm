@@ -34,22 +34,31 @@ export class CustomersController {
   @Get(':id')
   async get(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     const customer = await this.customers.get(id);
-    return { ...customer, sales: await this.sales.list(user, { customerId: id }), wish: await this.wishes.forCustomer(id) };
+    return {
+      ...customer,
+      sales: await this.sales.list(user, { customerId: id }),
+      wish: await this.wishes.forCustomer(id),
+    };
   }
 
   /** Management only: it cannot be undone (the sales stay). */
-  @Management() @Delete(':id') @HttpCode(204)
+  @Management()
+  @Delete(':id')
+  @HttpCode(204)
   async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     await this.customers.remove(user.id, id);
   }
 
   /** Management only: merges this client into `intoId` and deletes it. */
-  @Management() @Post(':id/merge') @HttpCode(204)
+  @Management()
+  @Post(':id/merge')
+  @HttpCode(204)
   async merge(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: MergeDto) {
     await this.customers.merge(user.id, id, body.intoId);
   }
 
-  @Patch(':id') @HttpCode(204)
+  @Patch(':id')
+  @HttpCode(204)
   async update(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: CustomerDto) {
     await this.customers.update(user.id, id, body);
   }
