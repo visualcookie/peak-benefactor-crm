@@ -10,7 +10,7 @@ import { panel } from '../ui/styles.ts';
 import { CustomerSales, DeleteCustomerButton, EditDialog } from './CustomerParts.tsx';
 import { MergeDialog } from './MergeDialog.tsx';
 import { WishDialog } from './WishDialog.tsx';
-import { dayText, dueText, WishCars, WishStatusBadge } from './WishParts.tsx';
+import { WishCarRows } from './WishParts.tsx';
 
 /** One customer: contact, what they bought and what we earned, to judge loyalty and a Rabatt. */
 export function CustomerDetail() {
@@ -53,33 +53,15 @@ export function CustomerDetail() {
       </div>
       <section className={`${panel} mb-8 px-4 py-3`}>
         {data.wish ? (
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
-            <div className="sm:col-span-2">
-              <dt className="mb-1 text-xs text-white/45">Wunschautos</dt>
-              <dd><WishCars wish={data.wish} /></dd>
-            </div>
-            <div>
-              <dt className="mb-1 text-xs text-white/45">Status</dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                <WishStatusBadge status={data.wish.status} />
-                {data.wish.due && <span className="text-xs text-gold">{dueText(data.wish)}</span>}
-              </dd>
-            </div>
-            <div>
-              <dt className="mb-1 text-xs text-white/45">Budget</dt>
-              <dd className="tabular-nums">{data.wish.budget === null ? '—' : money(data.wish.budget)}</dd>
-            </div>
-            <div>
-              <dt className="mb-1 text-xs text-white/45">Rückruf am</dt>
-              <dd className="tabular-nums">{data.wish.callbackOn ? dayText(data.wish.callbackOn) : '—'}</dd>
-            </div>
+          <div className="flex flex-col gap-3 text-sm">
+            <WishCarRows wish={data.wish} />
             {data.wish.note && (
-              <div className="sm:col-span-2 lg:col-span-5">
-                <dt className="mb-1 text-xs text-white/45">Notiz</dt>
-                <dd className="whitespace-pre-line text-white/75">{data.wish.note}</dd>
+              <div className="border-t border-white/[0.06] pt-3">
+                <p className="mb-1 text-xs text-white/45">Notiz</p>
+                <p className="whitespace-pre-line text-white/75">{data.wish.note}</p>
               </div>
             )}
-          </dl>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 py-1">
             <p className="text-sm text-white/45">Kein Eintrag auf der Merkliste.</p>

@@ -65,11 +65,11 @@ async function importAll(args: string[], env: Record<string, string | undefined>
 
 // Queries run in a child process: a libSQL client in this process keeps the file locked on Windows for a while after
 // close(), and the next import could not delete the probe database ("EPERM").
-async function query(sql: string) {
+async function query(sql: string, db = dbPath) {
   const script = `const { createClient } = require('@libsql/client');
     const c = createClient({ url: process.argv[1] });
     c.execute(process.argv[2]).then(({ rows }) => { console.log(JSON.stringify(rows.map((r) => ({ ...r })))); c.close(); });`;
-  const { stdout } = await run(process.execPath, ['-e', script, `file:${dbPath.replaceAll('\\', '/')}`, sql]);
+  const { stdout } = await run(process.execPath, ['-e', script, `file:${db.replaceAll('\\', '/')}`, sql]);
   return JSON.parse(stdout) as Record<string, any>[];
 }
 
@@ -185,4 +185,28 @@ test('refuses the normal database unless --db names it', async () => {
   assert.ok('refused' in resolveTarget(undefined, { DATABASE_URL: `file:${join(cwd, 'data', 'probe.db')}` }, cwd));
   assert.deepEqual(resolveTarget(undefined, env, cwd), { path: join(cwd, 'data', 'probe.db') });
   assert.deepEqual(resolveTarget('data/benefactor.db', env, cwd), { path: join(cwd, 'data', 'benefactor.db') });
+});
+
+test("import puts the row's budget on Börse cars and status/callback on every car", async () => {
+  const wishFolder = join(dir, 'csv-wishes');
+  mkdirSync(wishFolder);
+  const wishDb = join(dir, 'wishes.db');
+  for (const [name, lines] of Object.entries(files)) writeFileSync(join(wishFolder, name), lines.join('\n'));
+  writeFileSync(join(wishFolder, 'merkliste.csv'), [
+    'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
+    ',01.12.2026,Mia Meyer,,Rhapsody,Panto,,20000,Brian,Kontaktiert,30.12.2026,',
+    ',02.12.2026,Mia Meyer,,Dubsta,,,15000,Brian,Offen,,',
+  ].join('\n'));
+  const r = await importAll([wishFolder, '--db', wishDb]);
+  assert.equal(r.code, 0, r.out);
+
+  const rows = await query(`select c.name, wc.status, wc.budget, wc.callback_on from wish_cars wc
+    join cars c on c.id = wc.car_id join wishes w on w.id = wc.wish_id join customers cu on cu.id = w.customer_id
+    where cu.name = 'Mia Meyer' order by wc.position`, wishDb);
+  assert.deepEqual(rows.map((x) => [x.name, x.status, x.budget, x.callback_on]), [
+    ['Rhapsody', 'contacted', 20000, '2026-12-30'],
+    ['Panto', 'contacted', null, '2026-12-30'],
+    // merged in by the second row: that row's values, no budget on a core car
+    ['Dubsta', 'open', null, null],
+  ]);
 });

@@ -1,7 +1,7 @@
 // Imports the Merkliste from a CSV export of the tab "Reservierungen 2.0".
 // Usage: npm run import:merkliste -- <file.csv> [--dry-run]
 // Cars are matched by name (case and spaces ignored), sellers by name (case ignored), customers by name.
-// A customer who already has an entry (in the database or earlier in the file) gets the new cars merged into it, up to 3.
+// A customer who already has an entry (in the database or earlier in the file) gets the new cars merged into it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
@@ -21,7 +21,7 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
   const userByName = new Map((await db.select().from(users)).map((u) => [u.name.toLowerCase(), u.id]));
 
   interface CustomerState { id: number | null; name: string; phone: string; newPhone: string }
-  interface WishState { id: number | null; carIds: number[]; added: number[]; note: string; newNote: string }
+  interface WishState { id: number | null; carIds: number[]; added: number[]; addedRows: Map<number, WishRow>; note: string; newNote: string }
   const customerByKey = new Map<string, CustomerState>();
   for (const c of await db.select().from(customers)) {
     customerByKey.set(c.nameKey, { id: c.id, name: c.name, phone: c.phone, newPhone: c.phone });
@@ -30,21 +30,28 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
   const existingCars = await db.select().from(wishCars).orderBy(wishCars.position);
   for (const w of await db.select().from(wishes)) {
     const ids = existingCars.filter((c) => c.wishId === w.id).map((c) => c.carId);
-    wishByCustomer.set(w.customerId, { id: w.id, carIds: ids, added: [], note: w.note, newNote: w.note });
+    wishByCustomer.set(w.customerId, { id: w.id, carIds: ids, added: [], addedRows: new Map(), note: w.note, newNote: w.note });
   }
 
   interface NewWish {
     key: string; row: WishRow; sellerId: number | null; carIds: number[]; note: string;
+    /** The sheet row each car came from: its status, budget and callback go on the car. */
+    rowOf: Map<number, WishRow>;
   }
-  const mergedLine = (row: { customer: string; line: number }, dropped: number[]) =>
-    `${row.customer} (Zeile ${row.line})` +
-    (dropped.length ? ` – Autos verworfen (max. 3): ${dropped.map((id) => carNameById.get(id)).join(', ')}` : '');
+  const mergedLine = (row: { customer: string; line: number }) => `${row.customer} (Zeile ${row.line})`;
   const newWishes = new Map<string, NewWish>(); // wishes created by this file, by customer key
   const mergedInto = new Map<WishState, number[]>();
   const added: string[] = [];
   const merged: string[] = [];
   const withoutCar: string[] = [];
-  const carNameById = new Map((await db.select().from(cars)).map((c) => [c.id, c.name]));
+  const allCars = await db.select().from(cars);
+  const categoryById = new Map(allCars.map((c) => [c.id, c.category]));
+  /** The per-car state from a sheet row; a budget only on a Börse car. */
+  const carState = (carId: number, row: WishRow) => ({
+    status: row.status,
+    callbackOn: row.callbackOn,
+    budget: categoryById.get(carId) === 'exchange' ? row.budget : null,
+  });
 
   /** Adds the pieces to a note, separated by " / ", skipping text the note already contains (reruns stay idempotent). */
   const appendNote = (note: string, ...pieces: string[]) =>
@@ -85,20 +92,21 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
     const stored = customer.id === null ? undefined : wishByCustomer.get(customer.id);
     if (earlier) {
       const fresh = known.filter((id) => !earlier.carIds.includes(id));
-      const fit = fresh.slice(0, 3 - earlier.carIds.length);
-      earlier.carIds.push(...fit);
+      earlier.carIds.push(...fresh);
+      for (const id of fresh) earlier.rowOf.set(id, row);
       earlier.note = appendNote(earlier.note, row.note, unknownText);
-      merged.push(mergedLine(row, fresh.filter((id) => !fit.includes(id))));
+      merged.push(mergedLine(row));
     } else if (stored) {
       const have = [...stored.carIds, ...stored.added];
       const fresh = known.filter((id) => !have.includes(id));
-      const fit = fresh.slice(0, 3 - have.length);
-      stored.added.push(...fit);
+      stored.added.push(...fresh);
+      for (const id of fresh) stored.addedRows.set(id, row);
       stored.newNote = appendNote(stored.newNote, row.note, unknownText);
       mergedInto.set(stored, stored.added);
-      merged.push(mergedLine(row, fresh.filter((id) => !fit.includes(id))));
+      merged.push(mergedLine(row));
     } else {
-      newWishes.set(key, { key, row, sellerId, carIds: known.slice(0, 3), note });
+      const carIds = [...known];
+      newWishes.set(key, { key, row, sellerId, carIds, note, rowOf: new Map(carIds.map((id) => [id, row])) });
       added.push(`${row.customer} (${known.length} Fahrzeuge)`);
       if (!known.length) withoutCar.push(`${row.customer} (Zeile ${row.line})`);
     }
@@ -120,11 +128,10 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
       for (const w of newWishes.values()) {
         const customerId = await idOf(w.key);
         const [made] = await tx.insert(wishes).values({
-          customerId, sellerId: w.sellerId, budget: w.row.budget, status: w.row.status, callbackOn: w.row.callbackOn,
-          note: w.note, createdAt: w.row.createdAt ?? now,
+          customerId, sellerId: w.sellerId, note: w.note, createdAt: w.row.createdAt ?? now,
         }).returning();
         for (const [position, carId] of w.carIds.entries()) {
-          await tx.insert(wishCars).values({ wishId: made.id, carId, position });
+          await tx.insert(wishCars).values({ wishId: made.id, carId, position, ...carState(carId, w.rowOf.get(carId)!) });
         }
       }
       for (const state of wishByCustomer.values()) {
@@ -132,7 +139,9 @@ export async function runWishes(db: Database, rows: WishRow[], { dryRun = false 
       }
       for (const [state, ids] of mergedInto) {
         for (const [i, carId] of ids.entries()) {
-          await tx.insert(wishCars).values({ wishId: state.id!, carId, position: state.carIds.length + i });
+          await tx.insert(wishCars).values({
+            wishId: state.id!, carId, position: state.carIds.length + i, ...carState(carId, state.addedRows.get(carId)!),
+          });
         }
       }
       // Phone numbers that fill an empty phone of an existing customer.

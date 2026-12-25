@@ -2,6 +2,7 @@ import { NavLink } from 'react-router';
 import { useApi, type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
+import { dueCount } from '../lib/wishes.ts';
 import { useAct } from '../ui/overlays.tsx';
 
 interface Item { to: string; label: string; end?: boolean; badge?: number; badgeTitle?: string }
@@ -72,9 +73,9 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
   const open = (s: Sale) => s.status === 'reserved' && !s.reservationExpired;
   const pending = sales.data?.filter((s) => open(s) && s.approval === 'pending').length ?? 0;
   const approved = sales.data?.filter((s) => open(s) && s.approval === 'approved' && s.sellerId === user.id).length ?? 0;
-  // Everyone: their own Merkliste clients to call now (a wished car is there, or a callback is due).
+  // Everyone: the Merkliste cars to call about now for the whole team (a wished car is there, or a callback is due).
   const wishes = useApi<WishList>('merkliste');
-  const toCall = wishes.data?.entries.filter((w) => w.due !== null && w.sellerId === user.id).length ?? 0;
+  const toCall = wishes.data ? dueCount(wishes.data) : 0;
   const verkauf = SALES.map((item) => item.to === '/'
     ? { ...item, badge: approved, badgeTitle: 'Freigegeben – Kunde kontaktieren' }
     : item.to === '/merkliste' ? { ...item, badge: toCall, badgeTitle: 'Jetzt anrufen' } : item);

@@ -15,15 +15,45 @@ export const wishOpen = (status: WishStatus) => status === "open" || status === 
 export const carAvailable = (c: { category: Category; inWeek: boolean; freeUnits: number }) =>
   c.freeUnits > 0 || (c.inWeek && !unitOnly(c.category));
 
-/** Why a wish is due for a call: its callback day has come, or a wished car is available and no later callback is set. */
-export function wishDue(
-  w: { status: WishStatus; callbackOn: string | null; anyAvailable: boolean },
+/** Why a wished car is due for a call: its callback day has come, or it is available and no later callback is set. */
+export function wishCarDue(
+  c: { status: WishStatus; callbackOn: string | null; smsSentAt: string | null; available: boolean },
   today: string,
 ): "callback" | "available" | null {
-  if (!wishOpen(w.status)) return null;
-  if (w.callbackOn !== null) return w.callbackOn <= today ? "callback" : null;
-  return w.anyAvailable ? "available" : null;
+  if (!wishOpen(c.status) || c.smsSentAt !== null) return null;
+  if (c.callbackOn !== null) return c.callbackOn <= today ? "callback" : null;
+  return c.available ? "available" : null;
 }
+
+export const CONTACT_CHANNELS = ["phone", "sms"] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const CONTACT_OUTCOMES = ["waiting", "no_interest", "no_answer", "sms_sent", "sms_answered"] as const;
+export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
+/** An SMS without an answer cancels the car after this long. */
+export const SMS_WAIT_MS = 48 * 3_600_000;
+export const SMS_NO_ANSWER = "Keine Antwort";
+
+export const smsExpired = (smsSentAt: string | null, now: Date): boolean =>
+  smsSentAt !== null && now.getTime() - new Date(smsSentAt).getTime() >= SMS_WAIT_MS;
+
+/** What a logged contact does to the wished car. */
+export function contactEffect(
+  channel: ContactChannel,
+  outcome: ContactOutcome,
+  callbackOn: string | null,
+  nowIso: string,
+): { status: WishStatus; callbackOn: string | null; smsSentAt: string | null } | "invalid" {
+  if (channel === "phone") {
+    if (outcome === "waiting") return { status: "contacted", callbackOn, smsSentAt: null };
+    if (outcome === "no_interest") return { status: "cancelled", callbackOn: null, smsSentAt: null };
+    if (outcome === "no_answer") return callbackOn === null ? "invalid" : { status: "contacted", callbackOn, smsSentAt: null };
+    return "invalid";
+  }
+  if (outcome === "sms_sent") return { status: "contacted", callbackOn: null, smsSentAt: nowIso };
+  if (outcome === "sms_answered") return { status: "contacted", callbackOn, smsSentAt: null };
+  return "invalid";
+}
+
 /**
  * reserved: the customer pays later, or the sale waits for approval (48 h, see RESERVATION_MS).
  * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),

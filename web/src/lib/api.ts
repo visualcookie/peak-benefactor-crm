@@ -147,18 +147,37 @@ export interface Customer {
 /** GET /api/customers/:id */
 export interface CustomerDetail extends Customer { sales: Sale[]; wish: Wish | null }
 
+export type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
+import type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
+
 /**
- * A Merkliste entry. Imported entries may have no cars and no seller. A removed car keeps its name and
- * is never available. callbackOn is YYYY-MM-DD (Berlin day); due says why the client should be called now.
+ * One wished car with its own state. A removed car keeps its name and is never available. budget only on
+ * Börse cars; callbackOn is YYYY-MM-DD (Berlin day); smsSentAt (ISO) is set while an SMS answer is awaited;
+ * cancelReason is 'Keine Antwort' when the SMS rule cancelled it. due says why the client should be called now.
+ */
+export interface WishCar {
+  id: number; name: string; category: Category; available: boolean; status: WishStatus;
+  budget: number | null; callbackOn: string | null; cancelReason: string; smsSentAt: string | null;
+  due: 'callback' | 'available' | null;
+}
+
+/** One logged contact about a car of an entry. */
+export interface WishContact {
+  id: number; carId: number; carName: string; userName: string; at: string;
+  channel: ContactChannel; outcome: ContactOutcome;
+}
+
+/**
+ * A Merkliste entry. Imported entries may have no cars (they count as open) and no seller. cars are in
+ * position order, contacts newest first. open: a car is open or contacted (or there are none); due: any car is due.
  */
 export interface Wish {
   id: number; customerId: number; customerName: string; phone: string;
   sellerId: number | null; sellerName: string | null;
-  cars: { id: number; name: string; available: boolean }[];
-  budget: number | null; status: WishStatus; callbackOn: string | null; note: string; createdAt: string;
-  due: 'callback' | 'available' | null;
+  cars: WishCar[]; contacts: WishContact[];
+  note: string; createdAt: string; open: boolean; due: boolean;
 }
-/** GET /api/merkliste: due entries first, then the longest waiting; mostWanted counts open entries. */
+/** GET /api/merkliste: entries with a due car first, then the longest waiting; mostWanted counts open cars. */
 export interface WishList { entries: Wish[]; mostWanted: { carId: number; name: string; count: number }[] }
 
 export interface Settings { catalogMarkup: number }

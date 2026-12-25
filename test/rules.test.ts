@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  berlinDay, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, formatPhone, phoneLooksWrong, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishDue, type PoolSale, type SaleCheck,
+  berlinDay, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, formatPhone, phoneLooksWrong, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishCarDue, smsExpired, contactEffect, type PoolSale, type SaleCheck,
 } from '../src/domain/rules.ts';
 
 const sale = (o: Partial<PoolSale>): PoolSale => ({
@@ -167,15 +167,36 @@ test('a car is available with a free unit, or as a regular car in the week', () 
   assert.equal(carAvailable({ category: 'core', inWeek: false, freeUnits: 0 }), false);
 });
 
-test('a wish is due when its callback day has come, or when a car is there and no later callback is set', () => {
+test('a wished car is due when its callback day has come, or when it is available and no later callback is set', () => {
   const today = '2026-12-24';
-  assert.equal(wishDue({ status: 'open', callbackOn: null, anyAvailable: true }, today), 'available');
-  assert.equal(wishDue({ status: 'open', callbackOn: null, anyAvailable: false }, today), null);
-  assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-27', anyAvailable: true }, today), null);
-  assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-24', anyAvailable: false }, today), 'callback');
-  assert.equal(wishDue({ status: 'contacted', callbackOn: '2026-12-20', anyAvailable: true }, today), 'callback');
-  assert.equal(wishDue({ status: 'sold', callbackOn: '2026-12-20', anyAvailable: true }, today), null);
-  assert.equal(wishDue({ status: 'cancelled', callbackOn: null, anyAvailable: true }, today), null);
+  const c = (status: any, callbackOn: string | null, available: boolean, smsSentAt: string | null = null) => ({ status, callbackOn, smsSentAt, available });
+  assert.equal(wishCarDue(c('open', null, true), today), 'available');
+  assert.equal(wishCarDue(c('open', null, false), today), null);
+  assert.equal(wishCarDue(c('contacted', '2026-12-27', true), today), null);
+  assert.equal(wishCarDue(c('contacted', '2026-12-24', false), today), 'callback');
+  assert.equal(wishCarDue(c('contacted', '2026-12-20', true), today), 'callback');
+  assert.equal(wishCarDue(c('sold', '2026-12-20', true), today), null);
+  assert.equal(wishCarDue(c('cancelled', null, true), today), null);
+  assert.equal(wishCarDue(c('contacted', '2026-12-20', true, '2026-12-24T10:00:00.000Z'), today), null);
+});
+
+test('an SMS expires after 48 hours', () => {
+  const now = new Date('2026-12-26T10:00:00.000Z');
+  assert.equal(smsExpired(null, now), false);
+  assert.equal(smsExpired('2026-12-24T10:00:00.000Z', now), true);
+  assert.equal(smsExpired('2026-12-24T10:00:01.000Z', now), false);
+});
+
+test('a contact sets status, callback and SMS wait of the car', () => {
+  const now = '2026-12-25T10:00:00.000Z';
+  assert.deepEqual(contactEffect('phone', 'waiting', '2026-12-30', now), { status: 'contacted', callbackOn: '2026-12-30', smsSentAt: null });
+  assert.deepEqual(contactEffect('phone', 'no_interest', '2026-12-30', now), { status: 'cancelled', callbackOn: null, smsSentAt: null });
+  assert.deepEqual(contactEffect('phone', 'no_answer', '2026-12-26', now), { status: 'contacted', callbackOn: '2026-12-26', smsSentAt: null });
+  assert.deepEqual(contactEffect('sms', 'sms_sent', '2026-12-30', now), { status: 'contacted', callbackOn: null, smsSentAt: now });
+  assert.deepEqual(contactEffect('sms', 'sms_answered', '2026-12-30', now), { status: 'contacted', callbackOn: '2026-12-30', smsSentAt: null });
+  assert.equal(contactEffect('phone', 'sms_sent', null, now), 'invalid');
+  assert.equal(contactEffect('phone', 'no_answer', null, now), 'invalid');
+  assert.equal(contactEffect('sms', 'waiting', null, now), 'invalid');
 });
 
 test('phone numbers get one format: 015-433-6060', () => {

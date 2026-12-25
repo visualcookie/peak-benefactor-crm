@@ -3,8 +3,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { Database } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
-import { customers, sales, wishCars, wishes } from '../db/schema.js';
-import { discountPercent, formatPhone, reservationExpired } from '../domain/rules.js';
+import { customers, sales, wishCars, wishContacts, wishes } from '../db/schema.js';
+import { discountPercent, formatPhone, reservationExpired, wishOpen } from '../domain/rules.js';
 
 /** How a name is compared: "  vera LOYAL " is Vera Loyal. */
 export const nameKey = (name: string) => name.trim().toLowerCase();
@@ -89,6 +89,7 @@ export class CustomersService {
   async remove(id: number) {
     await this.db.transaction(async (tx) => {
       const own = tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, id));
+      await tx.delete(wishContacts).where(inArray(wishContacts.wishId, own));
       await tx.delete(wishCars).where(inArray(wishCars.wishId, own));
       await tx.delete(wishes).where(eq(wishes.customerId, id));
       await tx.update(sales).set({ customerId: null }).where(eq(sales.customerId, id));
@@ -99,7 +100,8 @@ export class CustomersService {
 
   /**
    * Merges client `id` into `intoId` and deletes it. The sales move (with the name and phone as at the sale);
-   * the Merkliste entry moves, or is combined with the kept one: its cars first, at most 3, notes joined.
+   * the Merkliste entry moves, or is combined with the kept one: its car rows first, then the merged entry's open cars,
+   * any number; all contacts move to the kept entry, notes joined.
    * An empty phone or note of the kept client is filled from the merged one.
    */
   async merge(id: number, intoId: number) {
@@ -116,14 +118,19 @@ export class CustomersService {
       if (fromWish && !intoWish) {
         await tx.update(wishes).set({ customerId: intoId }).where(eq(wishes.id, fromWish.id));
       } else if (fromWish && intoWish) {
-        const carsOf = async (wishId: number) => (await tx.select({ carId: wishCars.carId }).from(wishCars)
-          .where(eq(wishCars.wishId, wishId)).orderBy(asc(wishCars.position))).map((r) => r.carId);
-        // A sold or cancelled merged entry adds no cars: they are no wish any more.
-        const fromActive = fromWish.status === 'open' || fromWish.status === 'contacted';
-        const carIds = [...new Set([...await carsOf(intoWish.id), ...(fromActive ? await carsOf(fromWish.id) : [])])].slice(0, 3);
-        await tx.delete(wishCars).where(inArray(wishCars.wishId, [intoWish.id, fromWish.id]));
+        const carsOf = (wishId: number) => tx.select().from(wishCars)
+          .where(eq(wishCars.wishId, wishId)).orderBy(asc(wishCars.position));
+        // The kept entry keeps its car rows; the merged entry's open cars it doesn't list follow, with their
+        // own state. Sold or cancelled cars of the merged entry are no wish any more.
+        const kept = await carsOf(intoWish.id);
+        const fresh = (await carsOf(fromWish.id))
+          .filter((c) => wishOpen(c.status) && !kept.some((k) => k.carId === c.carId));
+        await tx.delete(wishCars).where(eq(wishCars.wishId, fromWish.id));
         // Imported entries may have no cars; an empty insert would fail.
-        if (carIds.length) await tx.insert(wishCars).values(carIds.map((carId, position) => ({ wishId: intoWish.id, carId, position })));
+        if (fresh.length) {
+          await tx.insert(wishCars).values(fresh.map((c, i) => ({ ...c, wishId: intoWish.id, position: (kept.at(-1)?.position ?? -1) + 1 + i })));
+        }
+        await tx.update(wishContacts).set({ wishId: intoWish.id }).where(eq(wishContacts.wishId, fromWish.id));
         const note = [intoWish.note, fromWish.note].map((n) => n.trim()).filter(Boolean).join(' / ');
         await tx.update(wishes).set({ note }).where(eq(wishes.id, intoWish.id));
         await tx.delete(wishes).where(eq(wishes.id, fromWish.id));

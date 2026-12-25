@@ -1340,17 +1340,24 @@ describe('merkliste', () => {
   let otherCar = 0;
   let removedCar = 0;
   let firstId = 0;
+  const db = () => createClient({ url: `file:${join(dir, 'test.db').replaceAll('\\', '/')}` });
   const list = async (cookie = anna) => {
     const res = await call(cookie, 'GET', '/api/merkliste');
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return res.body as { entries: any[]; mostWanted: { carId: number; name: string; count: number }[] };
   };
   const entryOf = async (id: number) => (await list()).entries.find((e) => e.id === id);
+  const carOf = async (id: number, carId: number) => (await entryOf(id)).cars.find((c: any) => c.id === carId);
   const add = async (cookie: string, body: Record<string, unknown>) => {
     const res = await call(cookie, 'POST', '/api/merkliste', body);
     assert.equal(res.status, 201, JSON.stringify(res.body));
     return res.body.id as number;
   };
+  const cars = (...ids: number[]) => ids.map((carId) => ({ carId }));
+  const patchCar = (id: number, carId: number, body: unknown, cookie = anna) =>
+    call(cookie, 'PATCH', `/api/merkliste/${id}/cars/${carId}`, body);
+  const contact = (id: number, carId: number, body: unknown, cookie = anna) =>
+    call(cookie, 'POST', `/api/merkliste/${id}/cars/${carId}/contacts`, body);
   const day = (offset: number) => {
     const d = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date())}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + offset);
@@ -1366,92 +1373,175 @@ describe('merkliste', () => {
   });
 
   test('salesmen add an entry with up to 3 cars; it lists names, seller and availability', async () => {
-    firstId = await add(anna, { customerName: 'Wish Client A', phone: '555-0900', carIds: [exchangeCar], budget: 15_000, note: 'Rot' });
+    firstId = await add(anna, { customerName: 'Wish Client A', phone: '555-0900', cars: [{ carId: exchangeCar, budget: 15_000 }], note: 'Rot' });
     const e = await entryOf(firstId);
     assert.equal(e.customerName, 'Wish Client A');
     assert.equal(e.phone, '555-0900');
     assert.equal(e.sellerId, annaId);
     assert.equal(e.sellerName, 'Anna');
-    assert.deepEqual(e.cars, [{ id: exchangeCar, name: 'Wish Börse Car', available: false }]);
-    assert.equal(e.budget, 15_000);
-    assert.equal(e.status, 'open');
-    assert.equal(e.callbackOn, null);
+    assert.deepEqual(e.cars, [{
+      id: exchangeCar, name: 'Wish Börse Car', category: 'exchange', available: false, status: 'open', budget: 15_000,
+      callbackOn: null, cancelReason: '', smsSentAt: null, due: null,
+    }]);
+    assert.deepEqual(e.contacts, []);
     assert.equal(e.note, 'Rot');
     assert.ok(Date.now() - Date.parse(e.createdAt) < 60_000);
-    assert.equal(e.due, null);
+    assert.equal(e.open, true);
+    assert.equal(e.due, false);
   });
 
-  test('a second entry for the same client is a conflict', async () => {
-    const res = await call(ben, 'POST', '/api/merkliste', { customerName: ' wish client a ', carIds: [coreCar] });
-    assert.equal(res.status, 409);
-    assert.equal(res.body.message, 'Für diesen Kunden gibt es schon einen Eintrag.');
+  test('adding for a client who has an entry adds the new cars to it; listed ones keep their state', async () => {
+    const before = await entryOf(firstId);
+    const res = await call(ben, 'POST', '/api/merkliste', {
+      customerName: ' wish client a ', cars: [{ carId: exchangeCar, budget: 1 }, ...cars(coreCar, otherCar)], note: 'Auch blau',
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { id: firstId, added: 2 });
+    const e = await entryOf(firstId);
+    assert.deepEqual(e.cars.map((c: any) => [c.id, c.status, c.budget]), [
+      [exchangeCar, 'open', 15_000], // already listed: unchanged, budget not overwritten
+      [coreCar, 'open', null],
+      [otherCar, 'open', null],
+    ]);
+    assert.equal(e.note, 'Rot / Auch blau');
+    assert.equal(e.sellerId, before.sellerId, 'the entry keeps its seller');
+    // Nothing new: added 0, note not repeated. Then back to the car list the later tests expect.
+    const again = await call(ben, 'POST', '/api/merkliste', { customerName: 'Wish Client A', cars: cars(coreCar), note: 'Auch blau' });
+    assert.deepEqual(again.body, { id: firstId, added: 0 });
+    assert.equal((await entryOf(firstId)).note, 'Rot / Auch blau');
+    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${firstId}`, { cars: [{ carId: exchangeCar }], note: 'Rot' })).status, 204);
   });
 
-  test('a free Börse unit makes the entry due', async () => {
+  test('any number of cars', async () => {
+    const extra = [];
+    for (let i = 0; i < 3; i++) extra.push(await addCar({ name: `Wish Many Car ${i}`, category: 'core', costPrice: 10_000, margin: 1000 }));
+    const id = await add(anna, { customerName: 'Wish Client Many', cars: cars(coreCar, otherCar, ...extra) });
+    assert.deepEqual((await entryOf(id)).cars.map((c: any) => c.id), [coreCar, otherCar, ...extra]);
+    assert.equal((await call(admin, 'DELETE', `/api/merkliste/${id}`)).status, 204);
+  });
+
+  test('a cancelled car can be taken off by anyone; the last one takes the entry with it', async () => {
+    const id = await add(anna, { customerName: 'Wish Client Remove Car', cars: cars(coreCar, otherCar) });
+    const removeCar = (carId: number) => call(ben, 'DELETE', `/api/merkliste/${id}/cars/${carId}`);
+    const open = await removeCar(coreCar);
+    assert.equal(open.status, 400);
+    assert.equal(open.body.message, 'Nur abgesagte Autos können entfernt werden.');
+    assert.equal((await contact(id, coreCar, { channel: 'phone', outcome: 'no_interest' })).status, 201);
+    const first = await removeCar(coreCar);
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body, { entryRemoved: false });
+    const e = await entryOf(id);
+    assert.deepEqual(e.cars.map((c: any) => c.id), [otherCar]);
+    assert.deepEqual(e.contacts.map((c: any) => c.carName), ['Wish Core Car'], 'the history keeps the removed car');
+    assert.equal((await removeCar(coreCar)).status, 404);
+    assert.equal((await patchCar(id, otherCar, { status: 'cancelled' })).status, 204);
+    assert.deepEqual((await removeCar(otherCar)).body, { entryRemoved: true });
+    assert.equal(await entryOf(id), undefined);
+  });
+
+  test('budget only on Börse cars', async () => {
+    const res = await call(anna, 'POST', '/api/merkliste', { customerName: 'Wish Budget Core', cars: [{ carId: coreCar, budget: 100 }] });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Budget nur für Börsenfahrzeuge.');
+    const id = await add(anna, { customerName: 'Wish Budget Börse', cars: [{ carId: exchangeCar, budget: 15_000 }, { carId: coreCar, budget: null }] });
+    const e = await entryOf(id);
+    assert.equal(e.cars[0].budget, 15_000);
+    assert.equal(e.cars[1].budget, null);
+    const patch = await call(anna, 'PATCH', `/api/merkliste/${id}`, { cars: [{ carId: exchangeCar }, { carId: coreCar, budget: 5 }] });
+    assert.equal(patch.status, 400);
+    assert.equal(patch.body.message, 'Budget nur für Börsenfahrzeuge.');
+    const perCar = await patchCar(id, coreCar, { budget: 5 });
+    assert.equal(perCar.status, 400);
+    assert.equal(perCar.body.message, 'Budget nur für Börsenfahrzeuge.');
+    assert.equal((await patchCar(id, exchangeCar, { budget: 12_000 })).status, 204);
+    assert.equal((await carOf(id, exchangeCar)).budget, 12_000);
+    assert.equal((await call(admin, 'DELETE', `/api/merkliste/${id}`)).status, 204);
+  });
+
+  test('a free Börse unit makes the car due', async () => {
     assert.equal((await addUnit(exchangeCar, 10_000, { margin: 100 })).status, 204);
     const e = await entryOf(firstId);
-    assert.equal(e.due, 'available');
+    assert.equal(e.due, true);
+    assert.equal(e.cars[0].due, 'available');
     assert.equal(e.cars[0].available, true);
   });
 
   test('contacted with a later callback is quiet, a callback today is due', async () => {
-    const patch = (body: unknown) => call(anna, 'PATCH', `/api/merkliste/${firstId}`, body);
+    const patch = (body: unknown) => patchCar(firstId, exchangeCar, body);
     assert.equal((await patch({ status: 'contacted', callbackOn: day(1) })).status, 204);
-    let e = await entryOf(firstId);
-    assert.equal(e.status, 'contacted');
-    assert.equal(e.callbackOn, day(1));
-    assert.equal(e.due, null);
+    let c = await carOf(firstId, exchangeCar);
+    assert.equal(c.status, 'contacted');
+    assert.equal(c.callbackOn, day(1));
+    assert.equal(c.due, null);
+    assert.equal((await entryOf(firstId)).due, false);
     assert.equal((await patch({ callbackOn: day(0) })).status, 204);
-    assert.equal((await entryOf(firstId)).due, 'callback');
+    assert.equal((await carOf(firstId, exchangeCar)).due, 'callback');
     assert.equal((await patch({ callbackOn: null, budget: null })).status, 204);
-    e = await entryOf(firstId);
-    assert.equal(e.due, 'available');
-    assert.equal(e.callbackOn, null);
-    assert.equal(e.budget, null);
-    // An empty body changes nothing but still needs the entry.
+    c = await carOf(firstId, exchangeCar);
+    assert.equal(c.due, 'available');
+    assert.equal(c.callbackOn, null);
+    assert.equal(c.budget, null);
+    // An empty body changes nothing but still needs the entry and the car.
     assert.equal((await patch({})).status, 204);
+    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${firstId}`, {})).status, 204);
     assert.equal((await call(anna, 'PATCH', '/api/merkliste/99999', {})).status, 404);
     assert.equal((await call(anna, 'PATCH', '/api/merkliste/99999', { note: 'x' })).status, 404);
+    const notListed = await patchCar(firstId, otherCar, { status: 'cancelled' });
+    assert.equal(notListed.status, 404);
+    assert.equal(notListed.body.message, 'Eintrag nicht gefunden.');
+    assert.equal((await patchCar(99_999, exchangeCar, {})).status, 404);
+    assert.equal((await contact(firstId, otherCar, { channel: 'phone', outcome: 'waiting' })).status, 404);
   });
 
   test('a removed car stays listed by name, never available, and cannot be chosen', async () => {
     assert.equal((await call(admin, 'PUT', `/api/weekly/${removedCar}`, { quota: 5 })).status, 204);
-    const id = await add(anna, { customerName: 'Wish Client Removed', carIds: [removedCar, exchangeCar] });
+    const id = await add(anna, { customerName: 'Wish Client Removed', cars: cars(removedCar, exchangeCar) });
     let e = await entryOf(id);
     assert.deepEqual(e.cars.map((c: any) => [c.name, c.available]), [['Wish Removed Car', true], ['Wish Börse Car', true]]);
     assert.equal((await call(admin, 'DELETE', `/api/cars/${removedCar}`)).status, 204);
     e = await entryOf(id);
     assert.deepEqual(e.cars.map((c: any) => [c.name, c.available]), [['Wish Removed Car', false], ['Wish Börse Car', true]]);
+    // Contacting and cancelling the removed car still work.
+    assert.equal((await contact(id, removedCar, { channel: 'phone', outcome: 'waiting' })).status, 201);
+    assert.equal((await patchCar(id, removedCar, { status: 'cancelled' })).status, 204);
+    assert.equal((await carOf(id, removedCar)).status, 'cancelled');
     assert.equal((await call(admin, 'DELETE', `/api/merkliste/${id}`)).status, 204);
   });
 
   test('bad input is refused', async () => {
     const post = (body: Record<string, unknown>) =>
-      call(anna, 'POST', '/api/merkliste', { customerName: 'Wish Client Bad', carIds: [coreCar], ...body });
+      call(anna, 'POST', '/api/merkliste', { customerName: 'Wish Client Bad', cars: cars(coreCar), ...body });
     const patch = (body: unknown) => call(anna, 'PATCH', `/api/merkliste/${firstId}`, body);
-    for (const carIds of [[], [exchangeCar, coreCar, otherCar, removedCar], [coreCar, coreCar], undefined, [String(coreCar)]]) {
-      assert.equal((await post({ carIds })).status, 400, JSON.stringify(carIds));
+    const bad = [
+      [], cars(coreCar, coreCar), undefined,
+      [{ carId: String(coreCar) }], [coreCar], [null], [{}],
+    ];
+    for (const list of bad) {
+      assert.equal((await post({ cars: list })).status, 400, JSON.stringify(list));
     }
-    for (const carIds of [[], [coreCar, coreCar], null]) {
-      assert.equal((await patch({ carIds })).status, 400, JSON.stringify(carIds));
+    for (const list of [[], cars(coreCar, coreCar), null, [coreCar]]) {
+      assert.equal((await patch({ cars: list })).status, 400, JSON.stringify(list));
     }
-    for (const carIds of [[99_999], [removedCar]]) {
-      const res = await post({ carIds });
-      assert.equal(res.status, 400, JSON.stringify(carIds));
+    for (const ids of [[99_999], [removedCar]]) {
+      const res = await post({ cars: cars(...ids) });
+      assert.equal(res.status, 400, JSON.stringify(ids));
       assert.equal(res.body.message, 'Fahrzeug nicht gefunden.');
-      assert.equal((await patch({ carIds: [coreCar, ...carIds] })).status, 400);
+      assert.equal((await patch({ cars: cars(coreCar, ...ids) })).status, 400);
     }
     for (const callbackOn of ['24.12.2026', '2026-13-01', '2026-12-32', 20261224]) {
-      assert.equal((await post({ callbackOn })).status, 400, String(callbackOn));
-      assert.equal((await patch({ callbackOn })).status, 400, String(callbackOn));
+      assert.equal((await patchCar(firstId, exchangeCar, { callbackOn })).status, 400, String(callbackOn));
+      assert.equal((await contact(firstId, exchangeCar, { channel: 'phone', outcome: 'no_answer', callbackOn })).status, 400);
     }
     for (const budget of [-1, 1.5, '100']) {
-      assert.equal((await post({ budget })).status, 400, String(budget));
-      assert.equal((await patch({ budget })).status, 400, String(budget));
+      assert.equal((await post({ cars: [{ carId: exchangeCar, budget }] })).status, 400, String(budget));
+      assert.equal((await patch({ cars: [{ carId: exchangeCar, budget }] })).status, 400, String(budget));
+      assert.equal((await patchCar(firstId, exchangeCar, { budget })).status, 400, String(budget));
     }
-    assert.equal((await post({ budget: null })).status, 400, 'null is only for clearing');
-    assert.equal((await patch({ status: 'done' })).status, 400);
-    assert.equal((await patch({ status: null })).status, 400);
+    assert.equal((await patchCar(firstId, exchangeCar, { status: 'done' })).status, 400);
+    assert.equal((await patchCar(firstId, exchangeCar, { status: null })).status, 400);
+    for (const body of [{}, { channel: 'fax', outcome: 'waiting' }, { channel: 'phone', outcome: 'maybe' }]) {
+      assert.equal((await contact(firstId, exchangeCar, body)).status, 400, JSON.stringify(body));
+    }
     assert.equal((await patch({ note: 'x'.repeat(501) })).status, 400);
     // Unknown fields are dropped (whitelist): the entry keeps its customer and seller.
     assert.equal((await patch({ customerId: 1, sellerId: benId })).status, 204);
@@ -1463,71 +1553,219 @@ describe('merkliste', () => {
     assert.deepEqual(kept.cars.map((c: any) => c.id), [exchangeCar]);
     assert.equal(kept.customerName, 'Wish Client A');
     assert.equal(kept.sellerId, annaId);
+    assert.deepEqual(kept.contacts, []);
   });
 
   test('everyone sees and edits every entry; only management deletes', async () => {
     assert.ok((await list(ben)).entries.some((e) => e.id === firstId));
-    assert.equal((await call(ben, 'PATCH', `/api/merkliste/${firstId}`, { carIds: [coreCar, exchangeCar], note: 'Ben war hier' })).status, 204);
+    assert.equal((await call(ben, 'PATCH', `/api/merkliste/${firstId}`, { cars: cars(coreCar, exchangeCar), note: 'Ben war hier' })).status, 204);
     const e = await entryOf(firstId);
     assert.deepEqual(e.cars.map((c: any) => c.id), [coreCar, exchangeCar], 'in the given order');
     assert.equal(e.note, 'Ben war hier');
     assert.equal(e.sellerName, 'Anna', 'the seller stays');
+    assert.equal((await contact(firstId, coreCar, { channel: 'phone', outcome: 'waiting' }, ben)).status, 201);
     assert.equal((await call(ben, 'DELETE', `/api/merkliste/${firstId}`)).status, 403);
     assert.equal((await call(admin, 'DELETE', `/api/merkliste/${firstId}`)).status, 204);
     assert.equal(await entryOf(firstId), undefined);
     assert.equal((await call(admin, 'DELETE', `/api/merkliste/${firstId}`)).status, 404);
   });
 
-  test('most wanted counts open entries per car', async () => {
-    await add(anna, { customerName: 'Wish Fan 1', carIds: [exchangeCar] });
-    await add(ben, { customerName: 'Wish Fan 2', carIds: [otherCar, exchangeCar] });
-    const cancelled = await add(ben, { customerName: 'Wish Fan 3', carIds: [exchangeCar] });
-    assert.equal((await call(ben, 'PATCH', `/api/merkliste/${cancelled}`, { status: 'cancelled' })).status, 204);
+  test('per-car status', async () => {
+    const id = await add(anna, { customerName: 'Wish Per Car', cars: cars(coreCar, otherCar) });
+    assert.equal((await patchCar(id, coreCar, { status: 'cancelled' })).status, 204);
+    const e = await entryOf(id);
+    assert.equal(e.cars[0].status, 'cancelled');
+    assert.equal(e.cars[0].cancelReason, '');
+    assert.equal(e.cars[1].status, 'open');
+    assert.equal(e.open, true);
+    assert.equal((await patchCar(id, otherCar, { status: 'cancelled' })).status, 204);
+    assert.equal((await entryOf(id)).open, false);
+  });
+
+  test('phone no answer queues a callback', async () => {
+    const id = await add(anna, { customerName: 'Wish No Answer', cars: cars(coreCar) });
+    const res = await contact(id, coreCar, { channel: 'phone', outcome: 'no_answer', callbackOn: day(1) }, ben);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.ok(Number.isInteger(res.body.id));
+    const e = await entryOf(id);
+    assert.equal(e.cars[0].callbackOn, day(1));
+    assert.equal(e.cars[0].status, 'contacted');
+    assert.equal(e.cars[0].due, null);
+    assert.equal(e.contacts[0].userName, 'Ben');
+    assert.equal(e.contacts[0].channel, 'phone');
+    assert.equal(e.contacts[0].outcome, 'no_answer');
+    assert.equal(e.contacts[0].carId, coreCar);
+    assert.equal(e.contacts[0].carName, 'Wish Core Car');
+    assert.ok(Date.now() - Date.parse(e.contacts[0].at) < 60_000);
+    // A no answer without a callback day is invalid.
+    assert.equal((await contact(id, coreCar, { channel: 'phone', outcome: 'no_answer' })).status, 400);
+    // Newest first.
+    assert.equal((await contact(id, coreCar, { channel: 'phone', outcome: 'waiting' })).status, 201);
+    const after = await entryOf(id);
+    assert.deepEqual(after.contacts.map((c: any) => [c.userName, c.outcome]), [['Anna', 'waiting'], ['Ben', 'no_answer']]);
+  });
+
+  test('phone no interest cancels the car', async () => {
+    const id = await add(anna, { customerName: 'Wish No Interest', cars: cars(coreCar) });
+    assert.equal((await contact(id, coreCar, { channel: 'phone', outcome: 'no_interest' })).status, 201);
+    const c = await carOf(id, coreCar);
+    assert.equal(c.status, 'cancelled');
+    assert.equal(c.cancelReason, '');
+  });
+
+  test('sms waits, then cancels', async () => {
+    const id = await add(anna, { customerName: 'Wish Sms Wait', cars: cars(exchangeCar) });
+    assert.equal((await contact(id, exchangeCar, { channel: 'sms', outcome: 'sms_sent' })).status, 201);
+    let c = await carOf(id, exchangeCar);
+    assert.ok(c.smsSentAt && Date.now() - Date.parse(c.smsSentAt) < 60_000);
+    assert.equal(c.status, 'contacted');
+    assert.equal(c.due, null, 'available, but the SMS answer is awaited');
+    const client = db();
+    await client.execute({
+      sql: 'UPDATE wish_cars SET sms_sent_at = ? WHERE wish_id = ?',
+      args: [new Date(Date.now() - 49 * 3_600_000).toISOString(), id],
+    });
+    client.close();
+    c = await carOf(id, exchangeCar);
+    assert.equal(c.status, 'cancelled');
+    assert.equal(c.cancelReason, 'Keine Antwort');
+    assert.equal(c.smsSentAt, null);
+    assert.equal(c.due, null);
+  });
+
+  test('sms answered clears the wait', async () => {
+    const id = await add(anna, { customerName: 'Wish Sms Answer', cars: cars(coreCar) });
+    assert.equal((await contact(id, coreCar, { channel: 'sms', outcome: 'sms_sent' })).status, 201);
+    assert.equal((await contact(id, coreCar, { channel: 'sms', outcome: 'sms_answered' })).status, 201);
+    const c = await carOf(id, coreCar);
+    assert.equal(c.smsSentAt, null);
+    assert.equal(c.status, 'contacted');
+    const again = await contact(id, coreCar, { channel: 'sms', outcome: 'sms_answered' });
+    assert.equal(again.status, 400);
+    assert.equal(again.body.message, 'Keine SMS offen.');
+  });
+
+  test('invalid contact', async () => {
+    const id = await add(anna, { customerName: 'Wish Invalid Contact', cars: cars(coreCar) });
+    const res = await contact(id, coreCar, { channel: 'phone', outcome: 'sms_sent' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Ungültige Kontaktangabe.');
+    assert.equal((await contact(id, coreCar, { channel: 'sms', outcome: 'waiting' })).status, 400);
+    assert.deepEqual((await entryOf(id)).contacts, []);
+  });
+
+  test('contact on a closed car', async () => {
+    const id = await add(anna, { customerName: 'Wish Closed Contact', cars: cars(coreCar) });
+    assert.equal((await patchCar(id, coreCar, { status: 'cancelled' })).status, 204);
+    const res = await contact(id, coreCar, { channel: 'phone', outcome: 'waiting' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Fahrzeug ist nicht mehr offen.');
+  });
+
+  test('editing the car list keeps per-car state', async () => {
+    const id = await add(anna, { customerName: 'Wish Edit Keep', cars: cars(coreCar) });
+    assert.equal((await patchCar(id, coreCar, { status: 'contacted', callbackOn: day(2) })).status, 204);
+    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${id}`, { cars: cars(coreCar, otherCar) })).status, 204);
+    let e = await entryOf(id);
+    assert.deepEqual(e.cars.map((c: any) => [c.id, c.status, c.callbackOn]), [[coreCar, 'contacted', day(2)], [otherCar, 'open', null]]);
+    // Reordering keeps it too; a car that is gone is deleted.
+    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${id}`, { cars: cars(otherCar, coreCar) })).status, 204);
+    e = await entryOf(id);
+    assert.deepEqual(e.cars.map((c: any) => [c.id, c.status, c.callbackOn]), [[otherCar, 'open', null], [coreCar, 'contacted', day(2)]]);
+    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${id}`, { cars: cars(coreCar) })).status, 204);
+    assert.deepEqual((await entryOf(id)).cars.map((c: any) => c.id), [coreCar]);
+  });
+
+  test('phone after sms clears the wait', async () => {
+    const id = await add(anna, { customerName: 'Wish Sms Then Phone', cars: cars(coreCar) });
+    assert.equal((await contact(id, coreCar, { channel: 'sms', outcome: 'sms_sent' })).status, 201);
+    assert.equal((await contact(id, coreCar, { channel: 'phone', outcome: 'waiting' })).status, 201);
+    const c = await carOf(id, coreCar);
+    assert.equal(c.smsSentAt, null);
+    assert.equal(c.status, 'contacted');
+  });
+
+  test('a status change ends an SMS wait', async () => {
+    const id = await add(anna, { customerName: 'Wish Sms Then Status', cars: cars(coreCar) });
+    assert.equal((await contact(id, coreCar, { channel: 'sms', outcome: 'sms_sent' })).status, 201);
+    assert.equal((await patchCar(id, coreCar, { status: 'open' })).status, 204);
+    const c = await carOf(id, coreCar);
+    assert.equal(c.smsSentAt, null);
+    assert.equal(c.status, 'open');
+  });
+
+  test('entry without cars is open and not due', async () => {
+    const client = db();
+    const now = new Date().toISOString();
+    const customer = await client.execute({
+      sql: 'INSERT INTO customers (name, name_key, created_at) VALUES (?, ?, ?) RETURNING id',
+      args: ['Wish Empty', 'wish empty', now],
+    });
+    const wish = await client.execute({
+      sql: 'INSERT INTO wishes (customer_id, note, created_at) VALUES (?, ?, ?) RETURNING id',
+      args: [customer.rows[0].id, 'Nur Notiz', now],
+    });
+    client.close();
+    const e = await entryOf(Number(wish.rows[0].id));
+    assert.equal(e.open, true);
+    assert.equal(e.due, false);
+    assert.deepEqual(e.cars, []);
+    assert.deepEqual(e.contacts, []);
+  });
+
+  test('mostWanted counts open cars', async () => {
+    const countOf = async (carId: number) => (await list()).mostWanted.find((m) => m.carId === carId)?.count ?? 0;
+    const before = await countOf(exchangeCar);
+    await add(anna, { customerName: 'Wish Fan 1', cars: cars(exchangeCar) });
+    await add(ben, { customerName: 'Wish Fan 2', cars: cars(otherCar, exchangeCar) });
+    const cancelled = await add(ben, { customerName: 'Wish Fan 3', cars: cars(exchangeCar, otherCar) });
+    assert.equal((await patchCar(cancelled, exchangeCar, { status: 'cancelled' }, ben)).status, 204);
+    assert.equal((await entryOf(cancelled)).open, true, 'the entry is still open');
     const { mostWanted, entries } = await list();
-    const wanted = mostWanted.find((m) => m.carId === exchangeCar);
-    assert.deepEqual(wanted, { carId: exchangeCar, name: 'Wish Börse Car', count: 2 });
-    assert.ok(mostWanted.findIndex((m) => m.carId === exchangeCar) < mostWanted.findIndex((m) => m.carId === otherCar));
+    assert.deepEqual(mostWanted.find((m) => m.carId === exchangeCar), { carId: exchangeCar, name: 'Wish Börse Car', count: before + 2 });
     for (let i = 1; i < mostWanted.length; i++) {
       const [a, b] = [mostWanted[i - 1], mostWanted[i]];
       assert.ok(a.count > b.count || (a.count === b.count && a.name.localeCompare(b.name) <= 0));
     }
-    // Due entries first, then the longest waiting.
-    const due = entries.findIndex((e) => e.due === null);
-    assert.ok(due === -1 || entries.slice(due).every((e) => e.due === null));
-    assert.equal((await entryOf(cancelled)).due, null, 'a closed entry is never due');
+    // Entries with a due car first, then the longest waiting.
+    const notDue = entries.findIndex((e) => !e.due);
+    assert.ok(notDue === -1 || entries.slice(notDue).every((e) => !e.due));
+    assert.equal((await carOf(cancelled, exchangeCar)).due, null, 'a closed car is never due');
   });
 
-  test('selling a wished car to the client marks the entry sold; other cars or closed entries stay', async () => {
+  test('selling marks only that car sold', async () => {
     for (const id of [coreCar, otherCar]) {
       assert.equal((await call(admin, 'PUT', `/api/weekly/${id}`, { quota: 10 })).status, 204);
     }
-    const wishId = await add(anna, { customerName: 'Wish Buyer', carIds: [coreCar] });
+    const wishId = await add(anna, { customerName: 'Wish Buyer', cars: cars(coreCar, otherCar) });
     const buyer = (await entryOf(wishId)).customerId;
-    assert.equal((await entryOf(wishId)).due, 'available');
+    assert.equal((await carOf(wishId, coreCar)).due, 'available');
     const sell = async (carId: number, customerId: number) => {
       const res = await call(ben, 'POST', '/api/sales', sale(carId, { customerId, customerName: 'x' }));
       assert.equal(res.status, 201, JSON.stringify(res.body));
     };
-    await sell(otherCar, buyer);
-    assert.equal((await entryOf(wishId)).status, 'open');
     await sell(coreCar, buyer);
-    const sold = await entryOf(wishId);
-    assert.equal(sold.status, 'sold');
-    assert.equal(sold.due, null);
+    const e = await entryOf(wishId);
+    assert.equal(e.cars[0].status, 'sold');
+    assert.equal(e.cars[0].due, null);
+    assert.equal(e.cars[1].status, 'open');
+    assert.equal(e.open, true);
 
-    const closedId = await add(anna, { customerName: 'Wish Quitter', carIds: [coreCar] });
-    assert.equal((await call(anna, 'PATCH', `/api/merkliste/${closedId}`, { status: 'cancelled' })).status, 204);
+    const closedId = await add(anna, { customerName: 'Wish Quitter', cars: cars(coreCar) });
+    assert.equal((await patchCar(closedId, coreCar, { status: 'cancelled' })).status, 204);
     await sell(coreCar, (await entryOf(closedId)).customerId);
-    assert.equal((await entryOf(closedId)).status, 'cancelled');
+    assert.equal((await carOf(closedId, coreCar)).status, 'cancelled');
   });
 
   test('the customer page shows the entry; deleting the customer deletes it', async () => {
-    const wishId = await add(anna, { customerName: 'Wish Leaver', carIds: [coreCar, otherCar] });
+    const wishId = await add(anna, { customerName: 'Wish Leaver', cars: cars(coreCar, otherCar) });
+    assert.equal((await contact(wishId, coreCar, { channel: 'phone', outcome: 'waiting' })).status, 201);
     const customerId = (await entryOf(wishId)).customerId;
     const page = await call(ben, 'GET', `/api/customers/${customerId}`);
     assert.equal(page.status, 200);
     assert.equal(page.body.wish.id, wishId);
     assert.deepEqual(page.body.wish.cars.map((c: any) => c.id), [coreCar, otherCar]);
+    assert.equal(page.body.wish.contacts.length, 1);
 
     await call(anna, 'POST', '/api/sales', sale(otherCar, { customerName: 'Wish Nobody' }));
     const nobody = (await call(anna, 'GET', '/api/customers')).body.find((c: any) => c.name === 'Wish Nobody');
@@ -1535,8 +1773,12 @@ describe('merkliste', () => {
 
     assert.equal((await call(admin, 'DELETE', `/api/customers/${customerId}`)).status, 204);
     assert.equal(await entryOf(wishId), undefined);
+    const client = db();
+    const left = await client.execute({ sql: 'SELECT count(*) AS n FROM wish_contacts WHERE wish_id = ?', args: [wishId] });
+    client.close();
+    assert.equal(Number(left.rows[0].n), 0, 'the contacts are gone too');
     // The name is free again, also for a new entry.
-    await add(anna, { customerName: 'Wish Leaver', carIds: [otherCar] });
+    await add(anna, { customerName: 'Wish Leaver', cars: cars(otherCar) });
   });
 });
 
@@ -1684,7 +1926,7 @@ describe('merging customers', () => {
 
   test('only the merged client has a Merkliste entry: it moves over', async () => {
     await sell({ customerName: 'Merge Wish Keep' });
-    const wishId = await wish({ customerName: 'Merge Wish Dup', carIds: [carB], note: 'Blau' });
+    const wishId = await wish({ customerName: 'Merge Wish Dup', cars: [{ carId: carB }], note: 'Blau' });
     const keep = await byName('Merge Wish Keep');
     const dup = await byName('Merge Wish Dup');
     assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
@@ -1695,46 +1937,57 @@ describe('merging customers', () => {
     assert.equal(w.note, 'Blau');
   });
 
-  test('both have entries: the cars are combined without duplicates, the kept order first, notes joined', async () => {
-    const keptWish = await wish({ customerName: 'Merge Both Keep', carIds: [carA, carB], budget: 15_000, note: 'Rot' });
-    const dupWish = await wish({ customerName: 'Merge Both Dup', carIds: [carB, carC], budget: 9_000, note: 'Schnell' });
+  test('both have entries: the kept rows stay, the merged open cars follow, contacts move, notes joined', async () => {
+    const keptWish = await wish({ customerName: 'Merge Both Keep', cars: [{ carId: carA }, { carId: carB }], note: 'Rot' });
+    const dupWish = await wish({ customerName: 'Merge Both Dup', cars: [{ carId: carB }, { carId: carC }], note: 'Schnell' });
+    const carPatch = (id: number, carId: number, body: unknown) => call(anna, 'PATCH', `/api/merkliste/${id}/cars/${carId}`, body);
+    const contact = (id: number, carId: number) =>
+      call(anna, 'POST', `/api/merkliste/${id}/cars/${carId}/contacts`, { channel: 'phone', outcome: 'waiting', callbackOn: '2030-01-02' });
+    assert.equal((await carPatch(keptWish, carB, { status: 'contacted', callbackOn: '2030-01-01' })).status, 204);
+    assert.equal((await contact(keptWish, carA)).status, 201);
+    assert.equal((await contact(dupWish, carB)).status, 201);
+    assert.equal((await contact(dupWish, carC)).status, 201);
     const keep = await byName('Merge Both Keep');
     const dup = await byName('Merge Both Dup');
     assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
     const w = (await detail(keep.id)).wish;
     assert.equal(w.id, keptWish);
-    assert.deepEqual(w.cars.map((c: any) => c.id), [carA, carB, carC]);
+    assert.deepEqual(w.cars.map((c: any) => [c.id, c.status, c.callbackOn]), [
+      [carA, 'contacted', '2030-01-02'],
+      [carB, 'contacted', '2030-01-01'], // the kept row, not the merged one (2030-01-02)
+      [carC, 'contacted', '2030-01-02'], // with its own state
+    ]);
     assert.equal(w.note, 'Rot / Schnell');
-    assert.equal(w.budget, 15_000);
+    assert.deepEqual(w.contacts.map((c: any) => c.carId).sort(), [carA, carB, carC].sort());
     const list = (await call(admin, 'GET', '/api/merkliste')).body.entries as any[];
     assert.equal(list.some((e) => e.id === dupWish), false, 'the merged entry is gone');
   });
 
-  test('combined cars are capped at 3: [A,B] + [C,D] gives [A,B,C]', async () => {
+  test('combined cars are not capped: [A,B] + [C,D] gives [A,B,C,D]', async () => {
     const carD = await addCar({ name: 'Merge Car D', category: 'core', costPrice: 10_000, margin: 200 });
-    await wish({ customerName: 'Merge Cap Keep', carIds: [carA, carB] });
-    await wish({ customerName: 'Merge Cap Dup', carIds: [carC, carD] });
+    await wish({ customerName: 'Merge Cap Keep', cars: [{ carId: carA }, { carId: carB }] });
+    await wish({ customerName: 'Merge Cap Dup', cars: [{ carId: carC }, { carId: carD }] });
     const keep = await byName('Merge Cap Keep');
     const dup = await byName('Merge Cap Dup');
     assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
-    assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA, carB, carC]);
+    assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA, carB, carC, carD]);
   });
 
-  test('a sold merged entry adds no cars', async () => {
-    await wish({ customerName: 'Merge Sold Keep', carIds: [carA] });
-    await wish({ customerName: 'Merge Sold Dup', carIds: [carB] });
+  test('sold cars of the merged entry are not added', async () => {
+    await wish({ customerName: 'Merge Sold Keep', cars: [{ carId: carA }] });
+    await wish({ customerName: 'Merge Sold Dup', cars: [{ carId: carB }] });
     assert.equal((await call(admin, 'PUT', `/api/weekly/${carB}`, { quota: 50 })).status, 204);
     const res = await call(anna, 'POST', '/api/sales', sale(carB, { plate: '', salePrice: 12_000, customerName: 'Merge Sold Dup' }));
     assert.equal(res.status, 201, JSON.stringify(res.body));
     const keep = await byName('Merge Sold Keep');
     const dup = await byName('Merge Sold Dup');
-    assert.equal((await detail(dup.id)).wish.status, 'sold');
+    assert.equal((await detail(dup.id)).wish.cars[0].status, 'sold');
     assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
     assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA]);
   });
 
   test('hasWish marks clients with a Merkliste entry, in the list and the detail', async () => {
-    await wish({ customerName: 'Merge Has Wish', carIds: [carB] });
+    await wish({ customerName: 'Merge Has Wish', cars: [{ carId: carB }] });
     await sell({ customerName: 'Merge Has None' });
     const has = await byName('Merge Has Wish');
     const none = await byName('Merge Has None');
@@ -1763,7 +2016,7 @@ describe('merging customers', () => {
     const rita = await byName('Merge Count Rita');
     assert.equal(rita.purchases, 0);
     assert.equal(rita.saleCount, 1);
-    await wish({ customerName: 'Merge Count Empty', carIds: [carB] });
+    await wish({ customerName: 'Merge Count Empty', cars: [{ carId: carB }] });
     assert.equal((await byName('Merge Count Empty')).saleCount, 0);
   });
 });

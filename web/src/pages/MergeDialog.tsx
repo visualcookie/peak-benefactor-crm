@@ -42,7 +42,7 @@ export function MergeDialog({ customer, onClose }: { customer: CustomerDetail; o
         {target && (
           <p className="text-sm text-white/75">
             {moving} {verb} zu {target.name}. {customer.name} wird gelöscht.
-            {combined && ' Die Fahrzeuge beider Merkliste-Einträge werden zusammengelegt (max. 3).'}
+            {combined && ' Die Fahrzeuge beider Merkliste-Einträge werden zusammengelegt.'}
           </p>
         )}
         <div className="mt-2 flex justify-end gap-2">
