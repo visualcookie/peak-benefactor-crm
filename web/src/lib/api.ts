@@ -105,6 +105,8 @@ export type { SaleStatus } from '../../../src/domain/rules.ts';
 import type { SaleStatus } from '../../../src/domain/rules.ts';
 export type { WishStatus } from '../../../src/domain/rules.ts';
 import type { WishStatus } from '../../../src/domain/rules.ts';
+export type { SaleTo } from '../../../src/domain/rules.ts';
+import type { SaleTo } from '../../../src/domain/rules.ts';
 export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface User {
@@ -169,6 +171,8 @@ export interface ShowroomUnit {
   tuning: Tuning;
   margin: number | null;
   usedPurchase: boolean;
+  /** A van "mit Panel": sold Nur Gewerbe, like a car with saleTo 'business'. */
+  panel: boolean;
   listPrice: number;
   removable?: boolean;
 }
@@ -180,6 +184,10 @@ export interface CatalogCar {
   maker: string;
   klass: string;
   category: Category;
+  /** A Benefactor van: its own display group for sellers (see carGroup). */
+  van: boolean;
+  /** Verkauf an: 'all' Privat + Gewerbe, 'business' Nur Gewerbe (Privat only as an approved exception). */
+  saleTo: SaleTo;
   /** The name to spawn the car with in the game ('' when unknown). */
   spawnName: string;
   costPrice: number;

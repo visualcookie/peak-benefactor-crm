@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { api, useApi, type CatalogCar, type Sale } from '../lib/api.ts';
+import { costLabel } from '../lib/carGroups.ts';
 import { date, dateTime, money, percent, timeLeft } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
@@ -93,7 +94,9 @@ export function Approvals() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs uppercase tracking-[0.12em] text-white/40">EK</dt>
+                      <dt className="text-xs uppercase tracking-[0.12em] text-white/40">
+                        {car ? costLabel(car.category) : 'EK'}
+                      </dt>
                       <dd className="tabular-nums">{s.costPrice === undefined ? '—' : money(s.costPrice)}</dd>
                     </div>
                     <div>

@@ -16,7 +16,7 @@ import {
 import { SessionUser } from './auth/auth.service.js';
 import { CurrentUser, Management } from './auth/guard.js';
 import { SalesService } from './sales.service.js';
-import { SALE_STATUSES, type SaleStatus } from './domain/rules.js';
+import { EXCEPTION_REASON_MAX, SALE_STATUSES, type SaleStatus } from './domain/rules.js';
 
 class SaleDto {
   @IsInt() carId: number;
@@ -30,6 +30,8 @@ class SaleDto {
   @IsIn(SALE_STATUSES) status: SaleStatus;
   @IsOptional() @IsBoolean() businessPrice?: boolean;
   @IsOptional() @IsBoolean() licenceShown?: boolean;
+  /** Required when a Nur-Gewerbe car (or panel unit) goes to a private customer: the sale then needs approval. */
+  @IsOptional() @IsString() @MaxLength(EXCEPTION_REASON_MAX) exceptionReason?: string;
 }
 class StatusDto {
   @IsIn(SALE_STATUSES) status: SaleStatus;

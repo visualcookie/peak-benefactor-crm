@@ -7,7 +7,7 @@ import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import type { Database } from '../db/database.js';
 import { cars } from '../db/schema.js';
-import { weekPrice } from '../domain/rules.js';
+import { benefactorVan, weekPrice } from '../domain/rules.js';
 import { parseCsv, readCars, type SheetCar } from './cars-sheet.js';
 import { isMain } from './cli.js';
 
@@ -39,7 +39,8 @@ export async function runCars(db: Database, rows: SheetCar[], { dryRun = false }
     statements.push(
       db
         .insert(cars)
-        .values({ name: row.name, ...values })
+        // The van flag and Verkauf an only on insert: a re-run keeps what management set.
+        .values({ name: row.name, ...values, van: benefactorVan(row.maker, row.name), saleTo: row.saleTo })
         .onConflictDoUpdate({ target: cars.name, set: values }),
     );
   }

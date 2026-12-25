@@ -1,6 +1,6 @@
 // Reads a CSV export of the sheet tab "Gesamtsortiment 2.0". Pure, no imports, so the tests run without a build.
 
-import type { Category, Tuning } from '../domain/rules.js';
+import type { Category, SaleTo, Tuning } from '../domain/rules.js';
 
 export interface SheetCar {
   line: number; // line in the CSV file, for messages
@@ -14,6 +14,8 @@ export interface SheetCar {
   /** VK Woche as the sheet shows it, only to compare with the calculated one. Null when the column is missing or empty. */
   sheetWeekPrice: number | null;
   businessPrice: number | null;
+  /** From "Kundentyp": "Nur Gewerbe" → business, anything else ("Privat + Gewerbe", empty) → all. */
+  saleTo: SaleTo;
   note: string;
   // Not stored on the car (weekly catalogue and showroom units are separate), only reported.
   inWeek: boolean;
@@ -215,6 +217,7 @@ export function readCars(rows: string[][]): { cars: SheetCar[]; problems: Proble
       margin,
       sheetWeekPrice,
       businessPrice,
+      saleTo: cell('Kundentyp').toLowerCase() === 'nur gewerbe' ? 'business' : 'all',
       note: noteFor(leadingInt(cell('Sitze')), leadingInt(cell('Kofferraum')), cell('Kundentyp')),
       inWeek: isTrue(cell('Woche')),
       inShowroom,

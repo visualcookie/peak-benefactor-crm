@@ -1,4 +1,4 @@
-import { berlinDay as berlinDayOf } from '../../../src/domain/rules.ts';
+import { berlinDay as berlinDayOf, TUNING_LABEL } from '../../../src/domain/rules.ts';
 import type { Approval, Category, SaleStatus, Tuning } from './api.ts';
 
 export const money = (n: number) => `${n.toLocaleString('de-DE')} $`;
@@ -79,11 +79,6 @@ export const CATEGORY: Record<Category, string> = {
   special: 'Sondermodell',
   exchange: 'Börse',
 };
-export const TUNING: Record<Tuning, string> = {
-  stock: 'Serie',
-  stage1: 'Stufe 1',
-  stage2: 'Stufe 2',
-  stage3: 'Stufe 3',
-  stage4: 'Stufe 4',
-};
+/** Shared with the activity log of the API. */
+export const TUNING: Record<Tuning, string> = TUNING_LABEL;
 export const ROLE = { sales: 'Verkauf', management: 'Leitung' } as const;

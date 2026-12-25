@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { berlinDay } from '../../../src/domain/rules.ts';
 import { useApi, type Wish, type WishCar, type WishList } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
-import { carDueText, dueCount } from '../lib/wishes.ts';
+import { carDueText, dueCount, wishMatches } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { SearchInput } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { AddIcon, PhoneIcon, WishIcon } from '../ui/icons.ts';
 import { panel, row, table, td, th } from '../ui/styles.ts';
@@ -51,12 +52,78 @@ function DueCard({
   );
 }
 
+/**
+ * All shown entries. Memoised: opening a dialog changes page state (`editing`, `contacting`), and
+ * re-rendering hundreds of rows then delayed the dialog's first frame.
+ */
+const EntriesTable = memo(function EntriesTable({
+  entries,
+  today,
+  onOpen,
+}: {
+  entries: Wish[];
+  today: string;
+  onOpen: (id: number) => void;
+}) {
+  return (
+    <div className={`${panel} overflow-x-auto`}>
+      <table className={table}>
+        <thead>
+          <tr>
+            <th className={th}>Kunde</th>
+            <th className={`${th} hidden sm:table-cell`}>Telefon</th>
+            <th className={th}>Wunschautos</th>
+            <th className={`${th} hidden md:table-cell`}>Verkäufer</th>
+            <th className={`${th} hidden 2xl:table-cell`}>Notiz</th>
+            <th className={`${th} hidden whitespace-nowrap lg:table-cell`}>Wartet seit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((w) => (
+            <tr key={w.id} className={`${row} cursor-pointer`} onClick={() => onOpen(w.id)}>
+              <td className={`${td} min-w-[8rem]`}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen(w.id);
+                  }}
+                  className="text-left font-medium text-white hover:text-gold focus-visible:text-gold"
+                >
+                  {w.customerName}
+                </button>
+              </td>
+              <td className={`${td} hidden whitespace-nowrap text-white/70 sm:table-cell`}>{w.phone || '—'}</td>
+              {/* The car actions and their dialog (portalled, but its events bubble here) don't open the entry. */}
+              {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from opening the row */}
+              <td className={`${td} min-w-[18rem] cursor-default`} onClick={(e) => e.stopPropagation()}>
+                <WishCarRows wish={w} />
+              </td>
+              <td className={`${td} hidden text-white/70 md:table-cell`}>{w.sellerName ?? '—'}</td>
+              <td
+                className={`${td} hidden max-w-[16rem] truncate text-white/60 2xl:table-cell`}
+                title={w.note || undefined}
+              >
+                {w.note || '—'}
+              </td>
+              <td className={`${td} hidden whitespace-nowrap text-white/60 lg:table-cell`}>
+                {waitingText(w.createdAt, today)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+});
+
 /** The client wish list: who to call now, every entry, and the most wanted cars. */
 export function Merkliste() {
   const { user } = useSession();
   const { data, error, loading } = useApi<WishList>('merkliste');
   const [filter, setFilter] = useState<Filter>('open');
   const [mine, setMine] = useState(false);
+  const [query, setQuery] = useState('');
   /** The entry in the dialog; 'new' creates one. */
   const [editing, setEditing] = useState<number | 'new' | null>(null);
   /** The due car in the contact dialog. */
@@ -64,8 +131,12 @@ export function Merkliste() {
 
   const entries = data?.entries ?? [];
   const shown = useMemo(
-    () => entries.filter((w) => filter === 'all' || w.open).filter((w) => !mine || w.sellerId === user.id),
-    [entries, filter, mine, user.id],
+    () =>
+      entries
+        .filter((w) => filter === 'all' || w.open)
+        .filter((w) => !mine || w.sellerId === user.id)
+        .filter((w) => wishMatches(w, query)),
+    [entries, filter, mine, user.id, query],
   );
   const due = shown.flatMap((wish) => wish.cars.filter((car) => car.due !== null).map((car) => ({ wish, car })));
   const editingWish = typeof editing === 'number' ? entries.find((w) => w.id === editing) : undefined;
@@ -86,6 +157,13 @@ export function Merkliste() {
       />
 
       <div className="mb-6 flex flex-wrap items-center gap-4">
+        <SearchInput
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full max-w-sm"
+          placeholder="Kunde, Telefon oder Fahrzeug …"
+          aria-label="Merkliste durchsuchen"
+        />
         <Segmented
           label="Status"
           value={filter}
@@ -135,56 +213,7 @@ export function Merkliste() {
                   )}
                 </Empty>
               ) : (
-                <div className={`${panel} overflow-x-auto`}>
-                  <table className={table}>
-                    <thead>
-                      <tr>
-                        <th className={th}>Kunde</th>
-                        <th className={`${th} hidden sm:table-cell`}>Telefon</th>
-                        <th className={th}>Wunschautos</th>
-                        <th className={`${th} hidden md:table-cell`}>Verkäufer</th>
-                        <th className={`${th} hidden 2xl:table-cell`}>Notiz</th>
-                        <th className={`${th} hidden whitespace-nowrap lg:table-cell`}>Wartet seit</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shown.map((w) => (
-                        <tr key={w.id} className={`${row} cursor-pointer`} onClick={() => setEditing(w.id)}>
-                          <td className={`${td} min-w-[8rem]`}>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditing(w.id);
-                              }}
-                              className="text-left font-medium text-white hover:text-gold focus-visible:text-gold"
-                            >
-                              {w.customerName}
-                            </button>
-                          </td>
-                          <td className={`${td} hidden whitespace-nowrap text-white/70 sm:table-cell`}>
-                            {w.phone || '—'}
-                          </td>
-                          {/* The car actions and their dialog (portalled, but its events bubble here) don't open the entry. */}
-                          {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from opening the row */}
-                          <td className={`${td} min-w-[18rem] cursor-default`} onClick={(e) => e.stopPropagation()}>
-                            <WishCarRows wish={w} />
-                          </td>
-                          <td className={`${td} hidden text-white/70 md:table-cell`}>{w.sellerName ?? '—'}</td>
-                          <td
-                            className={`${td} hidden max-w-[16rem] truncate text-white/60 2xl:table-cell`}
-                            title={w.note || undefined}
-                          >
-                            {w.note || '—'}
-                          </td>
-                          <td className={`${td} hidden whitespace-nowrap text-white/60 lg:table-cell`}>
-                            {waitingText(w.createdAt, today)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <EntriesTable entries={shown} today={today} onOpen={setEditing} />
               )}
             </section>
           </div>

@@ -6,12 +6,14 @@ import type { ReactNode } from 'react';
 import { Icon, type IconType } from './Icon.tsx';
 import { CheckIcon, EmptyIcon, ErrorIcon } from './icons.ts';
 
-type Tone = 'gold' | 'green' | 'red' | 'blue' | 'neutral';
+export type Tone = 'gold' | 'green' | 'red' | 'blue' | 'violet' | 'amber' | 'neutral';
 const TONES: Record<Tone, string> = {
   gold: 'border-gold/40 bg-gold/10 text-gold',
   green: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300',
   red: 'border-red-400/30 bg-red-400/10 text-red-300',
   blue: 'border-sky-400/30 bg-sky-400/10 text-sky-300',
+  violet: 'border-violet-400/30 bg-violet-400/10 text-violet-300',
+  amber: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
   neutral: 'border-white/15 bg-white/[0.04] text-white/60',
 };
 

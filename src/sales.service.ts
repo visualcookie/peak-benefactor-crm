@@ -9,9 +9,11 @@ import { CustomersService } from './customers/customers.service.js';
 import { Database } from './db/database.js';
 import { cars, payouts, payoutShares, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
 import {
+  businessOnly,
   checkSale,
   computePool,
   countsForPool,
+  exceptionReasonOf,
   holdsCar,
   listPrice as carListPrice,
   moneyText,
@@ -41,6 +43,8 @@ export interface NewSale {
   status: SaleStatus;
   businessPrice?: boolean;
   licenceShown?: boolean;
+  /** Why a Nur-Gewerbe car goes to a private customer (see checkSale). */
+  exceptionReason?: string;
 }
 
 @Injectable()
@@ -114,6 +118,8 @@ export class SalesService {
         listPrice,
         costPrice,
         unitOnly: unitOnly(car.category),
+        businessOnly: businessOnly(car, unit),
+        exceptionReason: input.exceptionReason,
       });
       if (!check.ok) throw new BadRequestException(check.error);
       const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
@@ -315,6 +321,8 @@ export class SalesService {
       // stored base: it may be a business price, which the sale does not record.
       const only = unitOnly(car!.category);
       const listPrice = only && unit ? unit.listPrice : sale.listPrice;
+      // A Privat exception for a Nur-Gewerbe car stays one: the new price asks for approval again, with the same Grund.
+      const exceptionReason = exceptionReasonOf(sale.approvalReason);
       const check = checkSale({
         isManagement: user.role === 'management',
         inWeek: true,
@@ -327,6 +335,8 @@ export class SalesService {
         listPrice,
         costPrice: sale.costPrice,
         unitOnly: only,
+        businessOnly: exceptionReason !== null,
+        exceptionReason: exceptionReason ?? undefined,
       });
       if (!check.ok) throw new BadRequestException(check.error);
       // The rejection ended the reservation; taking the car again is a new one of 48 h.

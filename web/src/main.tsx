@@ -8,6 +8,7 @@ import { AppLayout, RequireManagement } from './layout/AppLayout.tsx';
 import { SessionProvider } from './lib/session.tsx';
 import { Login } from './pages/Login.tsx';
 import { NotFound } from './pages/NotFound.tsx';
+import { RouteError } from './pages/RouteError.tsx';
 import { ConfirmProvider, ToastProvider } from './ui/overlays.tsx';
 
 /** Loads a page module on first visit. */
@@ -22,38 +23,51 @@ if (/[#&]token=/.test(location.hash) && location.pathname !== '/anmelden') {
   history.replaceState(null, '', `/anmelden${location.hash}`);
 }
 
+// Errors: a page's error shows inside the layout (the pathless route below), so the sidebar stays; the
+// layout's own and the login page's errors fill the screen; the root catches anything else.
 const router = createBrowserRouter([
-  { path: '/anmelden', element: <Login /> },
   {
-    element: <AppLayout />,
+    errorElement: <RouteError fullScreen />,
     children: [
-      { index: true, element: page(() => import('./pages/Dashboard.tsx'), 'Dashboard') },
-      // One route for grid and panel, so opening a car does not remount the grid.
-      { path: 'verkaufen/:carId?', element: page(() => import('./pages/Sell.tsx'), 'Sell') },
-      // Verkäufe and Provision are on the dashboard now; old bookmarks land there.
-      { path: 'verkaeufe', element: <Navigate to="/" replace /> },
-      { path: 'provision', element: <Navigate to="/" replace /> },
-      { path: 'kunden', element: page(() => import('./pages/Customers.tsx'), 'Customers') },
-      { path: 'kunden/:id', element: page(() => import('./pages/CustomerDetail.tsx'), 'CustomerDetail') },
-      { path: 'merkliste', element: page(() => import('./pages/Merkliste.tsx'), 'Merkliste') },
-      { path: 'boerse', element: page(() => import('./pages/Boerse.tsx'), 'Boerse') },
-      // The list is for everyone (read-only for salesmen); editing a car is for management.
-      { path: 'fahrzeuge', element: page(() => import('./pages/Cars.tsx'), 'Cars') },
-      // Team is a phone list for salesmen; a profile is open to its member and to management.
-      { path: 'team', element: page(() => import('./pages/Team.tsx'), 'Team') },
-      { path: 'team/:id', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
-      { path: 'profil', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
+      { path: '/anmelden', element: <Login />, errorElement: <RouteError fullScreen /> },
       {
-        element: <RequireManagement />,
+        element: <AppLayout />,
+        errorElement: <RouteError fullScreen />,
         children: [
-          { path: 'freigaben', element: page(() => import('./pages/Approvals.tsx'), 'Approvals') },
-          { path: 'buchhaltung', element: page(() => import('./pages/Accounting.tsx'), 'Accounting') },
-          { path: 'fahrzeuge/neu', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
-          { path: 'fahrzeuge/:id', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
-          { path: 'wochensortiment', element: page(() => import('./pages/Weekly.tsx'), 'Weekly') },
+          {
+            errorElement: <RouteError />,
+            children: [
+              { index: true, element: page(() => import('./pages/Dashboard.tsx'), 'Dashboard') },
+              // One route for grid and panel, so opening a car does not remount the grid.
+              { path: 'verkaufen/:carId?', element: page(() => import('./pages/Sell.tsx'), 'Sell') },
+              // Verkäufe and Provision are on the dashboard now; old bookmarks land there.
+              { path: 'verkaeufe', element: <Navigate to="/" replace /> },
+              { path: 'provision', element: <Navigate to="/" replace /> },
+              { path: 'kunden', element: page(() => import('./pages/Customers.tsx'), 'Customers') },
+              { path: 'kunden/:id', element: page(() => import('./pages/CustomerDetail.tsx'), 'CustomerDetail') },
+              { path: 'merkliste', element: page(() => import('./pages/Merkliste.tsx'), 'Merkliste') },
+              { path: 'boerse', element: page(() => import('./pages/Boerse.tsx'), 'Boerse') },
+              // The list is for everyone (read-only for salesmen); editing a car is for management.
+              { path: 'fahrzeuge', element: page(() => import('./pages/Cars.tsx'), 'Cars') },
+              // Team is a phone list for salesmen; a profile is open to its member and to management.
+              { path: 'team', element: page(() => import('./pages/Team.tsx'), 'Team') },
+              { path: 'team/:id', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
+              { path: 'profil', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
+              {
+                element: <RequireManagement />,
+                children: [
+                  { path: 'freigaben', element: page(() => import('./pages/Approvals.tsx'), 'Approvals') },
+                  { path: 'buchhaltung', element: page(() => import('./pages/Accounting.tsx'), 'Accounting') },
+                  { path: 'fahrzeuge/neu', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
+                  { path: 'fahrzeuge/:id', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
+                  { path: 'wochensortiment', element: page(() => import('./pages/Weekly.tsx'), 'Weekly') },
+                ],
+              },
+              { path: '*', element: <NotFound /> },
+            ],
+          },
         ],
       },
-      { path: '*', element: <NotFound /> },
     ],
   },
 ]);

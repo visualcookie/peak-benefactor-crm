@@ -5,6 +5,10 @@ import {
   berlinDay,
   normalizeIban,
   carAvailable,
+  CAR_GROUPS,
+  carGroup,
+  benefactorVan,
+  businessOnly,
   catalogPrice,
   checkSale,
   computePool,
@@ -23,6 +27,7 @@ import {
   wishCarDue,
   smsExpired,
   contactEffect,
+  exceptionReasonOf,
   type PoolSale,
   type SaleCheck,
 } from '../src/domain/rules.ts';
@@ -147,6 +152,40 @@ test('a unit is priced from its own EK and margin, else the car margin', () => {
 
 test('business price needs the licence', () => {
   assert.equal(checkSale({ ...base, businessPrice: true }).ok, false);
+});
+
+test('Nur Gewerbe: the car or a unit mit Panel', () => {
+  assert.equal(businessOnly({ saleTo: 'business' }), true);
+  assert.equal(businessOnly({ saleTo: 'all' }), false);
+  assert.equal(businessOnly({ saleTo: 'all' }, { panel: true }), true);
+  assert.equal(businessOnly({ saleTo: 'all' }, { panel: false }), false);
+});
+
+test('Nur Gewerbe sold privately needs a reason and approval; at the business price it does not', () => {
+  const only = { ...base, businessOnly: true };
+  const missing = { ok: false, error: 'Bitte den Grund für die Ausnahme angeben.' };
+  assert.deepEqual(checkSale(only), missing);
+  assert.deepEqual(checkSale({ ...only, exceptionReason: '   ' }), missing);
+  assert.deepEqual(checkSale({ ...only, isManagement: true }), missing);
+
+  const r = checkSale({ ...only, exceptionReason: ' Fahrdienst, Familie ' });
+  assert.equal(r.ok && r.approval, 'pending');
+  assert.deepEqual(r.ok && r.reasons, ['Privatverkauf trotz „Nur Gewerbe“: Fahrdienst, Familie']);
+  const m = checkSale({ ...only, exceptionReason: 'Fahrdienst', isManagement: true });
+  assert.equal(m.ok && m.approval, 'approved');
+
+  // With a discount too, the exception comes last, so its Grund can be read back (it may contain commas).
+  const both = checkSale({ ...only, exceptionReason: 'a, b', salePrice: 22_500 });
+  assert.ok(both.ok);
+  const stored = both.reasons.join(', ');
+  assert.equal(stored, 'Rabatt ab 10 %, Privatverkauf trotz „Nur Gewerbe“: a, b');
+  assert.equal(exceptionReasonOf(stored), 'a, b');
+  assert.equal(exceptionReasonOf('Rabatt ab 10 %'), null);
+
+  const business = checkSale({ ...only, businessPrice: true, licenceShown: true });
+  assert.deepEqual(business, { ok: true, fromQuota: false, restock: false, approval: 'none', reasons: [] });
+  // A car sold to anyone ignores a reason sent along.
+  assert.deepEqual(checkSale({ ...base, exceptionReason: 'x' }), checkSale(base));
 });
 
 test('VK Woche: EK plus margin, rounded up to 1,000', () => {
@@ -319,4 +358,25 @@ test('activityArea maps the kind prefix', () => {
   assert.equal(activityArea('settings'), 'cars');
   assert.equal(activityArea('profile.update'), 'team');
   assert.equal(activityArea('nonsense.x'), 'team');
+});
+
+test('display group: Sortiment for the quota categories, vans apart, Börse stays Börse', () => {
+  assert.deepEqual(CAR_GROUPS, ['sortiment', 'van', 'special', 'exchange']);
+  for (const category of ['core', 'upscale', 'top', 'none'] as const) {
+    assert.equal(carGroup({ category, van: false }), 'sortiment');
+    assert.equal(carGroup({ category, van: true }), 'van');
+  }
+  assert.equal(carGroup({ category: 'special', van: false }), 'special');
+  assert.equal(carGroup({ category: 'special', van: true }), 'van');
+  assert.equal(carGroup({ category: 'exchange', van: false }), 'exchange');
+  assert.equal(carGroup({ category: 'exchange', van: true }), 'exchange', 'a van flag on a Börse car is ignored');
+});
+
+test('benefactorVan: the five Benefactor vans, case-insensitive maker, nothing else', () => {
+  for (const name of ['Jogger (Kastenwagen)', 'Jogger Passenger', 'Imperial', 'Imperial (EV)', 'Läufer', 'Laufer'])
+    assert.equal(benefactorVan('Benefactor', name), true, name);
+  assert.equal(benefactorVan('BENEFACTOR', 'imperial'), true);
+  assert.equal(benefactorVan('Albany', 'Imperial'), false, 'a non-Benefactor Imperial is no van');
+  assert.equal(benefactorVan('Benefactor', 'Schafter'), false);
+  assert.equal(benefactorVan('', 'Jogger'), false);
 });

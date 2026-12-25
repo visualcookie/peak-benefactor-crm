@@ -175,3 +175,40 @@ test('import:boerse adds exchange cars and leaves EK, margin and a set category 
     ],
   );
 });
+
+test('a new Benefactor van gets the van flag; a re-run keeps a flag changed by hand', async () => {
+  const vans = createClient({ url });
+  const flag = async (name: string) =>
+    Number((await vans.execute({ sql: 'select van from cars where name = ?', args: [name] })).rows[0]?.van);
+  try {
+    // Imperial (Benefactor) was inserted by the first import above; Panto is no van.
+    assert.equal(await flag('Imperial'), 1);
+    assert.equal(await flag('Panto'), 0);
+    await vans.execute("update cars set van = 0 where name = 'Imperial'");
+    const r = await importCars(csv('f.csv', panto, imperial.replace('35.000$', '36.000$')));
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await flag('Imperial'), 0, 'the update leaves van alone');
+  } finally {
+    vans.close();
+  }
+});
+
+test('Kundentyp "Nur Gewerbe" sets Verkauf an on insert; a re-run keeps a value changed by hand', async () => {
+  const db = createClient({ url });
+  const saleTo = async (name: string) =>
+    String((await db.execute({ sql: 'select sale_to from cars where name = ?', args: [name] })).rows[0]?.sale_to);
+  const jogger =
+    ',Jogger Passenger,Benefactor,Commercial,Sondermodell,10,60 kg,,40.000$,20,48.000$,,48.000$,FALSE,TRUE,,Optik,Nur Gewerbe';
+  try {
+    const r = await importCars(csv('g.csv', panto, imperial, jogger));
+    assert.equal(r.code, 0, r.out);
+    assert.equal(await saleTo('Jogger Passenger'), 'business');
+    assert.equal(await saleTo('Imperial'), 'all');
+    await db.execute("update cars set sale_to = 'all' where name = 'Jogger Passenger'");
+    const again = await importCars(csv('h.csv', panto, imperial, jogger.replace('40.000$', '41.000$')));
+    assert.equal(again.code, 0, again.out);
+    assert.equal(await saleTo('Jogger Passenger'), 'all', 'the update leaves sale_to alone');
+  } finally {
+    db.close();
+  }
+});

@@ -12,7 +12,15 @@ import { CatalogService } from '../catalog.service.js';
 import { nameKey } from '../customers/customers.service.js';
 import type { Database } from '../db/database.js';
 import { cars, customers, payouts, sales, showroomUnits, users, weeklyCars, wishCars, wishes } from '../db/schema.js';
-import { berlinDay, computePool, countsForPool, formatPhone, WEEKLY_QUOTA, weekStart } from '../domain/rules.js';
+import {
+  benefactorVan,
+  berlinDay,
+  computePool,
+  countsForPool,
+  formatPhone,
+  WEEKLY_QUOTA,
+  weekStart,
+} from '../domain/rules.js';
 import { SettingsService } from '../settings.service.js';
 import { fulfilWishes } from '../wishes/fulfil.js';
 import { parseBoerseCsv } from './boerse-sheet.js';
@@ -304,6 +312,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
             category: 'none',
             costPrice: row.costPrice ?? 0,
             margin: 0,
+            van: benefactorVan(sheet.makers.get(key) ?? '', row.car),
             removedAt: nowIso,
           })
           .returning();

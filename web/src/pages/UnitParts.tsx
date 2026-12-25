@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TUNINGS, unitOnly, weekPrice, type Tuning } from '../../../src/domain/rules.ts';
 import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { money, TUNING } from '../lib/format.ts';
+import { Checkbox } from '../ui/display.tsx';
 import { NumberField, Select, TextField } from '../ui/fields.tsx';
 
 /** A Sondermodell or Börse car without a free unit: it cannot be sold (no restock, no order). */
@@ -38,13 +39,23 @@ export function AnkaufTag() {
   );
 }
 
-/** Kennzeichen, Tuningstand and the Ankauf tag of a unit, in one line. */
+/** A van unit "mit Panel" (sold Nur Gewerbe); shaped like the Ankauf tag. */
+export function PanelTag() {
+  return (
+    <span className="rounded-full border border-gold/35 px-1.5 text-[10px] uppercase tracking-wider text-gold/85">
+      mit Panel
+    </span>
+  );
+}
+
+/** Kennzeichen, Tuningstand and the Ankauf and Panel tags of a unit, in one line. */
 export function UnitTags({ unit }: { unit: ShowroomUnit }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <PlateTag plate={unit.plate} />
       <span className="text-xs text-white/60">{TUNING[unit.tuning]}</span>
       {unit.usedPurchase && <AnkaufTag />}
+      {unit.panel && <PanelTag />}
     </span>
   );
 }
@@ -60,7 +71,7 @@ export function marginFor(costPrice: number, price: number): number | null {
 }
 
 /**
- * Marge in percent and VK of a unit, kept in step (like Rabatt and Verkaufspreis in the sale form):
+ * Marge in percent and VK of a Börse unit (priced from its Startgebot), kept in step (like Rabatt and Verkaufspreis in the sale form):
  * typing the margin sets the VK, typing a VK shows the margin it means. The VK snaps to the price the
  * margin gives (rounded up to 1,000) when the field is left. `margin` is in percent as typed (22.5).
  */
@@ -113,7 +124,7 @@ export function MarginPriceFields({
           onValueCommitted={() => setTyped(undefined)}
         />
       </div>
-      <p className="text-xs text-white/45">EK + Marge, aufgerundet auf 1.000 $</p>
+      <p className="text-xs text-white/45">Startgebot + Marge, aufgerundet auf 1.000 $</p>
     </div>
   );
 }
@@ -128,6 +139,8 @@ export interface UnitDraft {
   plate: string;
   tuning: Tuning;
   usedPurchase: boolean;
+  /** Vans only: the unit has the panel (sold Nur Gewerbe). */
+  panel: boolean;
   /** Börse only: the unit's own margin in percent as typed (22.5). */
   margin: number | null;
 }
@@ -135,12 +148,14 @@ export type UnitErrors = Partial<Record<'cost' | 'plate' | 'margin', string>>;
 
 export function validateUnit(d: UnitDraft, exchange: boolean): UnitErrors {
   const errors: UnitErrors = {};
-  if (d.cost === null) errors.cost = 'Bitte einen EK eingeben.';
-  else if (d.cost < 0) errors.cost = 'Der EK darf nicht negativ sein.';
+  // A Börse unit's purchase price is its Startgebot.
+  if (d.cost === null) errors.cost = exchange ? 'Bitte das Startgebot eingeben.' : 'Bitte einen EK eingeben.';
+  else if (d.cost < 0)
+    errors.cost = exchange ? 'Das Startgebot darf nicht negativ sein.' : 'Der EK darf nicht negativ sein.';
   if (!d.plate.trim()) errors.plate = 'Bitte das Kennzeichen angeben.';
   if (exchange) {
     if (d.margin === null) errors.margin = 'Bitte eine Marge angeben.';
-    else if (d.margin < 0) errors.margin = 'Der VK liegt unter dem EK.';
+    else if (d.margin < 0) errors.margin = 'Der VK liegt unter dem Startgebot.';
     else if (d.margin > 1000) errors.margin = 'Höchstens 1.000 %.';
   }
   return errors;
@@ -154,11 +169,12 @@ export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
   tuning: d.tuning,
   margin: exchange ? Math.round(d.margin! * 10) : undefined,
   usedPurchase: d.usedPurchase,
+  panel: d.panel,
 });
 
 /**
- * EK, Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
- * other units show the VK `preview` the model's rules give.
+ * EK (Börse: Startgebot), Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
+ * other units show the VK `preview` the model's rules give. Vans add the "mit Panel" checkbox.
  */
 export function UnitFields({
   draft,
@@ -169,6 +185,7 @@ export function UnitFields({
   previewHint,
   costLabel,
   costHint,
+  van = false,
 }: {
   draft: UnitDraft;
   set: <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => void;
@@ -178,6 +195,8 @@ export function UnitFields({
   previewHint?: string;
   costLabel: string;
   costHint?: string;
+  /** The car is a van: the unit may come "mit Panel". */
+  van?: boolean;
 }) {
   return (
     <>
@@ -224,6 +243,11 @@ export function UnitFields({
           error={errors.margin}
           onMarginChange={(m) => set('margin', m)}
         />
+      )}
+      {van && (
+        <Checkbox checked={draft.panel} onCheckedChange={(c) => set('panel', c)} name="panel">
+          mit Panel <span className="text-white/45">(nur Gewerbe, Privat nur als Ausnahme)</span>
+        </Checkbox>
       )}
     </>
   );

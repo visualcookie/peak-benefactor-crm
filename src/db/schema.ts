@@ -1,5 +1,12 @@
 import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { ACTIVITY_AREAS, CONTACT_CHANNELS, CONTACT_OUTCOMES, TUNINGS, WISH_STATUSES } from '../domain/rules.js';
+import {
+  ACTIVITY_AREAS,
+  CONTACT_CHANNELS,
+  CONTACT_OUTCOMES,
+  SALE_TO,
+  TUNINGS,
+  WISH_STATUSES,
+} from '../domain/rules.js';
 
 // Money is stored as whole dollars. Dates are ISO strings, expiry times are epoch ms.
 // Migrations are generated from this file: npm run db:generate.
@@ -61,6 +68,10 @@ export const cars = sqliteTable('cars', {
   margin: integer('margin').notNull().default(0),
   businessPrice: integer('business_price'),
   note: text('note').notNull().default(''),
+  /** A Benefactor van (Jogger, Imperial, Läufer): its own display group for sellers, see carGroup in domain/rules.ts. */
+  van: integer('van', { mode: 'boolean' }).notNull().default(false),
+  /** Who may buy it: 'all' (Privat + Gewerbe) or 'business' (Nur Gewerbe; Privat only as an approved exception). */
+  saleTo: text('sale_to', { enum: SALE_TO }).notNull().default('all'),
   // File name in IMAGES_DIR/cars, null = no picture.
   image: text('image'),
   /** Removed from the list (ISO). The row stays so that sales keep their car; null = in the list. */
@@ -122,6 +133,8 @@ export const showroomUnits = sqliteTable('showroom_units', {
   margin: integer('margin'),
   // Bought second-hand (Ankauf).
   usedPurchase: integer('used_purchase', { mode: 'boolean' }).notNull().default(false),
+  /** A van "mit Panel": sold like a 'business' car (Nur Gewerbe). */
+  panel: integer('panel', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** A customer. The name identifies them (on the server a character name is unique); nameKey is it trimmed and lower-case. */

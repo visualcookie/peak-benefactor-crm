@@ -4,6 +4,42 @@ export type Category = 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchan
 /** Sondermodelle and Börsenfahrzeuge are sold from showroom units only, never ordered. */
 export const unitOnly = (category: Category) => category === 'special' || category === 'exchange';
 
+/**
+ * What sellers see instead of the category: Kernmodell, Gehoben and Topmodell only matter for the weekly quota,
+ * so they are one "Sortiment". Vans (any category but Börse) are a group of their own; Börse stays Börse.
+ */
+export const CAR_GROUPS = ['sortiment', 'van', 'special', 'exchange'] as const;
+export type CarGroup = (typeof CAR_GROUPS)[number];
+export function carGroup(c: { category: Category; van: boolean }): CarGroup {
+  if (c.category === 'exchange') return 'exchange';
+  if (c.van) return 'van';
+  return c.category === 'special' ? 'special' : 'sortiment';
+}
+
+/**
+ * The Benefactor vans (Jogger, Imperial, Läufer): the default van flag of a newly imported car, the same rule
+ * as migration 0018. Maker case-insensitive; "Laufer" covers a name written without the umlaut.
+ */
+export const benefactorVan = (maker: string, name: string) =>
+  maker.trim().toLowerCase() === 'benefactor' && /^(jogger|imperial|läufer|laufer)/i.test(name.trim());
+
+/** Who a car may be sold to: 'all' = Privat + Gewerbe, 'business' = Nur Gewerbe (Privat only as an approved exception). */
+export const SALE_TO = ['all', 'business'] as const;
+export type SaleTo = (typeof SALE_TO)[number];
+export const SALE_TO_LABEL: Record<SaleTo, string> = { all: 'Privat + Gewerbe', business: 'Nur Gewerbe' };
+/** A sale is Nur Gewerbe when the car is, or when it sells a unit "mit Panel". */
+export const businessOnly = (car: { saleTo: SaleTo }, unit?: { panel: boolean } | null) =>
+  car.saleTo === 'business' || Boolean(unit?.panel);
+export const EXCEPTION_REASON_MAX = 300;
+export const EXCEPTION_REASON_MISSING = 'Bitte den Grund für die Ausnahme angeben.';
+const EXCEPTION_PREFIX = 'Privatverkauf trotz „Nur Gewerbe“: ';
+export const exceptionApprovalReason = (reason: string) => `${EXCEPTION_PREFIX}${reason.trim()}`;
+/** The Grund of a stored approval reason (the exception comes last, see checkSale); null without one. */
+export function exceptionReasonOf(approvalReason: string): string | null {
+  const at = approvalReason.indexOf(EXCEPTION_PREFIX);
+  return at < 0 ? null : approvalReason.slice(at + EXCEPTION_PREFIX.length);
+}
+
 export const TUNINGS = ['stock', 'stage1', 'stage2', 'stage3', 'stage4'] as const;
 export type Tuning = (typeof TUNINGS)[number];
 
@@ -182,6 +218,10 @@ export interface SaleCheck {
   costPrice: number;
   /** The car is a Sondermodell or Börsenfahrzeug: only a unit can be sold. */
   unitOnly: boolean;
+  /** Nur Gewerbe (car or panel unit, see businessOnly): without the business price it is an exception. */
+  businessOnly?: boolean;
+  /** Why a Nur-Gewerbe car goes to a private customer; required for that exception. */
+  exceptionReason?: string;
 }
 
 export function checkSale(
@@ -192,6 +232,9 @@ export function checkSale(
   if (c.businessPrice && !c.licenceShown) return { ok: false, error: 'Gewerbeschein muss vorgezeigt werden.' };
 
   if (c.unitOnly && !c.sellsShowroomUnit) return { ok: false, error: 'Nur als Aussteller verfügbar.' };
+  const exception = Boolean(c.businessOnly) && !c.businessPrice;
+  const exceptionReason = (c.exceptionReason ?? '').trim();
+  if (exception && !exceptionReason) return { ok: false, error: EXCEPTION_REASON_MISSING };
 
   const fromQuota = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft > 0;
   // Lagerfahrzeuge can be ordered without quota, also outside the weekly catalogue.
@@ -205,6 +248,8 @@ export function checkSale(
 
   const reasons: string[] = [];
   if (c.salePrice <= c.listPrice * (1 - DISCOUNT_APPROVAL_FROM)) reasons.push('Rabatt ab 10 %');
+  // Last, so that exceptionReasonOf finds the Grund (it may contain commas).
+  if (exception) reasons.push(exceptionApprovalReason(exceptionReason));
   const approval: Approval = reasons.length === 0 ? 'none' : c.isManagement ? 'approved' : 'pending';
   return { ok: true, fromQuota, restock, approval, reasons };
 }
@@ -293,6 +338,13 @@ export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
   port: 'Am Hafen',
   dealer: 'Am Autohaus',
   delivered: 'Ausgeliefert',
+};
+export const TUNING_LABEL: Record<Tuning, string> = {
+  stock: 'Serie',
+  stage1: 'Stufe 1',
+  stage2: 'Stufe 2',
+  stage3: 'Stufe 3',
+  stage4: 'Stufe 4',
 };
 export const WISH_STATUS_LABEL: Record<WishStatus, string> = {
   open: 'Offen',

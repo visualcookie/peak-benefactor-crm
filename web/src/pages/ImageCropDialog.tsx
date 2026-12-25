@@ -69,10 +69,11 @@ export function ImageCropDialog({
   const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
-  // Load the picked file; revoke the object URL when it changes or the dialog closes.
+  // Load the picked file; revoke the object URL when it changes. Closing keeps the picture, so the
+  // dialog fades out with it instead of with "Lädt …" (the caller keeps `file` until the next one).
   // biome-ignore lint/correctness/useExhaustiveDependencies: onClose may change on every render
   useEffect(() => {
-    if (!open || !file) return;
+    if (!file) return;
     const objectUrl = URL.createObjectURL(file);
     let current = true;
     setUrl(objectUrl);
@@ -95,7 +96,7 @@ export function ImageCropDialog({
       setUrl(null);
       setImage(null);
     };
-  }, [open, file]);
+  }, [file]);
 
   // Track the frame's on-screen width (the dialog may be resized).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the frame mounts once the image is loaded
