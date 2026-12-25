@@ -3,6 +3,8 @@ import { Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Loading } from '../ui/display.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { MenuIcon } from '../ui/icons.ts';
 import { Sidebar, SidebarToggle } from './Sidebar.tsx';
 
 const SIDEBAR_KEY = 'sidebar';
@@ -36,10 +38,11 @@ export function AppLayout() {
       <div className="sticky top-0 z-30 flex items-center gap-3 border-b border-white/10 bg-ink/90 px-4 py-3 backdrop-blur lg:hidden">
         <Dialog.Root open={menuOpen} onOpenChange={(o) => setMenuOpen(o)}>
           <Dialog.Trigger
-            className="rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/80"
+            className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/80"
             aria-label="Menü öffnen"
           >
-            ☰ Menü
+            <Icon icon={MenuIcon} />
+            Menü
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/60 transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />

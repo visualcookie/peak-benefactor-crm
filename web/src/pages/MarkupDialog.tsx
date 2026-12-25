@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { Button } from '../ui/Button.tsx';
 import { NumberField } from '../ui/fields.tsx';
+import { CheckIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';
 
 /** Edits the shop-wide Katalogaufschlag (stored in tenths of a percent). */
@@ -41,7 +42,7 @@ export function MarkupDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Abbrechen
           </Button>
-          <Button onClick={save} disabled={busy || invalid}>
+          <Button icon={CheckIcon} onClick={save} disabled={busy || invalid}>
             Speichern
           </Button>
         </>

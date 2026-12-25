@@ -2,6 +2,8 @@ import { unitOnly } from '../../../src/domain/rules.ts';
 import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { CATEGORY, money } from '../lib/format.ts';
 import { Badge, CarImage } from '../ui/display.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { ShowroomIcon } from '../ui/icons.ts';
 import { AnkaufTag, soldOut, UnitTags, unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
 /** In this week's catalogue with quota left (for Sondermodell/Börse cars: with a free unit). */
@@ -34,7 +36,10 @@ export function CarBadges({ car }: { car: CatalogCar }) {
       {!only && car.inWeek && car.quotaLeft === 0 && !car.restock && <Badge>Kontingent erschöpft</Badge>}
       {soldOut(car) && <Badge>Ausverkauft</Badge>}
       {units > 0 && (
-        <Badge tone="green">{only ? `${units} frei` : <>Aussteller vor Ort{units > 1 && ` · ${units}`}</>}</Badge>
+        <Badge tone="green">
+          <Icon icon={ShowroomIcon} size={12} />
+          {only ? `${units} frei` : <>Aussteller vor Ort{units > 1 && ` · ${units}`}</>}
+        </Badge>
       )}
       {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
       {onRequest(car) && <Badge>Auf Anfrage</Badge>}

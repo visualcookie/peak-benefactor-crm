@@ -6,6 +6,7 @@ import { APPROVAL, date, money } from '../lib/format.ts';
 import { deliveryDue } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge } from '../ui/display.tsx';
+import { CancelIcon, CheckIcon, DeleteIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { row, table, td, th } from '../ui/styles.ts';
 import { isClosed, SaleStatusCell } from './SaleStatus.tsx';
@@ -159,16 +160,22 @@ export function SalesTable({
                     <div className="flex justify-end gap-1.5">
                       {s.approval === 'pending' && (
                         <>
-                          <Button size="sm" disabled={busy} onClick={() => decide(s, 'approved')}>
+                          <Button size="sm" icon={CheckIcon} disabled={busy} onClick={() => decide(s, 'approved')}>
                             Freigeben
                           </Button>
-                          <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(s, 'rejected')}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            icon={CancelIcon}
+                            disabled={busy}
+                            onClick={() => decide(s, 'rejected')}
+                          >
                             Ablehnen
                           </Button>
                         </>
                       )}
                       {!s.payoutId && (
-                        <Button size="sm" variant="danger" disabled={busy} onClick={() => remove(s)}>
+                        <Button size="sm" variant="danger" icon={DeleteIcon} disabled={busy} onClick={() => remove(s)}>
                           Löschen
                         </Button>
                       )}

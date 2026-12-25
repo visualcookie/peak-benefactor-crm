@@ -2,6 +2,8 @@ import { Field } from '@base-ui/react/field';
 import { NumberField as BaseNumberField } from '@base-ui/react/number-field';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import type { InputHTMLAttributes, ReactNode } from 'react';
+import { Icon } from './Icon.tsx';
+import { CheckIcon, ChevronDownIcon, SearchIcon } from './icons.ts';
 import { input, label as labelClass } from './styles.ts';
 
 interface FieldProps {
@@ -151,7 +153,9 @@ export function Select<T extends string>({
           className={`${input} flex items-center justify-between text-left data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60`}
         >
           <BaseSelect.Value />
-          <BaseSelect.Icon className="text-white/40">▾</BaseSelect.Icon>
+          <BaseSelect.Icon className="text-white/40">
+            <Icon icon={ChevronDownIcon} size={14} />
+          </BaseSelect.Icon>
         </BaseSelect.Trigger>
         <BaseSelect.Portal>
           <BaseSelect.Positioner sideOffset={4} className="z-50 outline-none">
@@ -163,7 +167,9 @@ export function Select<T extends string>({
                     value={o.value}
                     className="flex cursor-default items-center gap-2 rounded-[3px] px-3 py-2 text-sm text-white/80 outline-none select-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white"
                   >
-                    <BaseSelect.ItemIndicator className="w-3 text-gold">✓</BaseSelect.ItemIndicator>
+                    <BaseSelect.ItemIndicator className="w-3 text-gold">
+                      <Icon icon={CheckIcon} size={12} />
+                    </BaseSelect.ItemIndicator>
                     <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
                   </BaseSelect.Item>
                 ))}
@@ -176,7 +182,17 @@ export function Select<T extends string>({
   );
 }
 
-/** Search box without a label, for list headers. */
+/** Magnifier at the left of a search input that has `pl-9`. */
+export function SearchMark() {
+  return <Icon icon={SearchIcon} className="pointer-events-none absolute inset-y-0 left-3 my-auto text-white/35" />;
+}
+
+/** Search box without a label, for list headers. `className` sizes the box. */
 export function SearchInput({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input type="search" placeholder="Suchen…" {...props} className={`${input} ${className}`} />;
+  return (
+    <div className={`relative ${className}`}>
+      <SearchMark />
+      <input type="search" placeholder="Suchen…" {...props} className={`${input} pl-9`} />
+    </div>
+  );
 }

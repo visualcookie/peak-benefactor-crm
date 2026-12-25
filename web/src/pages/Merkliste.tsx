@@ -6,6 +6,8 @@ import { useSession } from '../lib/session.tsx';
 import { carDueText, dueCount } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { AddIcon, PhoneIcon, WishIcon } from '../ui/icons.ts';
 import { panel, row, table, td, th } from '../ui/styles.ts';
 import { ContactDialog } from './ContactDialog.tsx';
 import { WishDialog } from './WishDialog.tsx';
@@ -31,7 +33,10 @@ function DueCard({
         <button type="button" onClick={onOpen} className="truncate text-left font-semibold text-white hover:text-gold">
           {wish.customerName}
         </button>
-        <p className="text-sm text-white/60">{wish.phone || 'Keine Telefonnummer'}</p>
+        <p className="flex items-center gap-1.5 text-sm text-white/60">
+          <Icon icon={PhoneIcon} size={14} className="text-white/40" />
+          {wish.phone || 'Keine Telefonnummer'}
+        </p>
       </div>
       <div className="flex flex-col gap-0.5">
         <p className="text-sm text-white/85">{car.name}</p>
@@ -73,7 +78,11 @@ export function Merkliste() {
       <PageHeader
         title="Merkliste"
         subtitle={data ? `${entries.filter((w) => w.open).length} offen, ${dueCount(data)} jetzt anrufen` : undefined}
-        actions={<Button onClick={() => setEditing('new')}>Neuer Eintrag</Button>}
+        actions={
+          <Button icon={AddIcon} onClick={() => setEditing('new')}>
+            Neuer Eintrag
+          </Button>
+        }
       />
 
       <div className="mb-6 flex flex-wrap items-center gap-4">
@@ -118,8 +127,12 @@ export function Merkliste() {
             <section>
               {due.length > 0 && <h2 className="mb-3 font-display text-2xl">Alle Einträge</h2>}
               {shown.length === 0 ? (
-                <Empty text={entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.'}>
-                  {!entries.length && <Button onClick={() => setEditing('new')}>Neuer Eintrag</Button>}
+                <Empty text={entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.'} icon={WishIcon}>
+                  {!entries.length && (
+                    <Button icon={AddIcon} onClick={() => setEditing('new')}>
+                      Neuer Eintrag
+                    </Button>
+                  )}
                 </Empty>
               ) : (
                 <div className={`${panel} overflow-x-auto`}>
@@ -179,7 +192,7 @@ export function Merkliste() {
           <aside>
             <h2 className="mb-3 font-display text-2xl">Meistgesucht</h2>
             {data.mostWanted.length === 0 ? (
-              <Empty text="Noch keine offenen Wünsche." />
+              <Empty text="Noch keine offenen Wünsche." icon={WishIcon} />
             ) : (
               <ol className={`${panel} divide-y divide-white/[0.06]`}>
                 {data.mostWanted.slice(0, 10).map((m) => (

@@ -8,6 +8,8 @@ import { Button } from '../ui/Button.tsx';
 import { TextField } from '../ui/fields.tsx';
 import { PriceFields } from './PriceFields.tsx';
 import { discountPercent } from '../../../src/domain/rules.ts';
+import { Icon } from '../ui/Icon.tsx';
+import { CheckIcon, ExtendIcon, ForwardIcon } from '../ui/icons.ts';
 import { Dialog, useAct, useConfirm } from '../ui/overlays.tsx';
 
 /** The action that moves a sale on: what just happened, not where the car goes. */
@@ -173,15 +175,15 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
                 </>
               )}
               {next && !blocked && (
-                <Button className="mt-4 w-full justify-center" onClick={forward}>
-                  → {ACTION[sale.status]}
+                <Button className="mt-4 w-full justify-center" icon={ForwardIcon} onClick={forward}>
+                  {ACTION[sale.status]}
                 </Button>
               )}
               {!next && <p className="mt-4 text-center text-xs text-emerald-300/80">Beim Kunden – abgeschlossen.</p>}
               {management && reserved && !closed && sale.reservedUntil && (
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-white/50">
                   <span>Bis {dateTime(sale.reservedUntil)}</span>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void extend()}>
+                  <Button size="sm" variant="ghost" icon={ExtendIcon} disabled={busy} onClick={() => void extend()}>
                     +48 h
                   </Button>
                 </div>
@@ -265,7 +267,9 @@ function Step({
 }) {
   const marker = {
     done: (
-      <span className="flex size-5 items-center justify-center rounded-full bg-gold/20 text-[10px] text-gold">✓</span>
+      <span className="flex size-5 items-center justify-center rounded-full bg-gold/20 text-gold">
+        <Icon icon={CheckIcon} size={12} />
+      </span>
     ),
     current: (
       <span className="flex size-5 items-center justify-center rounded-full border-2 border-gold">

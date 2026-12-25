@@ -5,6 +5,7 @@ import { useSessionState } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState } from '../ui/display.tsx';
 import { TextField } from '../ui/fields.tsx';
+import { LoginIcon, SendLinkIcon } from '../ui/icons.ts';
 
 /** The emailed link is APP_URL/#token=… . A click is required, so mail scanners cannot use it up. */
 const tokenFromHash = () => new URLSearchParams(location.hash.slice(1)).get('token');
@@ -68,7 +69,7 @@ export function Login() {
           {token ? (
             <>
               <p className="mb-5 text-sm text-white/70">Dein Anmeldelink ist bereit.</p>
-              <Button className="w-full" onClick={redeem} disabled={busy}>
+              <Button className="w-full" icon={LoginIcon} onClick={redeem} disabled={busy}>
                 Anmelden
               </Button>
             </>
@@ -87,7 +88,7 @@ export function Login() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
-              <Button type="submit" className="w-full" disabled={busy}>
+              <Button type="submit" className="w-full" icon={SendLinkIcon} disabled={busy}>
                 Anmeldelink senden
               </Button>
             </form>

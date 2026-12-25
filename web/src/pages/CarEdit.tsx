@@ -15,6 +15,8 @@ import { CATEGORY, money, percent } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { NumberField, Select, TextArea, TextField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { AddIcon, CheckIcon, DeleteIcon, ImageUploadIcon, ShowroomIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { label as labelClass, panel } from '../ui/styles.ts';
 import { checkImageFile, ImageCropDialog } from './ImageCropDialog.tsx';
@@ -231,7 +233,12 @@ export function CarEdit() {
           car && (
             <div className="flex gap-1">
               {car.inWeek && <Badge tone="gold">Woche</Badge>}
-              {car.units.length > 0 && <Badge tone="blue">Aussteller ×{car.units.length}</Badge>}
+              {car.units.length > 0 && (
+                <Badge tone="blue">
+                  <Icon icon={ShowroomIcon} size={12} />
+                  Aussteller ×{car.units.length}
+                </Badge>
+              )}
             </div>
           )
         }
@@ -369,14 +376,20 @@ export function CarEdit() {
 
             <div className="mt-5 flex justify-end gap-2">
               {car && (
-                <Button variant="danger" onClick={() => void remove()} disabled={saving} className="mr-auto">
+                <Button
+                  variant="danger"
+                  icon={DeleteIcon}
+                  onClick={() => void remove()}
+                  disabled={saving}
+                  className="mr-auto"
+                >
                   Fahrzeug entfernen
                 </Button>
               )}
               <Button variant="ghost" onClick={() => navigate('/fahrzeuge')}>
                 Zurück
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" icon={isNew ? AddIcon : CheckIcon} disabled={saving}>
                 {saving ? 'Speichert …' : isNew ? 'Anlegen' : 'Speichern'}
               </Button>
             </div>
@@ -452,11 +465,17 @@ function PictureArea({ car }: { car: CatalogCar }) {
         Klicken oder ein Bild hierher ziehen (WebP, JPEG oder PNG, max. 8 MB).
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => input.current?.click()} disabled={busy}>
+        <Button
+          variant="outline"
+          size="sm"
+          icon={ImageUploadIcon}
+          onClick={() => input.current?.click()}
+          disabled={busy}
+        >
           Bild ersetzen
         </Button>
         {car.imageUrl && (
-          <Button variant="danger" size="sm" onClick={() => void remove()} disabled={busy}>
+          <Button variant="danger" size="sm" icon={DeleteIcon} onClick={() => void remove()} disabled={busy}>
             Bild entfernen
           </Button>
         )}

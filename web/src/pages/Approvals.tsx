@@ -3,6 +3,7 @@ import { api, useApi, type CatalogCar, type Sale } from '../lib/api.ts';
 import { date, dateTime, money, percent, timeLeft } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
+import { ApprovalIcon, CancelIcon, CheckIcon, ExtendIcon } from '../ui/icons.ts';
 import { useAct } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
 
@@ -43,7 +44,7 @@ export function Approvals() {
       ) : sales.loading ? (
         <Loading />
       ) : pending.length === 0 ? (
-        <Empty text="Keine offenen Freigaben." />
+        <Empty text="Keine offenen Freigaben." icon={ApprovalIcon} />
       ) : (
         <ul className="flex flex-col gap-4">
           {pending.map((s) => {
@@ -121,13 +122,13 @@ export function Approvals() {
                   {s.note && <p className="text-sm text-white/50">Notiz: {s.note}</p>}
 
                   <div className="mt-auto flex justify-end gap-2">
-                    <Button variant="ghost" disabled={busy} onClick={() => extend(s)}>
+                    <Button variant="ghost" icon={ExtendIcon} disabled={busy} onClick={() => extend(s)}>
                       +48 h
                     </Button>
-                    <Button variant="outline" disabled={busy} onClick={() => decide(s, 'rejected')}>
+                    <Button variant="outline" icon={CancelIcon} disabled={busy} onClick={() => decide(s, 'rejected')}>
                       Ablehnen
                     </Button>
-                    <Button disabled={busy} onClick={() => decide(s, 'approved')}>
+                    <Button icon={CheckIcon} disabled={busy} onClick={() => decide(s, 'approved')}>
                       Freigeben
                     </Button>
                   </div>
@@ -166,7 +167,7 @@ export function Approvals() {
                   >
                     noch {left ?? '0 min'}
                   </span>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => extend(s)}>
+                  <Button size="sm" variant="outline" icon={ExtendIcon} disabled={busy} onClick={() => extend(s)}>
                     +48 h
                   </Button>
                 </li>

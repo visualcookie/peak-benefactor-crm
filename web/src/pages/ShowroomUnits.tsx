@@ -4,6 +4,7 @@ import { api, type CatalogCar } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox, Empty } from '../ui/display.tsx';
+import { AddIcon, DeleteIcon, ShowroomIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
 import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type UnitErrors } from './UnitParts.tsx';
@@ -70,7 +71,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
           </p>
         </div>
         {!adding && (
-          <Button variant="outline" size="sm" onClick={startAdding}>
+          <Button variant="outline" size="sm" icon={AddIcon} onClick={startAdding}>
             Aussteller hinzufügen
           </Button>
         )}
@@ -102,7 +103,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
             <Button variant="ghost" onClick={() => setAdding(false)} disabled={busy}>
               Abbrechen
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" icon={AddIcon} disabled={busy}>
               Hinzufügen
             </Button>
           </div>
@@ -110,7 +111,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
       )}
 
       {car.units.length === 0 ? (
-        <Empty text="Kein freier Aussteller." />
+        <Empty text="Kein freier Aussteller." icon={ShowroomIcon} />
       ) : (
         <ul className="divide-y divide-white/[0.06]">
           {car.units.map((unit) => (
@@ -131,6 +132,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
                 <Button
                   variant="danger"
                   size="sm"
+                  icon={DeleteIcon}
                   disabled={busy}
                   onClick={() => void remove(unit.id, unit.plate || `vom ${date(unit.boughtAt)}`)}
                 >

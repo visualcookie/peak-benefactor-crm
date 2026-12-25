@@ -6,6 +6,8 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { addWeeks, inWeek } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, Switch } from '../ui/display.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { NextIcon, PreviousIcon, SellIcon } from '../ui/icons.ts';
 import { label, panel } from '../ui/styles.ts';
 import { isClosed } from './SaleStatus.tsx';
 import { SalesTable } from './SalesTable.tsx';
@@ -74,13 +76,13 @@ export function SalesOverview({ highlightId }: { highlightId?: number }) {
         </Switch>
         <div className="ml-auto flex items-center gap-2">
           <button type="button" className={arrow} aria-label="Woche zurück" onClick={() => setOffset((o) => o - 1)}>
-            ‹
+            <Icon icon={PreviousIcon} />
           </button>
           <span className="min-w-[13rem] text-center text-sm tabular-nums text-white/80">
             KW {isoWeek(week)} · {weekRange(week)}
           </span>
           <button type="button" className={arrow} aria-label="Woche vor" onClick={() => setOffset((o) => o + 1)}>
-            ›
+            <Icon icon={NextIcon} />
           </button>
         </div>
         {!isCurrent && (
@@ -105,7 +107,7 @@ export function SalesOverview({ highlightId }: { highlightId?: number }) {
             </section>
           )}
           {shown.length === 0 ? (
-            <Empty text="Keine Verkäufe in dieser Woche." />
+            <Empty text="Keine Verkäufe in dieser Woche." icon={SellIcon} />
           ) : (
             <section className={panel}>
               <SalesTable sales={shown} management={management} highlightId={highlightId} />

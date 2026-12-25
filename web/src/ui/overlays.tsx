@@ -4,6 +4,8 @@ import { Toast } from '@base-ui/react/toast';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { refresh } from '../lib/api.ts';
 import { Button } from './Button.tsx';
+import { Icon } from './Icon.tsx';
+import { CloseIcon, ErrorIcon, SuccessIcon } from './icons.ts';
 
 const backdrop =
   'fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0';
@@ -119,12 +121,14 @@ function ToastList() {
       toast={t}
       className="flex items-start gap-3 rounded-[4px] border border-white/12 bg-panel px-4 py-3 shadow-xl shadow-black/50 transition data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0"
     >
-      <span className={t.type === 'error' ? 'mt-0.5 text-red-300' : 'mt-0.5 text-gold'}>
-        {t.type === 'error' ? '!' : '✓'}
-      </span>
+      <Icon
+        icon={t.type === 'error' ? ErrorIcon : SuccessIcon}
+        size={18}
+        className={t.type === 'error' ? 'text-red-300' : 'text-gold'}
+      />
       <Toast.Title className="flex-1 text-sm text-white/90" />
-      <Toast.Close className="text-white/40 hover:text-white" aria-label="Schließen">
-        ×
+      <Toast.Close className="text-white/40 hover:text-white" aria-label="Schließen" title="Schließen">
+        <Icon icon={CloseIcon} size={16} />
       </Toast.Close>
     </Toast.Root>
   ));

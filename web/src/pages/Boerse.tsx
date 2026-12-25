@@ -5,6 +5,7 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
+import { AddIcon, ExchangeIcon, SearchIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';
 import { panel, row, table, td, th } from '../ui/styles.ts';
 import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type UnitErrors } from './UnitParts.tsx';
@@ -54,7 +55,7 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Abbrechen
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" icon={AddIcon} disabled={busy}>
             Hinzufügen
           </Button>
         </div>
@@ -113,7 +114,10 @@ export function Boerse() {
       ) : loading || !data ? (
         <Loading />
       ) : shown.length === 0 ? (
-        <Empty text={text || filter === 'available' ? 'Keine Treffer.' : 'Keine Börsenmodelle vorhanden.'} />
+        <Empty
+          text={text || filter === 'available' ? 'Keine Treffer.' : 'Keine Börsenmodelle vorhanden.'}
+          icon={text || filter === 'available' ? SearchIcon : ExchangeIcon}
+        />
       ) : (
         <section className={`${panel} overflow-x-auto`}>
           <table className={table}>
@@ -165,7 +169,7 @@ export function Boerse() {
                   </td>
                   {management && (
                     <td className={`${td} text-right`}>
-                      <Button variant="outline" size="sm" onClick={() => setBuying(car.id)}>
+                      <Button variant="outline" size="sm" icon={ExchangeIcon} onClick={() => setBuying(car.id)}>
                         Ersteigert
                       </Button>
                     </td>

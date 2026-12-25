@@ -6,6 +6,8 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { InviteIcon, LockIcon, PhoneIcon, TeamIcon, UnlockIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
 
@@ -67,7 +69,7 @@ export function Team() {
             autoComplete="off"
           />
           <Select label="Rolle" value={role} onValueChange={setRole} options={ROLE_OPTIONS} />
-          <Button type="submit" disabled={invite.busy || !name.trim() || !email.trim()}>
+          <Button type="submit" icon={InviteIcon} disabled={invite.busy || !name.trim() || !email.trim()}>
             Einladen
           </Button>
         </form>
@@ -78,7 +80,7 @@ export function Team() {
       ) : loading || !data ? (
         <Loading />
       ) : data.length === 0 ? (
-        <Empty text="Noch niemand im Team." />
+        <Empty text="Noch niemand im Team." icon={TeamIcon} />
       ) : (
         <ul className={`${panel} divide-y divide-white/[0.06]`}>
           {data.map((u) => {
@@ -101,7 +103,11 @@ export function Team() {
                   {management && u.email && <p className="truncate text-xs text-white/45">{u.email}</p>}
                 </div>
                 {u.phone ? (
-                  <a href={`tel:${u.phone}`} className="tabular-nums text-sm text-white/70 hover:text-gold">
+                  <a
+                    href={`tel:${u.phone}`}
+                    className="inline-flex items-center gap-1.5 tabular-nums text-sm text-white/70 hover:text-gold"
+                  >
+                    <Icon icon={PhoneIcon} size={14} className="text-white/40" />
                     {u.phone}
                   </a>
                 ) : (
@@ -113,6 +119,7 @@ export function Team() {
                   <Button
                     size="sm"
                     variant={active ? 'danger' : 'outline'}
+                    icon={active ? LockIcon : UnlockIcon}
                     disabled={lock.busy}
                     onClick={() => toggle(u)}
                   >

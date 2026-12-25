@@ -8,6 +8,8 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { AddIcon, CarIcon, DeleteIcon, SearchIcon, ShowroomIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { row, table, td, th } from '../ui/styles.ts';
 import { MarkupDialog } from './MarkupDialog.tsx';
@@ -115,7 +117,13 @@ export function Cars() {
             'Das ganze Sortiment. EK und Marge sind intern: nicht an Kunden weitergeben.'
           )
         }
-        actions={management && <Button onClick={() => navigate('/fahrzeuge/neu')}>Neues Fahrzeug</Button>}
+        actions={
+          management && (
+            <Button icon={AddIcon} onClick={() => navigate('/fahrzeuge/neu')}>
+              Neues Fahrzeug
+            </Button>
+          )
+        }
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -135,11 +143,15 @@ export function Cars() {
       ) : loading ? (
         <Loading />
       ) : !cars?.length ? (
-        <Empty text="Noch keine Fahrzeuge.">
-          {management && <Button onClick={() => navigate('/fahrzeuge/neu')}>Neues Fahrzeug</Button>}
+        <Empty text="Noch keine Fahrzeuge." icon={CarIcon}>
+          {management && (
+            <Button icon={AddIcon} onClick={() => navigate('/fahrzeuge/neu')}>
+              Neues Fahrzeug
+            </Button>
+          )}
         </Empty>
       ) : !shown.length ? (
-        <Empty text="Keine Treffer." />
+        <Empty text="Keine Treffer." icon={SearchIcon} />
       ) : (
         <div className="overflow-x-auto">
           <table className={table}>
@@ -194,7 +206,12 @@ export function Cars() {
                     {(car.inWeek || car.units.length > 0) && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {car.inWeek && <Badge tone="gold">Woche</Badge>}
-                        {car.units.length > 0 && <Badge tone="blue">Aussteller ×{car.units.length}</Badge>}
+                        {car.units.length > 0 && (
+                          <Badge tone="blue">
+                            <Icon icon={ShowroomIcon} size={12} />
+                            Aussteller ×{car.units.length}
+                          </Badge>
+                        )}
                         {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
                       </div>
                     )}
@@ -236,8 +253,9 @@ export function Cars() {
                           e.stopPropagation();
                           void remove(car);
                         }}
-                        className="rounded-full px-2.5 py-1 text-xs text-white/40 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:text-red-300 disabled:opacity-40"
+                        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-white/40 transition hover:bg-red-500/10 hover:text-red-300 focus-visible:text-red-300 disabled:opacity-40"
                       >
+                        <Icon icon={DeleteIcon} size={14} />
                         Entfernen
                       </button>
                     </td>

@@ -10,6 +10,8 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Checkbox, Empty, Loading, Switch } from '../ui/display.tsx';
 import { TextArea, TextField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { CarIcon, CheckIcon, CloseIcon } from '../ui/icons.ts';
 import { toast, useAct } from '../ui/overlays.tsx';
 import { PriceFields } from './PriceFields.tsx';
 import { CustomerField, nameKey } from './CustomerField.tsx';
@@ -52,19 +54,20 @@ export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
               </Dialog.Title>
               {car && <Dialog.Description className="text-sm text-white/50">{car.maker}</Dialog.Description>}
             </div>
-            <Dialog.Close className="mt-1 shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-xs text-white/75 transition hover:border-white/35 hover:text-white">
+            <Dialog.Close className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs text-white/75 transition hover:border-white/35 hover:text-white">
+              <Icon icon={CloseIcon} size={14} />
               Schließen <span className="ml-1 text-white/35">Esc</span>
             </Dialog.Close>
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-5">
             {car && soldOut(car) ? (
-              <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." />
+              <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." icon={CarIcon} />
             ) : car ? (
               <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} />
             ) : loading ? (
               <Loading />
             ) : (
-              <Empty text="Dieses Fahrzeug ist nicht verfügbar." />
+              <Empty text="Dieses Fahrzeug ist nicht verfügbar." icon={CarIcon} />
             )}
           </div>
         </Dialog.Popup>
@@ -310,7 +313,7 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
 
       <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-white/10 bg-panel px-5 py-4">
         <Dialog.Close render={<Button variant="ghost" />}>Abbrechen</Dialog.Close>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" icon={CheckIcon} disabled={busy}>
           {busy ? 'Speichert …' : 'Verkauf speichern'}
         </Button>
       </div>
