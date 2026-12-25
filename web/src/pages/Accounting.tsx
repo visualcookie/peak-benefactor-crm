@@ -95,7 +95,10 @@ function Payout({ data }: { data: ProvisionData }) {
                   const other = unit === '$' ? percentText(amount, data.pool) : money(amount);
                   return (
                     <tr key={s.userId} className={row}>
-                      <td className={td}>{s.name}</td>
+                      <td className={td}>
+                        {s.name}
+                        <p className={`text-xs tabular-nums ${s.iban ? 'text-white/60' : 'text-white/35'}`}>{s.iban ? `IBAN ${s.iban}` : 'IBAN fehlt'}</p>
+                      </td>
                       <td className={`${td} text-right tabular-nums`}>{s.count}</td>
                       <td className={`${td} text-right tabular-nums`}>{money(s.revenue)}</td>
                       <td className={`${td} text-right tabular-nums`}>{money(s.profit)}</td>

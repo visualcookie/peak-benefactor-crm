@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Sale } from '../lib/api.ts';
 import { api } from '../lib/api.ts';
 import { APPROVAL, date, money } from '../lib/format.ts';
+import { deliveryDue } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge } from '../ui/display.tsx';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
@@ -10,12 +12,30 @@ import { isClosed, SaleStatusCell } from './SaleStatus.tsx';
 
 const APPROVAL_TONE = { none: 'neutral', pending: 'gold', approved: 'green', rejected: 'red' } as const;
 
-/** Sales as a table. The customer name links to the customer page; the customer page itself hides that column. */
-export function SalesTable({ sales, management, showSeller = true, showCustomer = true, showProfit = false }: {
-  sales: Sale[]; management: boolean; showSeller?: boolean; showCustomer?: boolean; showProfit?: boolean;
+/** YYYY-MM-DD → DD.MM.YYYY */
+const dayText = (day: string) => day.split('-').reverse().join('.');
+
+/**
+ * Sales as a table. The customer name links to the customer page; the customer page itself hides that column.
+ * `highlightId`: a sale just saved; its row pulses gold for about 3 s and is scrolled into view once.
+ */
+export function SalesTable({ sales, management, showSeller = true, showCustomer = true, showProfit = false, highlightId }: {
+  sales: Sale[]; management: boolean; showSeller?: boolean; showCustomer?: boolean; showProfit?: boolean; highlightId?: number;
 }) {
   const { act, busy } = useAct();
   const confirm = useConfirm();
+  const highlighted = useRef<HTMLTableRowElement>(null);
+  const scrolled = useRef<number | undefined>(undefined);
+  /** The highlighted sale whose pulse has run out. */
+  const [faded, setFaded] = useState<number>();
+  // Runs after each render, so it also catches the row appearing once the sales have loaded.
+  useEffect(() => {
+    if (highlightId === undefined || scrolled.current === highlightId || !highlighted.current) return;
+    scrolled.current = highlightId;
+    highlighted.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const id = highlightId;
+    setTimeout(() => setFaded(id), 3000);
+  });
 
   const decide = (s: Sale, approval: 'approved' | 'rejected') =>
     act(() => api(`sales/${s.id}/approval`, 'PATCH', { approval }), approval === 'approved' ? 'Freigegeben.' : 'Abgelehnt.');
@@ -46,8 +66,11 @@ export function SalesTable({ sales, management, showSeller = true, showCustomer 
             // Rejected or run out: faded, the price struck through. The status chip stays clear and usable.
             const closed = isClosed(s);
             const cell = `${td} transition-opacity ${closed ? 'opacity-40 group-hover:opacity-70' : ''}`;
+            const due = deliveryDue(s);
+            const isNew = s.id === highlightId && faded !== highlightId;
             return (
-            <tr key={s.id} className={`${row} group`}>
+            <tr key={s.id} ref={isNew ? highlighted : undefined}
+              className={`${row} group ${isNew ? 'animate-[pulse_1s_ease-in-out_3] bg-gold/15 ring-1 ring-inset ring-gold/60' : ''}`}>
               <td className={`${cell} whitespace-nowrap text-white/60 tabular-nums`}>{date(s.createdAt)}</td>
               {showSeller && <td className={cell}>{s.sellerName}</td>}
               {showCustomer && <td className={cell}>
@@ -67,6 +90,9 @@ export function SalesTable({ sales, management, showSeller = true, showCustomer 
                   </span>
                 )}
                 {s.restock && <span className="ml-2 rounded-full border border-red-400/30 px-1.5 text-[10px] uppercase tracking-wider text-red-200/80">Restock</span>}
+                {/* Ordered from the importer at VK Katalog: delivered within 7 days. */}
+                {s.catalogOrder && <span className="ml-2 rounded-full border border-gold/40 px-1.5 text-[10px] uppercase tracking-wider text-gold/90">Katalog</span>}
+                {due && <div className="text-xs tabular-nums text-white/45">Lieferung bis {dayText(due)}</div>}
               </td>
               <td className={`${cell} whitespace-nowrap text-right tabular-nums ${closed ? 'line-through decoration-white/40' : ''}`}>
                 {money(s.salePrice)}

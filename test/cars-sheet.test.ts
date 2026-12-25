@@ -61,7 +61,7 @@ test('reads cars, maps categories and builds the note', () => {
   ]);
   assert.deepEqual(cars[0], {
     line: 6, name: '811', maker: 'Pfister', klass: 'Supersportwagen', category: 'upscale',
-    costPrice: 130_000, margin: 225, sheetWeekPrice: 160_000, businessPrice: null, note: '2 Sitze', inWeek: false, inShowroom: false,
+    costPrice: 130_000, margin: 225, sheetWeekPrice: 160_000, businessPrice: null, note: '2 Sitze', inWeek: false, inShowroom: false, unitCount: 0, tuning: 'stock',
   });
   assert.equal(cars[1].note, '4 Sitze · 60 kg Kofferraum');
   assert.equal(cars[1].inWeek && cars[1].inShowroom, true);
@@ -104,4 +104,18 @@ test('unreadable rows are listed, not dropped silently', () => {
 test('a file that is not the car list is refused', () => {
   assert.throws(() => readCars(parseCsv('Kunde,Telefon\nMax,555')), /Kopfzeile/);
   assert.throws(() => readCars(parseCsv('Fahrzeug,EK\nPanto,6000')), /Spalten fehlen: Hersteller, Klasse, Kategorie, Marge %/);
+});
+
+test('reads Anzahl and Tuning for week and showroom', () => {
+  const head = HEADER + ',Anzahl';
+  const text = [head,
+    ',A,Obey,Coupe,Kernmodell,2,,,100.000$,10,,,,TRUE,TRUE,,Stufe3,,2',
+    ',B,Obey,Coupe,Kernmodell,2,,,100.000$,10,,,,FALSE,TRUE,,Optik,,',
+    ',C,Obey,Coupe,Kernmodell,2,,,100.000$,10,,,,FALSE,FALSE,,Stufe 4,,',
+  ].join('\n');
+  const { cars, problems } = readCars(parseCsv(text));
+  assert.deepEqual(problems, []);
+  assert.deepEqual(cars.map((c) => [c.inWeek, c.inShowroom, c.unitCount, c.tuning]), [
+    [true, true, 2, 'stage3'], [false, true, 1, 'stock'], [false, false, 0, 'stage4'],
+  ]);
 });

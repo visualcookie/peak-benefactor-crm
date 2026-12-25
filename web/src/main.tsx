@@ -39,6 +39,10 @@ const router = createBrowserRouter([
       { path: 'boerse', element: page(() => import('./pages/Boerse.tsx'), 'Boerse') },
       // The list is for everyone (read-only for salesmen); editing a car is for management.
       { path: 'fahrzeuge', element: page(() => import('./pages/Cars.tsx'), 'Cars') },
+      // Team is a phone list for salesmen; a profile is open to its member and to management.
+      { path: 'team', element: page(() => import('./pages/Team.tsx'), 'Team') },
+      { path: 'team/:id', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
+      { path: 'profil', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
       {
         element: <RequireManagement />,
         children: [
@@ -47,7 +51,6 @@ const router = createBrowserRouter([
           { path: 'fahrzeuge/neu', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
           { path: 'fahrzeuge/:id', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
           { path: 'wochensortiment', element: page(() => import('./pages/Weekly.tsx'), 'Weekly') },
-          { path: 'team', element: page(() => import('./pages/Team.tsx'), 'Team') },
         ],
       },
       { path: '*', element: <NotFound /> },

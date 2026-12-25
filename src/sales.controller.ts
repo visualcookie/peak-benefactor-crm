@@ -67,18 +67,18 @@ export class SalesController {
   }
 
   @Management() @Post('sales/:id/extend') @HttpCode(204)
-  async extend(@Param('id', ParseIntPipe) id: number) {
-    await this.sales.extend(id);
+  async extend(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.sales.extend(user, id);
   }
 
   @Management() @Patch('sales/:id/approval') @HttpCode(204)
-  async approval(@Param('id', ParseIntPipe) id: number, @Body() body: ApprovalDto) {
-    await this.sales.decide(id, body.approval);
+  async approval(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: ApprovalDto) {
+    await this.sales.decide(user, id, body.approval);
   }
 
   @Management() @Delete('sales/:id') @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    await this.sales.remove(id);
+  async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.sales.remove(user, id);
   }
 
   @Get('provision')

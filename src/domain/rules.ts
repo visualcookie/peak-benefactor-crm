@@ -15,15 +15,45 @@ export const wishOpen = (status: WishStatus) => status === "open" || status === 
 export const carAvailable = (c: { category: Category; inWeek: boolean; freeUnits: number }) =>
   c.freeUnits > 0 || (c.inWeek && !unitOnly(c.category));
 
-/** Why a wish is due for a call: its callback day has come, or a wished car is available and no later callback is set. */
-export function wishDue(
-  w: { status: WishStatus; callbackOn: string | null; anyAvailable: boolean },
+/** Why a wished car is due for a call: its callback day has come, or it is available and no later callback is set. */
+export function wishCarDue(
+  c: { status: WishStatus; callbackOn: string | null; smsSentAt: string | null; available: boolean },
   today: string,
 ): "callback" | "available" | null {
-  if (!wishOpen(w.status)) return null;
-  if (w.callbackOn !== null) return w.callbackOn <= today ? "callback" : null;
-  return w.anyAvailable ? "available" : null;
+  if (!wishOpen(c.status) || c.smsSentAt !== null) return null;
+  if (c.callbackOn !== null) return c.callbackOn <= today ? "callback" : null;
+  return c.available ? "available" : null;
 }
+
+export const CONTACT_CHANNELS = ["phone", "sms"] as const;
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
+export const CONTACT_OUTCOMES = ["waiting", "no_interest", "no_answer", "sms_sent", "sms_answered"] as const;
+export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
+/** An SMS without an answer cancels the car after this long. */
+export const SMS_WAIT_MS = 48 * 3_600_000;
+export const SMS_NO_ANSWER = "Keine Antwort";
+
+export const smsExpired = (smsSentAt: string | null, now: Date): boolean =>
+  smsSentAt !== null && now.getTime() - new Date(smsSentAt).getTime() >= SMS_WAIT_MS;
+
+/** What a logged contact does to the wished car. */
+export function contactEffect(
+  channel: ContactChannel,
+  outcome: ContactOutcome,
+  callbackOn: string | null,
+  nowIso: string,
+): { status: WishStatus; callbackOn: string | null; smsSentAt: string | null } | "invalid" {
+  if (channel === "phone") {
+    if (outcome === "waiting") return { status: "contacted", callbackOn, smsSentAt: null };
+    if (outcome === "no_interest") return { status: "cancelled", callbackOn: null, smsSentAt: null };
+    if (outcome === "no_answer") return callbackOn === null ? "invalid" : { status: "contacted", callbackOn, smsSentAt: null };
+    return "invalid";
+  }
+  if (outcome === "sms_sent") return { status: "contacted", callbackOn: null, smsSentAt: nowIso };
+  if (outcome === "sms_answered") return { status: "contacted", callbackOn, smsSentAt: null };
+  return "invalid";
+}
+
 /**
  * reserved: the customer pays later, or the sale waits for approval (48 h, see RESERVATION_MS).
  * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),
@@ -237,3 +267,52 @@ export function listPrice(s: PriceSituation): number {
   if (s.hasFreeUnit) return s.weekPrice;
   return s.catalogPrice ?? s.weekPrice;
 }
+
+/**
+ * One phone format: 015-433-6060. Ten digits, or nine (the leading 0 got lost), after removing spaces, "-", "." and "/".
+ * Anything else is only trimmed.
+ */
+export function formatPhone(raw: string): string {
+  const trimmed = raw.trim();
+  let digits = trimmed.replace(/[ \-./]/g, '');
+  if (!/^\d+$/.test(digits)) return trimmed;
+  if (digits.length === 9) digits = `0${digits}`;
+  if (digits.length !== 10) return trimmed;
+  return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+/** A phone that is not empty and not in the format, for the "Format?" hint. */
+export const phoneLooksWrong = (p: string) => p !== '' && !/^\d{3}-\d{3}-\d{4}$/.test(p);
+
+/** IBAN of a team member: whitespace removed, then empty, or 5 or 6 digits. Anything else is null. */
+export function normalizeIban(raw: string): string | null {
+  const s = raw.replace(/\s+/g, "");
+  return /^(\d{5,6})?$/.test(s) ? s : null;
+}
+
+export const ACTIVITY_AREAS = ["sales", "merkliste", "customers", "cars", "team"] as const;
+export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
+
+const AREA_OF_PREFIX: Record<string, ActivityArea> = {
+  sale: "sales", payout: "sales", wish: "merkliste", customer: "customers",
+  car: "cars", week: "cars", settings: "cars", unit: "cars", user: "team", profile: "team",
+};
+/** The area of an activity kind is the part before the dot. */
+export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split(".")[0]] ?? "team";
+
+/** German labels for the activity log, as the web shows them. */
+export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
+  reserved: "Reserviert", paid: "Bezahlt", ordered: "Bestellt", port: "Am Hafen", dealer: "Am Autohaus", delivered: "Ausgeliefert",
+};
+export const WISH_STATUS_LABEL: Record<WishStatus, string> = {
+  open: "Offen", contacted: "Kontaktiert", sold: "Verkauft", cancelled: "Abgesagt",
+};
+export const CHANNEL_LABEL: Record<ContactChannel, string> = { phone: "Telefon", sms: "SMS" };
+export const OUTCOME_LABEL: Record<ContactOutcome, string> = {
+  waiting: "Will weiter warten", no_interest: "Kein Interesse", no_answer: "Nicht erreicht",
+  sms_sent: "SMS geschickt", sms_answered: "SMS beantwortet",
+};
+/** "20.000 $", as on the web. */
+export const moneyText = (n: number) => `${n.toLocaleString("de-DE")} $`;
+/** Tenths of a percent → "22,5 %", as on the web. */
+export const percentText = (tenths: number) => `${(tenths / 10).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;

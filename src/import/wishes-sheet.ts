@@ -1,6 +1,6 @@
 // Reads a CSV export of the sheet tab "Reservierungen 2.0" (the Merkliste). Columns are found by header name,
 // so title and counter rows above the header and extra columns (Aktion, Verfügbarkeit, Wartet seit) do not matter.
-import { parseCsv, parseMoney, type Problem } from './cars-sheet.js';
+import { fixPhone, parseCsv, parseDay, parseMoney, type Problem } from './cars-sheet.js';
 import type { WishStatus } from '../domain/rules.js';
 
 export interface WishRow {
@@ -19,17 +19,6 @@ export interface WishRow {
 const STATUSES: Record<string, WishStatus> = {
   '': 'open', Offen: 'open', Kontaktiert: 'contacted', Verkauft: 'sold', Abgesagt: 'cancelled',
 };
-
-/** "24.12.2026" or "2026-12-24" as YYYY-MM-DD; null if it is not a real date. */
-function parseDay(cell: string): string | null {
-  const de = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(cell);
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cell);
-  const [y, m, d] = de ? [de[3], de[2], de[1]] : iso ? [iso[1], iso[2], iso[3]] : [];
-  if (!y || !m || !d) return null;
-  const day = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-  const date = new Date(`${day}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day ? null : day;
-}
 
 export function parseWishesCsv(text: string): { rows: WishRow[]; problems: Problem[] } {
   const table = parseCsv(text);
@@ -55,8 +44,7 @@ export function parseWishesCsv(text: string): { rows: WishRow[]; problems: Probl
     if (!customer) continue;
     const fail = (reason: string) => problems.push({ line, name: customer, reason });
 
-    let phone = cell(idx.phone);
-    if (/^\d{9}$/.test(phone)) phone = `0${phone}`;
+    const phone = fixPhone(cell(idx.phone));
 
     const statusCell = cell(idx.status);
     let status = STATUSES[statusCell];

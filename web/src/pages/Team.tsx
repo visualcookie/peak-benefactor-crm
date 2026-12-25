@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { api, useApi, type Role, type User } from '../lib/api.ts';
+import { Link } from 'react-router';
+import { api, useApi, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
-import { useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
@@ -13,9 +14,11 @@ const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: 'management', label: ROLE.management },
 ];
 
+/** Team: for management the accounts (invite, lock), for salesmen the phone list. */
 export function Team() {
   const { user: me } = useSession();
-  const { data, error, loading } = useApi<User[]>('users');
+  const management = isManagement(me);
+  const { data, error, loading } = useApi<Member[]>('users');
   const invite = useAct();
   const lock = useAct();
   const confirm = useConfirm();
@@ -32,7 +35,7 @@ export function Team() {
     if (ok) { setName(''); setEmail(''); setRole('sales'); }
   };
 
-  const toggle = async (u: User) => {
+  const toggle = async (u: Member) => {
     const active = u.active !== false;
     if (active && !(await confirm(`${u.name} sperren?`, { danger: true, confirmLabel: 'Sperren' }))) return;
     await lock.act(() => api(`users/${u.id}`, 'PATCH', { active: !active }), active ? `${u.name} gesperrt.` : `${u.name} entsperrt.`);
@@ -40,14 +43,14 @@ export function Team() {
 
   return (
     <>
-      <PageHeader title="Team" subtitle="Mitarbeiter einladen und Zugänge verwalten" />
+      <PageHeader title="Team" subtitle={management ? 'Mitarbeiter einladen und Zugänge verwalten' : 'Telefonliste'} />
 
-      <form onSubmit={submit} className={`${panel} mb-8 grid gap-4 p-4 md:grid-cols-[1fr_1fr_12rem_auto] md:items-end`}>
+      {management && <form onSubmit={submit} className={`${panel} mb-8 grid gap-4 p-4 md:grid-cols-[1fr_1fr_12rem_auto] md:items-end`}>
         <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
         <TextField label="E-Mail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
         <Select label="Rolle" value={role} onValueChange={setRole} options={ROLE_OPTIONS} />
         <Button type="submit" disabled={invite.busy || !name.trim() || !email.trim()}>Einladen</Button>
-      </form>
+      </form>}
 
       {error ? <ErrorState text={error} />
         : loading || !data ? <Loading />
@@ -56,20 +59,27 @@ export function Team() {
           <ul className={`${panel} divide-y divide-white/[0.06]`}>
             {data.map((u) => {
               const active = u.active !== false;
+              // Salesmen may open only their own profile.
+              const linked = management || u.id === me.id;
               return (
                 <li key={u.id} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${active ? '' : 'opacity-60'}`}>
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2">
-                      {u.name}
+                      {linked ? <Link to={`/team/${u.id}`} className="underline-offset-4 hover:text-gold hover:underline">{u.name}</Link> : u.name}
                       {u.id === me.id && <span className="text-xs text-white/40">(du)</span>}
                     </p>
-                    <p className="truncate text-xs text-white/45">{u.email}</p>
+                    {management && u.email && <p className="truncate text-xs text-white/45">{u.email}</p>}
                   </div>
+                  {u.phone
+                    ? <a href={`tel:${u.phone}`} className="tabular-nums text-sm text-white/70 hover:text-gold">{u.phone}</a>
+                    : <span className="text-sm text-white/30">Keine Telefonnummer</span>}
                   <Badge tone={u.role === 'management' ? 'gold' : 'neutral'}>{ROLE[u.role]}</Badge>
                   <Badge tone={active ? 'green' : 'red'}>{active ? 'Aktiv' : 'Gesperrt'}</Badge>
-                  <Button size="sm" variant={active ? 'danger' : 'outline'} disabled={lock.busy} onClick={() => toggle(u)}>
-                    {active ? 'Sperren' : 'Entsperren'}
-                  </Button>
+                  {management && (active || !u.email?.endsWith('@benefactor.invalid')) && (
+                    <Button size="sm" variant={active ? 'danger' : 'outline'} disabled={lock.busy} onClick={() => toggle(u)}>
+                      {active ? 'Sperren' : 'Entsperren'}
+                    </Button>
+                  )}
                 </li>
               );
             })}

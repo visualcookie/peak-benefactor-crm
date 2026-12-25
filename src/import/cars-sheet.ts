@@ -1,6 +1,6 @@
 // Reads a CSV export of the sheet tab "Gesamtsortiment 2.0". Pure, no imports, so the tests run without a build.
 
-import type { Category } from '../domain/rules.js';
+import type { Category, Tuning } from '../domain/rules.js';
 
 export interface SheetCar {
   line: number; // line in the CSV file, for messages
@@ -18,12 +18,17 @@ export interface SheetCar {
   // Not stored on the car (weekly catalogue and showroom units are separate), only reported.
   inWeek: boolean;
   inShowroom: boolean;
+  /** Units in the showroom: the "Anzahl" number, 1 when only "Aussteller" is ticked, else 0. */
+  unitCount: number;
+  tuning: Tuning;
 }
 
 export interface Problem {
   line: number;
   name: string;
   reason: string;
+  /** The row was imported anyway, with a stand-in value (listed as patched, not as skipped). */
+  kept?: boolean;
 }
 
 const CATEGORIES: Record<string, Category> = {
@@ -93,7 +98,28 @@ const leadingInt = (cell: string) => {
   return m ? Number(m[0]) : null;
 };
 
-const isTrue = (cell: string) => ['true', 'wahr', 'ja', 'x', '1'].includes(cell.trim().toLowerCase());
+export const isTrue = (cell: string) => ['true', 'wahr', 'ja', 'x', '1'].includes(cell.trim().toLowerCase());
+
+/** "24.12.2026" or "2026-12-24" as YYYY-MM-DD; null if it is not a real date. */
+export function parseDay(cell: string): string | null {
+  cell = cell.trim();
+  const de = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(cell);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cell);
+  const [y, m, d] = de ? [de[3], de[2], de[1]] : iso ? [iso[1], iso[2], iso[3]] : [];
+  if (!y || !m || !d) return null;
+  const day = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const date = new Date(`${day}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== day ? null : day;
+}
+
+/** A 9-digit phone lost its leading zero in the sheet. The import steps bring it into the one format (formatPhone). */
+export const fixPhone = (phone: string) => (/^\d{9}$/.test(phone) ? `0${phone}` : phone);
+
+/** "Stufe1"–"Stufe4" (also "Stufe 4") are tuning stages; anything else ("Optik", empty) is stock. */
+export function parseTuning(cell: string): Tuning {
+  const m = /^stufe\s*([1-4])$/i.exec(cell.trim());
+  return m ? (`stage${m[1]}` as Tuning) : 'stock';
+}
 
 function noteFor(seats: number | null, trunk: number | null, customerType: string) {
   const parts: string[] = [];
@@ -146,6 +172,7 @@ export function readCars(rows: string[][]): { cars: SheetCar[]; problems: Proble
     if (Number.isNaN(businessPrice)) { fail(`VK Gewerbe „${cell('VK Gewerbe')}“ ist keine ganze Zahl.`); continue; }
 
     seen.add(name.toLowerCase());
+    const inShowroom = isTrue(cell('Aussteller'));
     cars.push({
       line,
       name,
@@ -158,7 +185,9 @@ export function readCars(rows: string[][]): { cars: SheetCar[]; problems: Proble
       businessPrice,
       note: noteFor(leadingInt(cell('Sitze')), leadingInt(cell('Kofferraum')), cell('Kundentyp')),
       inWeek: isTrue(cell('Woche')),
-      inShowroom: isTrue(cell('Aussteller')),
+      inShowroom,
+      unitCount: leadingInt(cell('Anzahl')) ?? (inShowroom ? 1 : 0),
+      tuning: parseTuning(cell('Tuning')),
     });
   }
   return { cars, problems };

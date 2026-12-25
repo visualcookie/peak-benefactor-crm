@@ -1,5 +1,5 @@
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { TUNINGS, WISH_STATUSES } from '../domain/rules.js';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { ACTIVITY_AREAS, CONTACT_CHANNELS, CONTACT_OUTCOMES, TUNINGS, WISH_STATUSES } from '../domain/rules.js';
 
 // Money is stored as whole dollars. Dates are ISO strings, expiry times are epoch ms.
 // Migrations are generated from this file: npm run db:generate.
@@ -10,7 +10,24 @@ export const users = sqliteTable('users', {
   name: text('name').notNull(),
   role: text('role', { enum: ['sales', 'management'] }).notNull(),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  phone: text('phone').notNull().default(''),
+  iban: text('iban').notNull().default(''),
 });
+
+/** The log of every change, shown as a member's timeline. */
+export const activities = sqliteTable(
+  'activities',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id),
+    at: text('at').notNull(),
+    kind: text('kind').notNull(),
+    area: text('area', { enum: ACTIVITY_AREAS }).notNull(),
+    text: text('text').notNull(),
+    link: text('link'),
+  },
+  (t) => [index('activities_user_id_idx').on(t.userId, t.id)],
+);
 
 export const loginTokens = sqliteTable('login_tokens', {
   tokenHash: text('token_hash').primaryKey(),
@@ -104,6 +121,8 @@ export const customers = sqliteTable('customers', {
 export const sales = sqliteTable('sales', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   sellerId: integer('seller_id').notNull().references(() => users.id),
+  /** The seller's name as at the sale; carries former sellers of the import. Empty: use the account's name. */
+  sellerName: text('seller_name').notNull().default(''),
   carId: integer('car_id').notNull().references(() => cars.id),
   showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
   /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */
@@ -122,7 +141,11 @@ export const sales = sqliteTable('sales', {
   fromQuota: integer('from_quota', { mode: 'boolean' }).notNull(),
   /** Sold after the weekly quota ran out: price and EK include the restock share. */
   restock: integer('restock', { mode: 'boolean' }).notNull().default(false),
+  /** Ordered from the catalogue (car outside the week, no showroom unit): delivery takes 7 days. */
+  catalogOrder: integer('catalog_order', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
+  /** False for imported sales: the sheet has no list price, so their Rabatt is unknown (not 0 %). */
+  discountKnown: integer('discount_known', { mode: 'boolean' }).notNull().default(true),
   payoutId: integer('payout_id').references(() => payouts.id),
   /** Who brought the car from the port to the dealership, and when. A control for management. */
   pickedUpBy: integer('picked_up_by').references(() => users.id),
@@ -136,17 +159,32 @@ export const wishes = sqliteTable('wishes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   customerId: integer('customer_id').notNull().unique().references(() => customers.id, { onDelete: 'cascade' }),
   sellerId: integer('seller_id').references(() => users.id),
-  budget: integer('budget'),
-  status: text('status', { enum: WISH_STATUSES }).notNull().default('open'),
-  /** YYYY-MM-DD, compared with berlinDay(). */
-  callbackOn: text('callback_on'),
   note: text('note').notNull().default(''),
   createdAt: text('created_at').notNull(),
 });
 
-/** The 1-3 catalogue cars of a wish; position is 0-2. */
+/** The catalogue cars of a wish, any number; position orders them. */
 export const wishCars = sqliteTable('wish_cars', {
   wishId: integer('wish_id').notNull().references(() => wishes.id, { onDelete: 'cascade' }),
   carId: integer('car_id').notNull().references(() => cars.id),
   position: integer('position').notNull(),
+  status: text('status', { enum: WISH_STATUSES }).notNull().default('open'),
+  /** Only for Börse cars. */
+  budget: integer('budget'),
+  /** YYYY-MM-DD, compared with berlinDay(). */
+  callbackOn: text('callback_on'),
+  cancelReason: text('cancel_reason').notNull().default(''),
+  /** ISO UTC; set while an SMS answer is awaited. */
+  smsSentAt: text('sms_sent_at'),
 }, (t) => [primaryKey({ columns: [t.wishId, t.carId] })]);
+
+/** Log of every contact with a customer about a wished car. */
+export const wishContacts = sqliteTable('wish_contacts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  wishId: integer('wish_id').notNull().references(() => wishes.id, { onDelete: 'cascade' }),
+  carId: integer('car_id').notNull().references(() => cars.id),
+  userId: integer('user_id').notNull().references(() => users.id),
+  at: text('at').notNull(),
+  channel: text('channel', { enum: CONTACT_CHANNELS }).notNull(),
+  outcome: text('outcome', { enum: CONTACT_OUTCOMES }).notNull(),
+});

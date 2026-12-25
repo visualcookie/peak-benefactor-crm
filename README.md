@@ -53,6 +53,55 @@ report; sellers are matched by name, unknown ones are left empty. Clients are fo
 already has an entry gets the new cars merged into it (up to 3); running the import twice therefore changes
 nothing. Rows without a known car and without a note are skipped. In Docker: `node dist/import/import-wishes.js /app/data/file.csv`.
 
+## Trial run with all sheet data
+`npm run import:all -- <folder>` builds a separate trial database, `data/probe.db`, from the sheet's CSV exports
+and prints a report that compares it with the sheet. The normal database is not touched: the file is deleted and
+rebuilt on every run, and a target that is the normal database (`DATABASE_URL` or `data/benefactor.db`) is refused
+unless `--db <file>` names it explicitly.
+
+1. Download the sheet as xlsx (File → Download → Microsoft Excel) and write the CSVs:
+   `python -I scripts/export-sheet.py "path/to/Benefactor CRM.xlsx" data/import`.
+   It needs `openpyxl` (`pip install openpyxl`). Instead you can download each tab as CSV and save it under
+   these names:
+
+   | File | Tab |
+   |---|---|
+   | `gesamtsortiment-2.0.csv` | Gesamtsortiment 2.0 |
+   | `autoboerse.csv` | Autobörse |
+   | `stammdaten.csv` | Stammdaten |
+   | `kunden.csv` | Kunden |
+   | `wochensortiment-2.0.csv` | Wochensortiment 2.0 |
+   | `lager-kapital.csv` | Lager Kapital |
+   | `kundenkartei-gesamt.csv` | Kundenkartei Gesamt |
+   | `merkliste.csv` | Reservierungen 2.0 |
+   | `komplett.csv` (optional) | Komplett |
+   | `bestellungen.csv` (optional) | Bestellungen |
+2. `npm run import:all -- data/import` (save the report with `npm run --silent import:all -- data/import > data/import/report.txt`).
+   It exits with 1 when the report lists an `ABWEICHUNG`.
+3. `npm run start:probe` builds the app and starts it on the trial database at http://localhost:3001 (the normal
+   API on :3000 keeps running; `PROBE_PORT` changes the port). Open http://localhost:3001 directly, not the Vite
+   server, which talks to :3000. Mails are off: every login link is printed in that console.
+
+What it does: cars and Börse as `import:cars` and `import:boerse`; staff from Stammdaten as accounts
+`<name>@benefactor.test` (Ceo/Leitung → management, a "Letzter Tag" → deactivated); clients from Kunden; this week
+from the cars ticked "Woche" with the quota of Wochensortiment; one showroom unit per Lager Kapital row; every
+sale of Kundenkartei Gesamt; then the Merkliste. Sellers who are not in Stammdaten go to the deactivated account
+"Ehemalige" and keep their name on the sale ("Unbekannt" when empty). Booked sales (Buchhaltung ERFOLGT) are linked
+to one payout "Altdaten", so only open ones count for today's pool. Missing dates take the row above, missing prices
+become 0 (both noted on the sale), cars no longer in the list are created as removed cars. The report lists counts,
+revenue per month and seller, purchases per client, this week's "Noch bestellbar", units, the pool, every patched or
+skipped row and the Bestellungen rows that are not in the Kundenkartei.
+
+Things to know when testing:
+- The week is filled only for the week of the run. After Monday, run `import:all` again.
+- The trial has its own picture folder, `data/probe-images`, a copy of `data/images` made by `import:all`. Changing
+  a picture on :3001 never touches the live files.
+- The payout "Altdaten" shows up in Buchhaltung history as "Topf 0 $".
+- The `ADMIN_EMAIL` account is separate from the staff account of the same person (`<name>@benefactor.test`).
+- "Ehemalige" cannot be unlocked in Team.
+- Rows that were imported with a stand-in value (unreadable price or date, unreadable "Letzter Tag") are listed under
+  "Übernommen mit Ersatzwert", not as errors.
+
 ## Car pictures
 Pictures live in `data/images/cars` (`IMAGES_DIR` overrides `data/images`) and are served at `/media/cars/`.
 Copy them once from the graphics app: `npm run import:images -- https://benefactor-gfx.sloth.sh`

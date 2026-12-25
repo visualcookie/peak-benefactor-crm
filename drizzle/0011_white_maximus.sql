@@ -1,0 +1,1 @@
+ALTER TABLE `sales` ADD `catalog_order` integer DEFAULT false NOT NULL;

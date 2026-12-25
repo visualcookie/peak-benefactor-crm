@@ -1,45 +1,92 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { weekStart } from '../../../src/domain/rules.ts';
 import { useApi, type Sale } from '../lib/api.ts';
-import { berlinDay } from '../lib/format.ts';
+import { berlinDay, isoWeek, weekRange } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
+import { addWeeks, inWeek } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
-import { Empty, ErrorState, Loading } from '../ui/display.tsx';
-import { TextField } from '../ui/fields.tsx';
-import { panel } from '../ui/styles.ts';
+import { Empty, ErrorState, Loading, Switch } from '../ui/display.tsx';
+import { label, panel } from '../ui/styles.ts';
+import { isClosed } from './SaleStatus.tsx';
 import { SalesTable } from './SalesTable.tsx';
 
-/** All sales of the team with a date filter. The figures per seller are in Buchhaltung. */
-export function SalesOverview() {
+const HIDE_DELIVERED = 'dashboard.hideDelivered';
+
+/** The switch "Ausgelieferte ausblenden", kept in this browser. */
+function useHideDelivered() {
+  const [hide, setHide] = useState(() => {
+    try { return localStorage.getItem(HIDE_DELIVERED) === '1'; } catch { return false; }
+  });
+  const change = (on: boolean) => {
+    setHide(on);
+    try { localStorage.setItem(HIDE_DELIVERED, on ? '1' : '0'); } catch { /* storage blocked: only for this visit */ }
+  };
+  return [hide, change] as const;
+}
+
+const arrow = 'flex size-8 items-center justify-center rounded-full border border-white/15 text-white/70 transition hover:border-white/35 hover:text-white';
+
+/**
+ * The team's sales one week at a time (Monday to Sunday, Berlin), opening on this week. On this week the
+ * sales of earlier weeks that are not delivered yet are listed above. The figures per seller are in Buchhaltung.
+ */
+export function SalesOverview({ highlightId }: { highlightId?: number }) {
   const { user } = useSession();
   const management = isManagement(user);
   const { data, error, loading } = useApi<Sale[]>('sales');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  // The shown week is an offset from the current one, so it follows the calendar when the tab stays open.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const current = weekStart();
+  const [offset, setOffset] = useState(0);
+  const week = addWeeks(current, offset);
+  const [hideDelivered, setHideDelivered] = useHideDelivered();
+  const isCurrent = offset === 0;
 
-  const sales = useMemo(() => (data ?? []).filter((s) => {
-    const day = berlinDay(s.createdAt);
-    return (!from || day >= from) && (!to || day <= to);
-  }), [data, from, to]);
+  const { open, shown } = useMemo(() => {
+    const visible = (data ?? []).filter((s) => !(hideDelivered && s.status === 'delivered'));
+    return {
+      open: isCurrent ? visible.filter((s) => s.status !== 'delivered' && !isClosed(s) && berlinDay(s.createdAt) < week) : [],
+      shown: visible.filter((s) => inWeek(s.createdAt, week)),
+    };
+  }, [data, week, isCurrent, hideDelivered]);
 
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-end gap-3">
-        <h2 className="mr-auto font-display text-2xl">Verkäufe</h2>
-        <TextField label="Von" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-44" />
-        <TextField label="Bis" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-44" />
-        {(from || to) && <Button variant="ghost" onClick={() => { setFrom(''); setTo(''); }}>Zurücksetzen</Button>}
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <h2 className="font-display text-2xl">Verkäufe</h2>
+        <Switch checked={hideDelivered} onCheckedChange={setHideDelivered}>Ausgelieferte ausblenden</Switch>
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" className={arrow} aria-label="Woche zurück" onClick={() => setOffset((o) => o - 1)}>‹</button>
+          <span className="min-w-[13rem] text-center text-sm tabular-nums text-white/80">
+            KW {isoWeek(week)} · {weekRange(week)}
+          </span>
+          <button type="button" className={arrow} aria-label="Woche vor" onClick={() => setOffset((o) => o + 1)}>›</button>
+        </div>
+        {!isCurrent && <Button variant="ghost" size="sm" onClick={() => setOffset(0)}>Diese Woche</Button>}
       </div>
 
       {error ? <ErrorState text={error} /> : loading ? <Loading /> : (
-        <>
-          {sales.length === 0
-            ? <Empty text={from || to ? 'Keine Verkäufe in diesem Zeitraum.' : 'Noch keine Verkäufe.'} />
+        <div className="flex flex-col gap-6">
+          {open.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h3 className={label}>Noch offen aus früheren Wochen</h3>
+              <div className={panel}>
+                <SalesTable sales={open} management={management} highlightId={highlightId} />
+              </div>
+            </section>
+          )}
+          {shown.length === 0
+            ? <Empty text="Keine Verkäufe in dieser Woche." />
             : (
               <section className={panel}>
-                <SalesTable sales={sales} management={management} />
+                <SalesTable sales={shown} management={management} highlightId={highlightId} />
               </section>
             )}
-        </>
+        </div>
       )}
     </>
   );

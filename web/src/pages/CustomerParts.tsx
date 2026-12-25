@@ -20,7 +20,7 @@ export function DeleteCustomerButton({ customer, onDeleted }: { customer: Detail
   const remove = async () => {
     const sales = customer.sales.length;
     const ok = await confirm(
-      `Kunde „${customer.name}“ löschen? ${sales ? `${sales === 1 ? 'Der Verkauf bleibt' : `Die ${sales} Verkäufe bleiben`} erhalten, nur ohne Verknüpfung.` : ''}`.trim(),
+      `Kunde „${customer.name}“ löschen? ${sales ? `${sales === 1 ? 'Der Verkauf bleibt' : `Die ${sales} Verkäufe bleiben`} erhalten, nur ohne Verknüpfung.` : ''}${customer.hasWish ? `${sales ? ' Gelöscht werden' : ' Gelöscht wird'} der Kunde und der Merkliste-Eintrag.` : ''}`.trim(),
       { confirmLabel: 'Löschen', danger: true },
     );
     if (ok && (await act(() => api(`customers/${customer.id}`, 'DELETE'), 'Kunde gelöscht.'))) onDeleted();

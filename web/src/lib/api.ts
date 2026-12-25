@@ -88,6 +88,25 @@ export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface User { id: number; name: string; email: string; role: Role; active?: boolean }
 
+/** GET /api/users. email and iban for management only. */
+export interface Member { id: number; name: string; role: Role; phone: string; active: boolean; email?: string; iban?: string }
+
+export type { ActivityArea } from '../../../src/domain/rules.ts';
+import type { ActivityArea } from '../../../src/domain/rules.ts';
+
+/** One line of a member's timeline. link is an app path, or null. */
+export interface Activity { id: number; at: string; kind: string; area: ActivityArea; text: string; link: string | null }
+
+/** A member's figures (paid sales only; revenue and paidOut in $). pickups: port pickups. */
+export interface Figures { sales: number; revenue: number; contacts: number; wishes: number; pickups: number; paidOut: number }
+
+/** GET /api/users/:id/profile: the member, the figures this week and all time, and the first timeline page. */
+export interface Profile {
+  user: { id: number; name: string; email: string; role: Role; active: boolean; phone: string; iban: string };
+  figures: { week: Figures; total: Figures };
+  activities: Activity[];
+}
+
 /**
  * removable: false when a sale (also a rejected one) refers to the unit. Management only.
  * margin: the unit's own margin in tenths of a percent, null = the car's. listPrice: its VK.
@@ -117,6 +136,9 @@ export interface Sale {
   customerName: string; phone: string; plate: string; note: string;
   salePrice: number; listPrice: number; costPrice: number; status: SaleStatus;
   approval: Approval; approvalReason: string; weekStart: string; fromQuota: boolean; restock: boolean;
+  catalogOrder: boolean;
+  /** False for imported sales: their Rabatt is unknown and left out of the average Rabatt. */
+  discountKnown: boolean;
   createdAt: string; payoutId: number | null;
   /** Deadline of a reservation; reservationExpired once it has passed while still reserved. */
   reservedUntil: string | null; reservationExpired: boolean;
@@ -126,7 +148,7 @@ export interface Sale {
 
 export interface Provision {
   pool: number; eligible: number; myShare?: number;
-  sellers?: { userId: number; name: string; count: number; revenue: number; profit: number; share: number }[];
+  sellers?: { userId: number; name: string; iban: string; count: number; revenue: number; profit: number; share: number }[];
   history?: { id: number; createdAt: string; createdBy: number; pool: number; shares: { name: string; amount: number }[] }[];
 }
 
@@ -134,24 +156,47 @@ export interface Provision {
 export interface Customer {
   id: number; name: string; phone: string; note: string; createdAt: string;
   purchases: number; reserved: number; revenue: number; profit: number;
-  /** Average Rabatt in percent (one decimal), null without purchases. */
+  /** Average Rabatt in percent (one decimal) over purchases with a known Rabatt; null without any. */
   avgDiscount: number | null; lastPurchase: string | null; plates: string[];
+  /** All sales, reservations included: 0 is a client without any purchase. */
+  saleCount: number;
+  /** Has a Merkliste entry (it is deleted with the client). */
+  hasWish: boolean;
 }
 /** GET /api/customers/:id */
 export interface CustomerDetail extends Customer { sales: Sale[]; wish: Wish | null }
 
+export type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
+import type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
+
 /**
- * A Merkliste entry. Imported entries may have no cars and no seller. A removed car keeps its name and
- * is never available. callbackOn is YYYY-MM-DD (Berlin day); due says why the client should be called now.
+ * One wished car with its own state. A removed car keeps its name and is never available. budget only on
+ * Börse cars; callbackOn is YYYY-MM-DD (Berlin day); smsSentAt (ISO) is set while an SMS answer is awaited;
+ * cancelReason is 'Keine Antwort' when the SMS rule cancelled it. due says why the client should be called now.
+ */
+export interface WishCar {
+  id: number; name: string; category: Category; available: boolean; status: WishStatus;
+  budget: number | null; callbackOn: string | null; cancelReason: string; smsSentAt: string | null;
+  due: 'callback' | 'available' | null;
+}
+
+/** One logged contact about a car of an entry. */
+export interface WishContact {
+  id: number; carId: number; carName: string; userName: string; at: string;
+  channel: ContactChannel; outcome: ContactOutcome;
+}
+
+/**
+ * A Merkliste entry. Imported entries may have no cars (they count as open) and no seller. cars are in
+ * position order, contacts newest first. open: a car is open or contacted (or there are none); due: any car is due.
  */
 export interface Wish {
   id: number; customerId: number; customerName: string; phone: string;
   sellerId: number | null; sellerName: string | null;
-  cars: { id: number; name: string; available: boolean }[];
-  budget: number | null; status: WishStatus; callbackOn: string | null; note: string; createdAt: string;
-  due: 'callback' | 'available' | null;
+  cars: WishCar[]; contacts: WishContact[];
+  note: string; createdAt: string; open: boolean; due: boolean;
 }
-/** GET /api/merkliste: due entries first, then the longest waiting; mostWanted counts open entries. */
+/** GET /api/merkliste: entries with a due car first, then the longest waiting; mostWanted counts open cars. */
 export interface WishList { entries: Wish[]; mostWanted: { carId: number; name: string; count: number }[] }
 
 export interface Settings { catalogMarkup: number }

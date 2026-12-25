@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch } from '@nestjs/common';
-import { IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { IsInt, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { SessionUser } from '../auth/auth.service.js';
 import { CurrentUser, Management } from '../auth/guard.js';
 import { SalesService } from '../sales.service.js';
@@ -11,6 +11,10 @@ class CustomerDto {
   @ValidateIf(given) @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
   @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
   @ValidateIf(given) @IsString() @MaxLength(500) note?: string;
+}
+
+class MergeDto {
+  @IsInt() intoId: number;
 }
 
 /** Customers for everyone: salesmen see the same as management, to judge a loyal customer. */
@@ -35,12 +39,18 @@ export class CustomersController {
 
   /** Management only: it cannot be undone (the sales stay). */
   @Management() @Delete(':id') @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    await this.customers.remove(id);
+  async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.customers.remove(user.id, id);
+  }
+
+  /** Management only: merges this client into `intoId` and deletes it. */
+  @Management() @Post(':id/merge') @HttpCode(204)
+  async merge(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: MergeDto) {
+    await this.customers.merge(user.id, id, body.intoId);
   }
 
   @Patch(':id') @HttpCode(204)
-  async update(@Param('id', ParseIntPipe) id: number, @Body() body: CustomerDto) {
-    await this.customers.update(id, body);
+  async update(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: CustomerDto) {
+    await this.customers.update(user.id, id, body);
   }
 }

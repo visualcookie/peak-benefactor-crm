@@ -1,0 +1,1 @@
+ALTER TABLE `sales` ADD `discount_known` integer DEFAULT true NOT NULL;
