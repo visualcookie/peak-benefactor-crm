@@ -17,6 +17,8 @@ import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { CheckIcon, IbanIcon, LockIcon, PhoneIcon, UnlockIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel, table, td, th } from '../ui/styles.ts';
 import { NotFound } from './NotFound.tsx';
@@ -105,9 +107,15 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
     return (
       <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
         <dt className="text-white/45">Telefon</dt>
-        <dd>{user.phone || '–'}</dd>
+        <dd className="flex items-center gap-1.5">
+          <Icon icon={PhoneIcon} size={14} className="text-white/40" />
+          {user.phone || '–'}
+        </dd>
         <dt className="text-white/45">IBAN</dt>
-        <dd className="tabular-nums">{user.iban || '–'}</dd>
+        <dd className="flex items-center gap-1.5 tabular-nums">
+          <Icon icon={IbanIcon} size={14} className="text-white/40" />
+          {user.iban || '–'}
+        </dd>
       </dl>
     );
   }
@@ -199,11 +207,17 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
       />
       <div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
         {mode === 'management' && !own && (
-          <Button type="button" variant={user.active ? 'danger' : 'outline'} disabled={lock.busy} onClick={toggle}>
+          <Button
+            type="button"
+            variant={user.active ? 'danger' : 'outline'}
+            icon={user.active ? LockIcon : UnlockIcon}
+            disabled={lock.busy}
+            onClick={toggle}
+          >
             {user.active ? 'Sperren' : 'Entsperren'}
           </Button>
         )}
-        <Button type="submit" disabled={busy || !changed || (mode === 'management' && !name.trim())}>
+        <Button type="submit" icon={CheckIcon} disabled={busy || !changed || (mode === 'management' && !name.trim())}>
           Speichern
         </Button>
       </div>

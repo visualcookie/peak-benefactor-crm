@@ -3,25 +3,55 @@ import { useApi, type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { dueCount } from '../lib/wishes.ts';
+import { Icon, type IconType } from '../ui/Icon.tsx';
+import {
+  AccountingIcon,
+  ApprovalIcon,
+  CarIcon,
+  CollapseIcon,
+  CustomersIcon,
+  DashboardIcon,
+  ExchangeIcon,
+  LogoutIcon,
+  ProfileIcon,
+  SellIcon,
+  TeamIcon,
+  WeekIcon,
+  WishIcon,
+} from '../ui/icons.ts';
 import { useAct } from '../ui/overlays.tsx';
 
 interface Item {
   to: string;
   label: string;
+  icon: IconType;
   end?: boolean;
   badge?: number;
   badgeTitle?: string;
 }
 
+// The navigation with its icons (the full sidebar and the collapsed rail both use these).
 const SALES: Item[] = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/verkaufen', label: 'Verkaufen' },
-  { to: '/fahrzeuge', label: 'Fahrzeuge' },
-  { to: '/kunden', label: 'Kunden' },
-  { to: '/merkliste', label: 'Merkliste' },
-  { to: '/boerse', label: 'Börse' },
-  { to: '/team', label: 'Team' },
+  { to: '/', label: 'Dashboard', icon: DashboardIcon, end: true },
+  { to: '/verkaufen', label: 'Verkaufen', icon: SellIcon },
+  { to: '/fahrzeuge', label: 'Fahrzeuge', icon: CarIcon },
+  { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
+  { to: '/merkliste', label: 'Merkliste', icon: WishIcon },
+  { to: '/boerse', label: 'Börse', icon: ExchangeIcon },
+  { to: '/team', label: 'Team', icon: TeamIcon },
 ];
+const MANAGEMENT: Item[] = [
+  { to: '/freigaben', label: 'Freigaben', icon: ApprovalIcon },
+  { to: '/buchhaltung', label: 'Buchhaltung', icon: AccountingIcon },
+  { to: '/wochensortiment', label: 'Wochensortiment', icon: WeekIcon },
+];
+
+const itemClass = (isActive: boolean) =>
+  `relative flex items-center rounded-r-[3px] text-sm transition ${
+    isActive
+      ? 'bg-gold/[0.08] text-gold before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:bg-gold'
+      : 'text-white/65 hover:bg-white/[0.04] hover:text-white'
+  }`;
 
 function Group({ title, items, onNavigate }: { title: string; items: Item[]; onNavigate?: () => void }) {
   return (
@@ -34,15 +64,10 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
               to={item.to}
               end={item.end}
               onClick={onNavigate}
-              className={({ isActive }) =>
-                `relative flex items-center justify-between rounded-r-[3px] py-2 pr-3 pl-4 text-sm transition ${
-                  isActive
-                    ? 'bg-gold/[0.08] text-gold before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:bg-gold'
-                    : 'text-white/65 hover:bg-white/[0.04] hover:text-white'
-                }`
-              }
+              className={({ isActive }) => `${itemClass(isActive)} gap-3 py-2 pr-3 pl-4`}
             >
-              {item.label}
+              <Icon icon={item.icon} size={18} />
+              <span className="flex-1">{item.label}</span>
               {item.badge ? (
                 <span
                   title={item.badgeTitle}
@@ -56,6 +81,39 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
         ))}
       </ul>
     </div>
+  );
+}
+
+/** The collapsed rail's links: icons only, in the same groups, with the badge on the icon. */
+function RailGroup({ items }: { items: Item[] }) {
+  return (
+    <ul className="space-y-0.5">
+      {items.map((item) => (
+        <li key={item.to}>
+          <NavLink
+            to={item.to}
+            end={item.end}
+            title={item.label}
+            aria-label={item.badge ? `${item.label} (${item.badge})` : item.label}
+            className={({ isActive }) =>
+              `${itemClass(isActive)} h-10 justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70`
+            }
+          >
+            <span className="relative">
+              <Icon icon={item.icon} size={18} />
+              {item.badge ? (
+                <span
+                  title={item.badgeTitle}
+                  className="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-gold px-1 text-center text-[10px] font-semibold leading-4 text-ink"
+                >
+                  {item.badge}
+                </span>
+              ) : null}
+            </span>
+          </NavLink>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -76,20 +134,11 @@ export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onT
         collapsed ? 'left-14' : 'left-64'
       }`}
     >
-      <svg
-        viewBox="0 0 16 16"
-        aria-hidden
-        className={`h-3.5 w-3.5 transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}
-      >
-        <path
-          d="M10 3.5 5.5 8l4.5 4.5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <Icon
+        icon={CollapseIcon}
+        size={14}
+        className={`transition-transform duration-200 ${collapsed ? 'rotate-180' : ''}`}
+      />
     </button>
   );
 }
@@ -97,7 +146,7 @@ export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onT
 /**
  * Left navigation. `onNavigate` closes the mobile drawer. On desktop `collapsed` is set: the full
  * sidebar keeps its width while its box shrinks (so no text wraps on the way) and fades out, and a
- * narrow rail with the number of open items fades in. SidebarToggle opens and closes it.
+ * narrow rail with the same links as icons (and their badges) fades in. SidebarToggle opens and closes it.
  */
 export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user, logout } = useSession();
@@ -119,13 +168,8 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
         ? { ...item, badge: toCall, badgeTitle: 'Jetzt anrufen' }
         : item,
   );
-  const leitung: Item[] = [
-    { to: '/freigaben', label: 'Freigaben', badge: pending },
-    { to: '/buchhaltung', label: 'Buchhaltung' },
-    { to: '/wochensortiment', label: 'Wochensortiment' },
-  ];
+  const leitung = MANAGEMENT.map((item) => (item.to === '/freigaben' ? { ...item, badge: pending } : item));
 
-  const waiting = pending + approved + toCall;
   const full = (
     <div className="flex h-full w-64 flex-col">
       <div className="px-4 pt-6 pb-8">
@@ -146,18 +190,20 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
           onClick={onNavigate}
           title="Mein Profil"
           className={({ isActive }) =>
-            `block truncate text-sm underline-offset-4 hover:text-gold hover:underline ${isActive ? 'text-gold' : 'text-white'}`
+            `flex items-center gap-2 text-sm underline-offset-4 hover:text-gold hover:underline ${isActive ? 'text-gold' : 'text-white'}`
           }
         >
-          {user.name}
+          <Icon icon={ProfileIcon} size={18} />
+          <span className="truncate">{user.name}</span>
         </NavLink>
-        <p className="text-xs text-white/40">{ROLE[user.role]}</p>
+        <p className="pl-[26px] text-xs text-white/40">{ROLE[user.role]}</p>
         <button
           type="button"
           disabled={busy}
           onClick={() => void act(logout)}
-          className="mt-3 text-xs text-white/50 underline-offset-4 hover:text-white hover:underline"
+          className="mt-3 inline-flex items-center gap-1.5 text-xs text-white/50 underline-offset-4 hover:text-white hover:underline"
         >
+          <Icon icon={LogoutIcon} size={14} />
           Abmelden
         </button>
       </div>
@@ -175,22 +221,32 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
       </div>
       <div
         inert={!collapsed}
-        className={`absolute inset-y-0 left-0 flex w-14 flex-col items-center gap-4 pt-6 transition-opacity duration-150 ${
+        className={`absolute inset-y-0 left-0 flex w-14 flex-col transition-opacity duration-150 ${
           collapsed ? 'opacity-100 delay-100' : 'opacity-0'
         }`}
       >
-        {waiting > 0 && (
-          <span
-            title={
-              management
-                ? 'Offene Freigaben, Reservierungen und Kunden zum Anrufen'
-                : 'Freigegeben oder jetzt anrufen – Kunden kontaktieren'
+        {/* Room for the toggle on the border; the links start about where the full list does. */}
+        <nav className="flex-1 space-y-4 overflow-y-auto pt-[84px]" aria-label="Hauptnavigation">
+          <RailGroup items={verkauf} />
+          {management && (
+            <>
+              <div className="mx-auto h-px w-6 bg-white/10" />
+              <RailGroup items={leitung} />
+            </>
+          )}
+        </nav>
+        <div className="border-t border-white/10 py-3">
+          <NavLink
+            to="/profil"
+            title={`Mein Profil (${user.name})`}
+            aria-label="Mein Profil"
+            className={({ isActive }) =>
+              `${itemClass(isActive)} h-10 justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70`
             }
-            className="min-w-5 rounded-full bg-gold px-1.5 text-center text-[11px] font-semibold leading-5 text-ink"
           >
-            {waiting}
-          </span>
-        )}
+            <Icon icon={ProfileIcon} size={18} />
+          </NavLink>
+        </div>
       </div>
     </div>
   );

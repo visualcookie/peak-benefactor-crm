@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api, useApi, type Customer, type CustomerDetail } from '../lib/api.ts';
 import { Button } from '../ui/Button.tsx';
+import { MergeIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';
 import { CustomerField, nameKey } from './CustomerField.tsx';
 
@@ -60,7 +61,7 @@ export function MergeDialog({ customer, onClose }: { customer: CustomerDetail; o
           <Button type="button" variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button type="submit" variant="danger" disabled={busy || !target}>
+          <Button type="submit" variant="danger" icon={MergeIcon} disabled={busy || !target}>
             Zusammenführen
           </Button>
         </div>

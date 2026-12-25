@@ -4,6 +4,7 @@ import { useApi, type CatalogCar } from '../lib/api.ts';
 import { isoWeek, weekRange } from '../lib/format.ts';
 import { Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
+import { SearchIcon, WeekIcon } from '../ui/icons.ts';
 import { panel } from '../ui/styles.ts';
 import { AvailableRow, ChosenRow } from './WeeklyRow.tsx';
 
@@ -82,7 +83,7 @@ export function Weekly() {
           {available.length === 0 ? (
             <Empty text="Alle Fahrzeuge sind ausgewählt." />
           ) : matches.length === 0 ? (
-            <Empty text="Keine Treffer." />
+            <Empty text="Keine Treffer." icon={SearchIcon} />
           ) : (
             <ul className={list}>
               {matches.map((c) => (
@@ -94,7 +95,7 @@ export function Weekly() {
         <section className={`${panel} p-4`} aria-label="Diese Woche">
           <ColumnHeader title="Diese Woche" count={chosen.length} />
           {chosen.length === 0 ? (
-            <Empty text="Noch keine Auswahl." />
+            <Empty text="Noch keine Auswahl." icon={WeekIcon} />
           ) : (
             <ul className={list}>
               {chosen.map((c) => (

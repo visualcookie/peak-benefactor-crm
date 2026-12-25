@@ -5,6 +5,8 @@ import { CATEGORY, money } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage } from '../ui/display.tsx';
 import { NumberField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { BackIcon, ForwardIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
@@ -41,9 +43,7 @@ export function AvailableRow({ car }: { car: CatalogCar }) {
           </span>
           <Badge>{CATEGORY[car.category]}</Badge>
         </span>
-        <span aria-hidden className="w-4 shrink-0 text-center text-gold opacity-0 transition group-hover:opacity-100">
-          →
-        </span>
+        <Icon icon={ForwardIcon} className="text-gold opacity-0 transition group-hover:opacity-100" />
       </button>
     </li>
   );
@@ -92,14 +92,12 @@ export function ChosenRow({ car }: { car: CatalogCar }) {
       <Button
         variant="ghost"
         size="sm"
+        iconOnly
+        icon={BackIcon}
         aria-label="Aus Sortiment entfernen"
-        title="Aus Sortiment entfernen"
         disabled={busy}
         onClick={() => void remove()}
-        className="!px-2.5"
-      >
-        ←
-      </Button>
+      />
       <CarImage car={car} className={`${thumb} !w-16`} />
       <div className="min-w-0 flex-1 basis-40">
         <p className="truncate text-sm text-white">{car.name}</p>

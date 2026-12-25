@@ -43,6 +43,8 @@
     "@biomejs/biome": "2.6.12",
     "@fontsource-variable/cormorant-garamond": "^5.3.1",
     "@fontsource-variable/manrope": "^5.3.2",
+    "@hugeicons/core-free-icons": "4.5.1",
+    "@hugeicons/react": "1.1.11",
     "@tailwindcss/vite": "^4.3.5",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",

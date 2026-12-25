@@ -6,6 +6,8 @@ import { date, money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader, StatCard } from '../ui/display.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { EditIcon, MergeIcon, PhoneIcon, WishAddIcon } from '../ui/icons.ts';
 import { panel } from '../ui/styles.ts';
 import { CustomerSales, DeleteCustomerButton, EditDialog } from './CustomerParts.tsx';
 import { MergeDialog } from './MergeDialog.tsx';
@@ -34,17 +36,20 @@ export function CustomerDetail() {
       </p>
       <PageHeader
         title={data.name}
-        subtitle={[
-          data.phone ? data.phone + (phoneLooksWrong(data.phone) ? ' (Format?)' : '') : 'Keine Telefonnummer',
-          `Kunde seit ${date(data.createdAt)}`,
-        ].join(' · ')}
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+            <Icon icon={PhoneIcon} size={14} className="text-white/40" />
+            {data.phone ? data.phone + (phoneLooksWrong(data.phone) ? ' (Format?)' : '') : 'Keine Telefonnummer'}
+            {` · Kunde seit ${date(data.createdAt)}`}
+          </span>
+        }
         actions={
           <>
-            <Button variant="outline" onClick={() => setEditing(true)}>
+            <Button variant="outline" icon={EditIcon} onClick={() => setEditing(true)}>
               Bearbeiten
             </Button>
             {isManagement(user) && (
-              <Button variant="outline" onClick={() => setMerging(true)}>
+              <Button variant="outline" icon={MergeIcon} onClick={() => setMerging(true)}>
                 Kunde zusammenführen
               </Button>
             )}
@@ -79,7 +84,7 @@ export function CustomerDetail() {
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-display text-2xl">Merkliste</h2>
         {data.wish && (
-          <Button size="sm" variant="outline" onClick={() => setWishing(true)}>
+          <Button size="sm" variant="outline" icon={EditIcon} onClick={() => setWishing(true)}>
             Bearbeiten
           </Button>
         )}
@@ -98,7 +103,7 @@ export function CustomerDetail() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 py-1">
             <p className="text-sm text-white/45">Kein Eintrag auf der Merkliste.</p>
-            <Button size="sm" variant="outline" onClick={() => setWishing(true)}>
+            <Button size="sm" variant="outline" icon={WishAddIcon} onClick={() => setWishing(true)}>
               Auf die Merkliste
             </Button>
           </div>

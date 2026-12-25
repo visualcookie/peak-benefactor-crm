@@ -5,6 +5,8 @@ import { money } from '../lib/format.ts';
 import { carStatusText, contactText, dayText, lastContact, OUTCOME_LABEL } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge } from '../ui/display.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { CancelIcon, DateIcon, DeleteIcon, PhoneIcon, SmsIcon, WaitingIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { ContactDialog } from './ContactDialog.tsx';
 
@@ -23,7 +25,8 @@ export function LastContact({ wish, carId }: { wish: Wish; carId: number }) {
   const last = lastContact(wish, carId);
   if (!last) return null;
   return (
-    <span className="text-xs text-white/45">
+    <span className="inline-flex items-center gap-1 text-xs text-white/45">
+      <Icon icon={last.channel === 'sms' ? SmsIcon : PhoneIcon} size={14} />
       Zuletzt {contactText(last)} ({OUTCOME_LABEL[last.outcome]})
     </span>
   );
@@ -50,7 +53,7 @@ export function CarActions({ wish, car, onContact }: { wish: Wish; car: WishCar;
       );
     };
     return (
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>
+      <Button size="sm" variant="ghost" icon={DeleteIcon} disabled={busy} onClick={() => void remove()}>
         Entfernen
       </Button>
     );
@@ -69,14 +72,14 @@ export function CarActions({ wish, car, onContact }: { wish: Wish; car: WishCar;
   return (
     <span className="flex flex-wrap gap-2">
       {car.smsSentAt !== null && (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void answered()}>
+        <Button size="sm" variant="outline" icon={SmsIcon} disabled={busy} onClick={() => void answered()}>
           Antwort erhalten
         </Button>
       )}
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel()}>
+      <Button size="sm" variant="outline" icon={CancelIcon} disabled={busy} onClick={() => void cancel()}>
         Abgesagt
       </Button>
-      <Button size="sm" disabled={busy} onClick={onContact}>
+      <Button size="sm" icon={PhoneIcon} disabled={busy} onClick={onContact}>
         Kontaktiert
       </Button>
     </span>
@@ -101,14 +104,22 @@ export function WishCarRows({ wish }: { wish: Wish }) {
                 <span className={`font-medium ${c.available ? 'text-gold' : 'text-white/85'}`}>{c.name}</span>
                 {c.available && <Badge tone="gold">da</Badge>}
                 <Badge tone={STATUS_TONE[c.status]}>{carStatusText(c)}</Badge>
-                {c.smsSentAt !== null && <span className="text-xs text-white/50">wartet auf SMS-Antwort</span>}
+                {c.smsSentAt !== null && (
+                  <span className="inline-flex items-center gap-1 text-xs text-white/50">
+                    <Icon icon={WaitingIcon} size={14} />
+                    wartet auf SMS-Antwort
+                  </span>
+                )}
               </span>
               <span className="flex flex-wrap gap-x-3 text-xs text-white/55">
                 {c.category === 'exchange' && (
                   <span className="tabular-nums">Budget {c.budget === null ? '—' : money(c.budget)}</span>
                 )}
                 {c.callbackOn && (
-                  <span className={`tabular-nums ${c.due === 'callback' ? 'text-gold' : ''}`}>
+                  <span
+                    className={`inline-flex items-center gap-1 tabular-nums ${c.due === 'callback' ? 'text-gold' : ''}`}
+                  >
+                    <Icon icon={DateIcon} size={14} />
                     Rückruf {dayText(c.callbackOn)}
                   </span>
                 )}

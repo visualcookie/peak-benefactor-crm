@@ -3,6 +3,8 @@ import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import type { ReactNode } from 'react';
+import { Icon, type IconType } from './Icon.tsx';
+import { CheckIcon, EmptyIcon, ErrorIcon } from './icons.ts';
 
 type Tone = 'gold' | 'green' | 'red' | 'blue' | 'neutral';
 const TONES: Record<Tone, string> = {
@@ -51,9 +53,11 @@ export function Loading({ text = 'Lädt …' }: { text?: string }) {
   );
 }
 
-export function Empty({ text, children }: { text: string; children?: ReactNode }) {
+/** Nothing to show. `icon` defaults to an empty tray; pass one that fits the list. */
+export function Empty({ text, icon = EmptyIcon, children }: { text: string; icon?: IconType; children?: ReactNode }) {
   return (
     <div className="rounded-[4px] border border-dashed border-white/10 px-4 py-10 text-center text-sm text-white/45">
+      <Icon icon={icon} size={22} className="mx-auto mb-3 block text-white/25" />
       {text}
       {children && <div className="mt-4">{children}</div>}
     </div>
@@ -62,8 +66,12 @@ export function Empty({ text, children }: { text: string; children?: ReactNode }
 
 export function ErrorState({ text }: { text: string }) {
   return (
-    <p className="rounded-[4px] border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" role="alert">
-      {text}
+    <p
+      className="flex items-start gap-2.5 rounded-[4px] border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+      role="alert"
+    >
+      <Icon icon={ErrorIcon} size={20} className="text-red-300/70" />
+      <span>{text}</span>
     </p>
   );
 }
@@ -158,7 +166,9 @@ export function Checkbox({
         name={name}
         className="flex size-[18px] items-center justify-center rounded-[3px] border border-white/25 bg-black/30 data-[checked]:border-gold data-[checked]:bg-gold"
       >
-        <BaseCheckbox.Indicator className="text-xs font-bold text-ink">✓</BaseCheckbox.Indicator>
+        <BaseCheckbox.Indicator className="text-ink">
+          <Icon icon={CheckIcon} size={14} />
+        </BaseCheckbox.Indicator>
       </BaseCheckbox.Root>
       {children}
     </label>

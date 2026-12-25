@@ -4,6 +4,8 @@ import { api, type ContactChannel, type ContactOutcome, type Wish, type WishCar 
 import { addDays } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { TextField } from '../ui/fields.tsx';
+import type { IconType } from '../ui/Icon.tsx';
+import { CheckIcon, CloseIcon, PhoneIcon, SmsIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';
 import { label as labelClass } from '../ui/styles.ts';
 
@@ -17,7 +19,7 @@ function Choice<T extends string>({
   label: string;
   value: T | null;
   onChange: (v: T) => void;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; icon?: IconType }[];
 }) {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset legend cannot be laid out as this flex column
@@ -29,6 +31,7 @@ function Choice<T extends string>({
             key={o.value}
             size="sm"
             variant={value === o.value ? 'primary' : 'outline'}
+            icon={o.icon}
             aria-pressed={value === o.value}
             onClick={() => onChange(o.value)}
           >
@@ -91,8 +94,8 @@ export function ContactDialog({ wish, car, onClose }: { wish: Wish; car: WishCar
             setError('');
           }}
           options={[
-            { value: 'yes', label: 'Ja' },
-            { value: 'no', label: 'Nein' },
+            { value: 'yes', label: 'Ja', icon: CheckIcon },
+            { value: 'no', label: 'Nein', icon: CloseIcon },
           ]}
         />
         {reached === 'yes' && (
@@ -147,8 +150,8 @@ export function ContactDialog({ wish, car, onClose }: { wish: Wish; car: WishCar
             setError('');
           }}
           options={[
-            { value: 'phone', label: 'Telefon' },
-            { value: 'sms', label: 'SMS' },
+            { value: 'phone', label: 'Telefon', icon: PhoneIcon },
+            { value: 'sms', label: 'SMS', icon: SmsIcon },
           ]}
         />
         {step}
@@ -156,7 +159,7 @@ export function ContactDialog({ wish, car, onClose }: { wish: Wish; car: WishCar
           <Button variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button type="submit" disabled={busy || !outcome}>
+          <Button type="submit" icon={channel === 'sms' ? SmsIcon : CheckIcon} disabled={busy || !outcome}>
             {channel === 'sms' ? 'SMS geschickt' : 'Speichern'}
           </Button>
         </div>

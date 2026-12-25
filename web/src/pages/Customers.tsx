@@ -8,6 +8,7 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
+import { CustomersIcon, EditIcon, SearchIcon } from '../ui/icons.ts';
 import { panel, row, table, td, th } from '../ui/styles.ts';
 import { CustomerSales, DeleteCustomerButton, EditDialog } from './CustomerParts.tsx';
 
@@ -128,6 +129,7 @@ export function Customers() {
         <Loading />
       ) : groups.length === 0 ? (
         <Empty
+          icon={text ? SearchIcon : CustomersIcon}
           text={
             text
               ? 'Keine Treffer.'
@@ -270,7 +272,7 @@ function CustomerPanel({ id, onDeleted }: { id: number; onDeleted: () => void })
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-white/70">{data.note || <span className="text-white/35">Keine Notiz.</span>}</p>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+          <Button size="sm" variant="outline" icon={EditIcon} onClick={() => setEditing(true)}>
             Bearbeiten
           </Button>
           {isManagement(user) && <DeleteCustomerButton customer={data} onDeleted={onDeleted} />}

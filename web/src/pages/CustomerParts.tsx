@@ -3,13 +3,14 @@ import { api, type CustomerDetail as Detail } from '../lib/api.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/display.tsx';
 import { TextArea, TextField } from '../ui/fields.tsx';
+import { CheckIcon, DeleteIcon, SellIcon } from '../ui/icons.ts';
 import { Dialog, useAct, useConfirm } from '../ui/overlays.tsx';
 import { SalesTable } from './SalesTable.tsx';
 
 /** A customer's cars: every sale, from all sellers, with status and Gewinn. */
 export function CustomerSales({ customer, management }: { customer: Detail; management: boolean }) {
   return customer.sales.length === 0 ? (
-    <Empty text="Noch keine Verkäufe." />
+    <Empty text="Noch keine Verkäufe." icon={SellIcon} />
   ) : (
     <SalesTable sales={customer.sales} management={management} showCustomer={false} showProfit />
   );
@@ -28,7 +29,7 @@ export function DeleteCustomerButton({ customer, onDeleted }: { customer: Detail
     if (ok && (await act(() => api(`customers/${customer.id}`, 'DELETE'), 'Kunde gelöscht.'))) onDeleted();
   };
   return (
-    <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>
+    <Button size="sm" variant="danger" icon={DeleteIcon} disabled={busy} onClick={() => void remove()}>
       Löschen
     </Button>
   );
@@ -74,7 +75,7 @@ export function EditDialog({ customer, onClose }: { customer: Detail; onClose: (
           <Button variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" icon={CheckIcon} disabled={busy}>
             Speichern
           </Button>
         </div>

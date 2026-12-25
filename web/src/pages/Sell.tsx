@@ -4,6 +4,7 @@ import { useApi, type CatalogCar, type ShowroomUnit } from '../lib/api.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented, type SegmentOption } from '../ui/display.tsx';
+import { SearchMark } from '../ui/fields.tsx';
 import { input } from '../ui/styles.ts';
 import { CarCard, onRequest, orderable, sellable } from './CarCard.tsx';
 import { SalePanel } from './SalePanel.tsx';
@@ -160,6 +161,7 @@ export function Sell() {
           options={options}
         />
         <div className="relative w-full sm:w-72">
+          <SearchMark />
           <input
             ref={search}
             type="search"
@@ -174,7 +176,7 @@ export function Sell() {
             }}
             placeholder="Fahrzeug oder Hersteller suchen"
             aria-label="Fahrzeuge suchen"
-            className={`${input} pr-9`}
+            className={`${input} pr-9 pl-9`}
           />
           {!query && (
             <kbd className="pointer-events-none absolute inset-y-0 right-3 my-auto flex h-5 items-center rounded-[3px] border border-white/15 px-1.5 text-[11px] text-white/40">

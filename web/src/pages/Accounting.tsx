@@ -5,6 +5,8 @@ import { distribute, entryAmount, percentOf, type Entry, type Unit } from '../li
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { NumberField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { IbanIcon, PayoutIcon, ResetIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel, row, table, td, th } from '../ui/styles.ts';
 
@@ -117,7 +119,10 @@ function Payout({ data }: { data: ProvisionData }) {
                     <tr key={s.userId} className={row}>
                       <td className={td}>
                         {s.name}
-                        <p className={`text-xs tabular-nums ${s.iban ? 'text-white/60' : 'text-white/35'}`}>
+                        <p
+                          className={`flex items-center gap-1 text-xs tabular-nums ${s.iban ? 'text-white/60' : 'text-white/35'}`}
+                        >
+                          <Icon icon={IbanIcon} size={14} className="text-white/40" />
                           {s.iban ? `IBAN ${s.iban}` : 'IBAN fehlt'}
                         </p>
                       </td>
@@ -152,11 +157,11 @@ function Payout({ data }: { data: ProvisionData }) {
             </p>
           )}
           {manual && (
-            <Button variant="ghost" onClick={() => setEntries({})}>
+            <Button variant="ghost" icon={ResetIcon} onClick={() => setEntries({})}>
               Zurücksetzen
             </Button>
           )}
-          <Button disabled={busy || sellers.length === 0 || over} onClick={pay}>
+          <Button icon={PayoutIcon} disabled={busy || sellers.length === 0 || over} onClick={pay}>
             Als ausgezahlt markieren
           </Button>
         </div>
@@ -165,7 +170,7 @@ function Payout({ data }: { data: ProvisionData }) {
       <section>
         <h2 className="mb-3 font-display text-2xl">Auszahlungen</h2>
         {history.length === 0 ? (
-          <Empty text="Noch keine Auszahlungen." />
+          <Empty text="Noch keine Auszahlungen." icon={PayoutIcon} />
         ) : (
           <ul className={`${panel} divide-y divide-white/[0.06]`}>
             {history.map((p) => (

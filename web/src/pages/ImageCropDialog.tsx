@@ -1,6 +1,7 @@
 import { Slider } from '@base-ui/react/slider';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '../ui/Button.tsx';
+import { CheckIcon } from '../ui/icons.ts';
 import { Dialog, toast } from '../ui/overlays.tsx';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -190,7 +191,7 @@ export function ImageCropDialog({
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Abbrechen
           </Button>
-          <Button onClick={save} disabled={!image || busy}>
+          <Button icon={CheckIcon} onClick={save} disabled={!image || busy}>
             {busy ? 'Lädt hoch …' : 'Übernehmen'}
           </Button>
         </>

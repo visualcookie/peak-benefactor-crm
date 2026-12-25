@@ -7,6 +7,8 @@ import { isManagement, useSession } from '../lib/session.tsx';
 import { carPatches, contactText, OUTCOME_LABEL, STATUS_LABEL } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { NumberField, Select, TextArea, TextField, Wrapper } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
+import { AddIcon, CheckIcon, CloseIcon, DeleteIcon } from '../ui/icons.ts';
 import { Dialog, toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { input, label as labelClass } from '../ui/styles.ts';
 import { CustomerField, nameKey } from './CustomerField.tsx';
@@ -21,7 +23,7 @@ interface CarOption {
   category: Category;
 }
 
-/** One wished car: type to search the catalogue; empty = none (the row's ✕ removes the field). */
+/** One wished car: type to search the catalogue; empty = none (the row's remove button takes the field away). */
 function CarPick({
   label,
   value,
@@ -60,7 +62,9 @@ function CarPick({
                     value={c}
                     className="flex cursor-default items-center gap-2 rounded-[3px] px-3 py-2 text-sm text-white/80 outline-none select-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white"
                   >
-                    <Combobox.ItemIndicator className="w-3 text-gold">✓</Combobox.ItemIndicator>
+                    <Combobox.ItemIndicator className="w-3 text-gold">
+                      <Icon icon={CheckIcon} size={12} />
+                    </Combobox.ItemIndicator>
                     {c.name}
                   </Combobox.Item>
                 )}
@@ -284,14 +288,13 @@ export function WishDialog({
                   <Button
                     variant="ghost"
                     size="sm"
+                    iconOnly
+                    icon={CloseIcon}
                     aria-label={`Wunschauto ${i + 1} entfernen`}
-                    title="Entfernen"
                     disabled={picks.length === 1 && !pick}
                     onClick={() => removePick(i)}
-                    className="mb-0.5"
-                  >
-                    ✕
-                  </Button>
+                    className="mb-1"
+                  />
                 </div>
                 {pick && state && (
                   <div className="grid grid-cols-2 items-start gap-3">
@@ -313,8 +316,8 @@ export function WishDialog({
             );
           })}
           <div>
-            <Button variant="outline" size="sm" onClick={addPick}>
-              + Weiteres Auto
+            <Button variant="outline" size="sm" icon={AddIcon} onClick={addPick}>
+              Weiteres Auto
             </Button>
           </div>
           {errors.cars && <p className="text-xs text-red-300">{errors.cars}</p>}
@@ -342,7 +345,7 @@ export function WishDialog({
 
         <div className="mt-2 flex items-center gap-2">
           {editing && isManagement(user) && (
-            <Button variant="danger" size="sm" disabled={busy} onClick={() => void remove()}>
+            <Button variant="danger" size="sm" icon={DeleteIcon} disabled={busy} onClick={() => void remove()}>
               Löschen
             </Button>
           )}
@@ -350,7 +353,7 @@ export function WishDialog({
           <Button variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" icon={CheckIcon} disabled={busy}>
             Speichern
           </Button>
         </div>

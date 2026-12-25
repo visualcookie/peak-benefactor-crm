@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { useApi, type Provision } from '../lib/api.ts';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader } from '../ui/display.tsx';
+import { SellIcon, WishAddIcon } from '../ui/icons.ts';
 import { ProvisionCards } from './ProvisionCards.tsx';
 import { SalesOverview } from './Sales.tsx';
 import { WishDialog } from './WishDialog.tsx';
@@ -31,10 +32,12 @@ export function Dashboard() {
         subtitle="Provision und alle Verkäufe des Teams"
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" onClick={() => setWishing(true)}>
+            <Button variant="outline" icon={WishAddIcon} onClick={() => setWishing(true)}>
               Auf die Merkliste
             </Button>
-            <Button onClick={() => navigate('/verkaufen')}>Neuer Verkauf</Button>
+            <Button icon={SellIcon} onClick={() => navigate('/verkaufen')}>
+              Neuer Verkauf
+            </Button>
           </div>
         }
       />
