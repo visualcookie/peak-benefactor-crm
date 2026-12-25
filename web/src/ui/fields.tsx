@@ -4,7 +4,12 @@ import { Select as BaseSelect } from '@base-ui/react/select';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import { input, label as labelClass } from './styles.ts';
 
-interface FieldProps { label: string; error?: string; hint?: ReactNode; className?: string }
+interface FieldProps {
+  label: string;
+  error?: string;
+  hint?: ReactNode;
+  className?: string;
+}
 
 /** Label, hint and error around any control (Base UI Field). */
 export function Wrapper({ label, error, hint, className = '', children }: FieldProps & { children: ReactNode }) {
@@ -20,7 +25,11 @@ export function Wrapper({ label, error, hint, className = '', children }: FieldP
 
 /** Text input with label. Extra props go to the <input>. */
 export function TextField({
-  label, error, hint, className, ...props
+  label,
+  error,
+  hint,
+  className,
+  ...props
 }: FieldProps & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <Wrapper label={label} error={error} hint={hint} className={className}>
@@ -30,13 +39,20 @@ export function TextField({
 }
 
 export function TextArea({
-  label, error, hint, className, ...props
+  label,
+  error,
+  hint,
+  className,
+  ...props
 }: FieldProps & React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <Wrapper label={label} error={error} hint={hint} className={className}>
       {/* Props go to Field.Control (as in TextField), which renders a textarea and links the label. */}
-      <Field.Control render={<textarea />} className={`${input} h-24 py-2`}
-        {...(props as unknown as InputHTMLAttributes<HTMLInputElement>)} />
+      <Field.Control
+        render={<textarea />}
+        className={`${input} h-24 py-2`}
+        {...(props as unknown as InputHTMLAttributes<HTMLInputElement>)}
+      />
     </Wrapper>
   );
 }
@@ -60,8 +76,22 @@ interface NumberProps extends FieldProps {
 
 /** German number input (1.000,5). Empty = null. */
 export function NumberField({
-  label, error, hint, className, value, onValueChange, onValueCommitted, min, max, step = 1, format, suffix,
-  placeholder, name, required, disabled,
+  label,
+  error,
+  hint,
+  className,
+  value,
+  onValueChange,
+  onValueCommitted,
+  min,
+  max,
+  step = 1,
+  format,
+  suffix,
+  placeholder,
+  name,
+  required,
+  disabled,
 }: NumberProps) {
   return (
     <Wrapper label={label} error={error} hint={hint} className={className}>
@@ -69,27 +99,57 @@ export function NumberField({
         value={value}
         onValueChange={(v) => onValueChange(v)}
         onValueCommitted={onValueCommitted ? (v) => onValueCommitted(v) : undefined}
-        min={min} max={max} step={step} format={format ?? { maximumFractionDigits: 0 }} locale="de-DE"
-        name={name} required={required} disabled={disabled}
+        min={min}
+        max={max}
+        step={step}
+        format={format ?? { maximumFractionDigits: 0 }}
+        locale="de-DE"
+        name={name}
+        required={required}
+        disabled={disabled}
       >
         <BaseNumberField.Group className="relative">
-          <BaseNumberField.Input placeholder={placeholder} className={`${input} tabular-nums ${suffix ? 'pr-10' : ''}`} />
-          {suffix && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-white/40">{suffix}</span>}
+          <BaseNumberField.Input
+            placeholder={placeholder}
+            className={`${input} tabular-nums ${suffix ? 'pr-10' : ''}`}
+          />
+          {suffix && (
+            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-white/40">
+              {suffix}
+            </span>
+          )}
         </BaseNumberField.Group>
       </BaseNumberField.Root>
     </Wrapper>
   );
 }
 
-export interface Option<T extends string> { value: T; label: string }
+export interface Option<T extends string> {
+  value: T;
+  label: string;
+}
 
 export function Select<T extends string>({
-  label, error, hint, className, value, onValueChange, options, disabled,
+  label,
+  error,
+  hint,
+  className,
+  value,
+  onValueChange,
+  options,
+  disabled,
 }: FieldProps & { value: T; onValueChange: (value: T) => void; options: Option<T>[]; disabled?: boolean }) {
   return (
     <Wrapper label={label} error={error} hint={hint} className={className}>
-      <BaseSelect.Root items={options} value={value} disabled={disabled} onValueChange={(v) => v !== null && onValueChange(v as T)}>
-        <BaseSelect.Trigger className={`${input} flex items-center justify-between text-left data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60`}>
+      <BaseSelect.Root
+        items={options}
+        value={value}
+        disabled={disabled}
+        onValueChange={(v) => v !== null && onValueChange(v as T)}
+      >
+        <BaseSelect.Trigger
+          className={`${input} flex items-center justify-between text-left data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60`}
+        >
           <BaseSelect.Value />
           <BaseSelect.Icon className="text-white/40">▾</BaseSelect.Icon>
         </BaseSelect.Trigger>
@@ -98,8 +158,11 @@ export function Select<T extends string>({
             <BaseSelect.Popup className="min-w-[var(--anchor-width)] rounded-[4px] border border-white/12 bg-panel p-1 shadow-xl shadow-black/50">
               <BaseSelect.List>
                 {options.map((o) => (
-                  <BaseSelect.Item key={o.value} value={o.value}
-                    className="flex cursor-default items-center gap-2 rounded-[3px] px-3 py-2 text-sm text-white/80 outline-none select-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white">
+                  <BaseSelect.Item
+                    key={o.value}
+                    value={o.value}
+                    className="flex cursor-default items-center gap-2 rounded-[3px] px-3 py-2 text-sm text-white/80 outline-none select-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white"
+                  >
                     <BaseSelect.ItemIndicator className="w-3 text-gold">✓</BaseSelect.ItemIndicator>
                     <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
                   </BaseSelect.Item>

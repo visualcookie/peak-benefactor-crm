@@ -21,10 +21,27 @@ import { WishesController } from './wishes/wishes.controller.js';
 import { WishesService } from './wishes/wishes.service.js';
 
 @Module({
-  imports: [
-    DrizzleModule.forRoot({ drizzle, connection: process.env.DATABASE_URL ?? 'file:./data/benefactor.db' }),
+  imports: [DrizzleModule.forRoot({ drizzle, connection: process.env.DATABASE_URL ?? 'file:./data/benefactor.db' })],
+  controllers: [
+    AuthController,
+    SalesController,
+    AdminController,
+    ImagesController,
+    CustomersController,
+    WishesController,
+    UsersController,
   ],
-  controllers: [AuthController, SalesController, AdminController, ImagesController, CustomersController, WishesController, UsersController],
-  providers: [AuthService, MailService, CatalogService, SalesService, SettingsService, CustomersService, WishesService, ActivityService, UsersService, { provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [
+    AuthService,
+    MailService,
+    CatalogService,
+    SalesService,
+    SettingsService,
+    CustomersService,
+    WishesService,
+    ActivityService,
+    UsersService,
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
 })
 export class AppModule {}

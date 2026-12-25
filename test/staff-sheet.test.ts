@@ -6,13 +6,15 @@ import { parseStaffCsv } from '../dist/import/staff-sheet.js';
 const HEADER = 'Personalliste Aktuell + Ehemalige,Rang,Letzter Tag,811';
 
 test('reads rank, leaver and email', () => {
-  const { staff, problems } = parseStaffCsv([
-    HEADER,
-    'Gerd,Ceo,24.12.2026,9F',
-    'Brian,Leitung,,9F Cabrio',
-    'Katelyn <3,Angestellt,,Baller LE',
-    'Pepe,Praktikant,,',
-  ].join('\n'));
+  const { staff, problems } = parseStaffCsv(
+    [
+      HEADER,
+      'Gerd,Ceo,24.12.2026,9F',
+      'Brian,Leitung,,9F Cabrio',
+      'Katelyn <3,Angestellt,,Baller LE',
+      'Pepe,Praktikant,,',
+    ].join('\n'),
+  );
   assert.deepEqual(problems, []);
   assert.deepEqual(staff, [
     { line: 2, name: 'Gerd', role: 'management', active: false, email: 'gerd@benefactor.test' },
@@ -23,8 +25,13 @@ test('reads rank, leaver and email', () => {
 });
 
 test('two names with the same email: the second is dropped and reported', () => {
-  const { staff, problems } = parseStaffCsv([HEADER, 'Anna Lee,Angestellt,,', 'anna-lee!,Angestellt,,', 'Zed,Angestellt,,'].join('\n'));
-  assert.deepEqual(staff.map((s) => s.name), ['Anna Lee', 'Zed']);
+  const { staff, problems } = parseStaffCsv(
+    [HEADER, 'Anna Lee,Angestellt,,', 'anna-lee!,Angestellt,,', 'Zed,Angestellt,,'].join('\n'),
+  );
+  assert.deepEqual(
+    staff.map((s) => s.name),
+    ['Anna Lee', 'Zed'],
+  );
   assert.equal(problems.length, 1);
   assert.equal(problems[0].line, 3);
 });

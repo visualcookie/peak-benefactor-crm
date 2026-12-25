@@ -13,7 +13,8 @@ export function parseClientsCsv(text: string): { clients: ClientRow[]; problems:
   const table = parseCsv(text);
   const find = (header: string[], name: string) => header.findIndex((c) => c.trim() === name);
   const headerIndex = table.findIndex((r) => find(r, 'Name') >= 0 && find(r, 'Telefonnummer') >= 0);
-  if (headerIndex < 0) throw new Error('Kopfzeile mit „Name“ und „Telefonnummer“ nicht gefunden. Ist das der Reiter „Kunden“?');
+  if (headerIndex < 0)
+    throw new Error('Kopfzeile mit „Name“ und „Telefonnummer“ nicht gefunden. Ist das der Reiter „Kunden“?');
   const nameCol = find(table[headerIndex], 'Name');
   const phoneCol = find(table[headerIndex], 'Telefonnummer');
   const countCol = find(table[headerIndex], 'Anzahl gekaufte Fahrzeuge');
@@ -24,7 +25,9 @@ export function parseClientsCsv(text: string): { clients: ClientRow[]; problems:
     if (!name) continue;
     const count = countCol < 0 ? null : parseMoney((table[i][countCol] ?? '').trim());
     clients.push({
-      line: i + 1, name, phone: fixPhone((table[i][phoneCol] ?? '').trim()),
+      line: i + 1,
+      name,
+      phone: fixPhone((table[i][phoneCol] ?? '').trim()),
       purchases: count === null || Number.isNaN(count) ? null : count,
     });
   }

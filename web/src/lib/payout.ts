@@ -2,7 +2,10 @@ import { floor100 } from '../../../src/domain/rules.ts';
 
 export type Unit = '$' | '%';
 /** A share typed in by hand, in the unit it was typed in (null = field cleared, counts as 0). */
-export interface Entry { unit: Unit; value: number | null }
+export interface Entry {
+  unit: Unit;
+  value: number | null;
+}
 
 /** A hand-set share in $: percent of the pool rounds down to 100 $ like the backend; never negative. */
 export const entryAmount = (e: Entry, pool: number) =>

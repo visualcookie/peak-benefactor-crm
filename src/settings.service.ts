@@ -18,7 +18,9 @@ export class SettingsService {
   }
 
   async setCatalogMarkup(value: number): Promise<void> {
-    await this.db.insert(settings).values({ key: CATALOG_MARKUP, value })
+    await this.db
+      .insert(settings)
+      .values({ key: CATALOG_MARKUP, value })
       .onConflictDoUpdate({ target: settings.key, set: { value } });
   }
 }

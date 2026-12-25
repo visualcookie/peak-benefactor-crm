@@ -26,7 +26,10 @@ export function MergeDialog({ customer, onClose }: { customer: CustomerDetail; o
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!target) return setError('Bitte einen bestehenden Kunden wählen.');
-    const ok = await act(() => api(`customers/${customer.id}/merge`, 'POST', { intoId: target.id }), 'Kunden zusammengeführt.');
+    const ok = await act(
+      () => api(`customers/${customer.id}/merge`, 'POST', { intoId: target.id }),
+      'Kunden zusammengeführt.',
+    );
     if (!ok) return;
     // The client page stays mounted for the new id, so close first.
     onClose();
@@ -36,9 +39,17 @@ export function MergeDialog({ customer, onClose }: { customer: CustomerDetail; o
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Kunden zusammenführen">
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-        <CustomerField label="Behalten wird" value={name} customers={others} error={error}
+        <CustomerField
+          label="Behalten wird"
+          value={name}
+          customers={others}
+          error={error}
           newHint="Kein bestehender Kunde mit diesem Namen."
-          onValueChange={(v) => { setName(v); setError(''); }} />
+          onValueChange={(v) => {
+            setName(v);
+            setError('');
+          }}
+        />
         {target && (
           <p className="text-sm text-white/75">
             {moving} {verb} zu {target.name}. {customer.name} wird gelöscht.
@@ -46,8 +57,12 @@ export function MergeDialog({ customer, onClose }: { customer: CustomerDetail; o
           </p>
         )}
         <div className="mt-2 flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" variant="danger" disabled={busy || !target}>Zusammenführen</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Abbrechen
+          </Button>
+          <Button type="submit" variant="danger" disabled={busy || !target}>
+            Zusammenführen
+          </Button>
         </div>
       </form>
     </Dialog>

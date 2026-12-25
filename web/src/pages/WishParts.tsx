@@ -12,7 +12,9 @@ const STATUS_TONE = { open: 'gold', contacted: 'blue', sold: 'green', cancelled:
 
 /** "heute", "1 Tag", "12 Tage" since the entry was made (Berlin days). */
 export function waitingText(createdAt: string, today = berlinDay()) {
-  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${berlinDay(new Date(createdAt))}T00:00:00Z`)) / 86_400_000);
+  const days = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${berlinDay(new Date(createdAt))}T00:00:00Z`)) / 86_400_000,
+  );
   return days <= 0 ? 'heute' : days === 1 ? '1 Tag' : `${days} Tage`;
 }
 
@@ -20,7 +22,11 @@ export function waitingText(createdAt: string, today = berlinDay()) {
 export function LastContact({ wish, carId }: { wish: Wish; carId: number }) {
   const last = lastContact(wish, carId);
   if (!last) return null;
-  return <span className="text-xs text-white/45">Zuletzt {contactText(last)} ({OUTCOME_LABEL[last.outcome]})</span>;
+  return (
+    <span className="text-xs text-white/45">
+      Zuletzt {contactText(last)} ({OUTCOME_LABEL[last.outcome]})
+    </span>
+  );
 }
 
 /**
@@ -38,24 +44,41 @@ export function CarActions({ wish, car, onContact }: { wish: Wish; car: WishCar;
         ? `${car.name} von der Merkliste von ${wish.customerName} entfernen? Es ist das letzte Auto, der Eintrag wird gelöscht.`
         : `${car.name} von der Merkliste von ${wish.customerName} entfernen?`;
       if (!(await confirm(text, { confirmLabel: 'Entfernen', danger: true }))) return;
-      await act(() => api(path, 'DELETE'), last ? `${wish.customerName}: Eintrag gelöscht.` : `${wish.customerName}: ${car.name} entfernt.`);
+      await act(
+        () => api(path, 'DELETE'),
+        last ? `${wish.customerName}: Eintrag gelöscht.` : `${wish.customerName}: ${car.name} entfernt.`,
+      );
     };
-    return <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>Entfernen</Button>;
+    return (
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove()}>
+        Entfernen
+      </Button>
+    );
   }
   if (!wishOpen(car.status)) return null;
-  const answered = () => act(() => api(`${path}/contacts`, 'POST', { channel: 'sms', outcome: 'sms_answered' }),
-    `${wish.customerName}: Antwort erhalten.`);
+  const answered = () =>
+    act(
+      () => api(`${path}/contacts`, 'POST', { channel: 'sms', outcome: 'sms_answered' }),
+      `${wish.customerName}: Antwort erhalten.`,
+    );
   const cancel = async () => {
-    if (!(await confirm(`${car.name} für ${wish.customerName} absagen?`, { confirmLabel: 'Absagen', danger: true }))) return;
+    if (!(await confirm(`${car.name} für ${wish.customerName} absagen?`, { confirmLabel: 'Absagen', danger: true })))
+      return;
     await act(() => api(path, 'PATCH', { status: 'cancelled' }), `${wish.customerName}: ${car.name} abgesagt.`);
   };
   return (
     <span className="flex flex-wrap gap-2">
       {car.smsSentAt !== null && (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void answered()}>Antwort erhalten</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void answered()}>
+          Antwort erhalten
+        </Button>
       )}
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel()}>Abgesagt</Button>
-      <Button size="sm" disabled={busy} onClick={onContact}>Kontaktiert</Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel()}>
+        Abgesagt
+      </Button>
+      <Button size="sm" disabled={busy} onClick={onContact}>
+        Kontaktiert
+      </Button>
     </span>
   );
 }
@@ -81,18 +104,26 @@ export function WishCarRows({ wish }: { wish: Wish }) {
                 {c.smsSentAt !== null && <span className="text-xs text-white/50">wartet auf SMS-Antwort</span>}
               </span>
               <span className="flex flex-wrap gap-x-3 text-xs text-white/55">
-                {c.category === 'exchange' && <span className="tabular-nums">Budget {c.budget === null ? '—' : money(c.budget)}</span>}
+                {c.category === 'exchange' && (
+                  <span className="tabular-nums">Budget {c.budget === null ? '—' : money(c.budget)}</span>
+                )}
                 {c.callbackOn && (
-                  <span className={`tabular-nums ${c.due === 'callback' ? 'text-gold' : ''}`}>Rückruf {dayText(c.callbackOn)}</span>
+                  <span className={`tabular-nums ${c.due === 'callback' ? 'text-gold' : ''}`}>
+                    Rückruf {dayText(c.callbackOn)}
+                  </span>
                 )}
                 <LastContact wish={wish} carId={c.id} />
               </span>
             </span>
-            <span className="ml-auto"><CarActions wish={wish} car={c} onContact={() => setContacting(c.id)} /></span>
+            <span className="ml-auto">
+              <CarActions wish={wish} car={c} onContact={() => setContacting(c.id)} />
+            </span>
           </li>
         ))}
       </ul>
-      {contactingCar && <ContactDialog key={contactingCar.id} wish={wish} car={contactingCar} onClose={() => setContacting(null)} />}
+      {contactingCar && (
+        <ContactDialog key={contactingCar.id} wish={wish} car={contactingCar} onClose={() => setContacting(null)} />
+      )}
     </>
   );
 }

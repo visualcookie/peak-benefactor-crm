@@ -44,7 +44,7 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
       } else next();
     },
     express.raw({ type: IMAGE_TYPES, limit: '8mb' }),
-    (err: any, _req: Request, res: Response, next: NextFunction) => {
+    (err: { type?: string } | undefined, _req: Request, res: Response, next: NextFunction) => {
       if (err?.type === 'entity.too.large') {
         res.status(413).json({ message: 'Datei ist zu groß (max. 8 MB).', statusCode: 413 });
       } else next(err);
@@ -55,7 +55,7 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
   app.use(
     '/media/cars',
     express.static(carImagesDir(), { maxAge: '365d', immutable: true, fallthrough: false, index: false }),
-    (err: any, _req: Request, res: Response, _next: NextFunction) => {
+    (err: { status?: number; statusCode?: number } | undefined, _req: Request, res: Response, _next: NextFunction) => {
       const status = err?.status ?? err?.statusCode ?? 500;
       res.status(status).json({ message: status === 404 ? 'Bild nicht gefunden.' : 'Fehler.', statusCode: status });
     },
@@ -64,7 +64,8 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
   const webDir = join(process.cwd(), 'web', 'dist');
   app.useStaticAssets(webDir);
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/media')) res.sendFile(join(webDir, 'index.html'));
+    if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/media'))
+      res.sendFile(join(webDir, 'index.html'));
     else next();
   });
 }

@@ -17,7 +17,11 @@ export interface WishRow {
 }
 
 const STATUSES: Record<string, WishStatus> = {
-  '': 'open', Offen: 'open', Kontaktiert: 'contacted', Verkauft: 'sold', Abgesagt: 'cancelled',
+  '': 'open',
+  Offen: 'open',
+  Kontaktiert: 'contacted',
+  Verkauft: 'sold',
+  Abgesagt: 'cancelled',
 };
 
 export function parseWishesCsv(text: string): { rows: WishRow[]; problems: Problem[] } {
@@ -25,13 +29,21 @@ export function parseWishesCsv(text: string): { rows: WishRow[]; problems: Probl
   const find = (header: string[], name: string) => header.findIndex((c) => c.trim() === name);
   const headerIndex = table.findIndex((r) => find(r, 'Kunde') >= 0 && find(r, 'Wunschauto 1') >= 0);
   if (headerIndex < 0) {
-    throw new Error('Kopfzeile mit „Kunde“ und „Wunschauto 1“ nicht gefunden. Ist das der Reiter „Reservierungen 2.0“?');
+    throw new Error(
+      'Kopfzeile mit „Kunde“ und „Wunschauto 1“ nicht gefunden. Ist das der Reiter „Reservierungen 2.0“?',
+    );
   }
   const header = table[headerIndex];
   const col = (name: string) => find(header, name);
   const idx = {
-    date: col('Datum'), customer: col('Kunde'), phone: col('Telefon'), budget: col('Budget'),
-    seller: col('Verkäufer'), status: col('Status'), callback: col('Rückruf am'), note: col('Notiz'),
+    date: col('Datum'),
+    customer: col('Kunde'),
+    phone: col('Telefon'),
+    budget: col('Budget'),
+    seller: col('Verkäufer'),
+    status: col('Status'),
+    callback: col('Rückruf am'),
+    note: col('Notiz'),
     cars: ['Wunschauto 1', 'Wunschauto 2', 'Wunschauto 3'].map(col),
   };
 
@@ -48,7 +60,10 @@ export function parseWishesCsv(text: string): { rows: WishRow[]; problems: Probl
 
     const statusCell = cell(idx.status);
     let status = STATUSES[statusCell];
-    if (!status) { fail(`Status „${statusCell}“ ist unbekannt, als „Offen“ gelesen.`); status = 'open'; }
+    if (!status) {
+      fail(`Status „${statusCell}“ ist unbekannt, als „Offen“ gelesen.`);
+      status = 'open';
+    }
 
     const dateCell = cell(idx.date);
     let createdAt: string | null = null;
@@ -66,12 +81,22 @@ export function parseWishesCsv(text: string): { rows: WishRow[]; problems: Probl
 
     const budgetCell = cell(idx.budget);
     let budget = parseMoney(budgetCell);
-    if (budget !== null && Number.isNaN(budget)) { fail(`Budget „${budgetCell}“ ist keine ganze Zahl.`); budget = null; }
+    if (budget !== null && Number.isNaN(budget)) {
+      fail(`Budget „${budgetCell}“ ist keine ganze Zahl.`);
+      budget = null;
+    }
 
     rows.push({
-      line, createdAt, customer, phone,
+      line,
+      createdAt,
+      customer,
+      phone,
       cars: idx.cars.map(cell).filter(Boolean),
-      budget, seller: cell(idx.seller), status, callbackOn, note: cell(idx.note),
+      budget,
+      seller: cell(idx.seller),
+      status,
+      callbackOn,
+      note: cell(idx.note),
     });
   }
   return { rows, problems };

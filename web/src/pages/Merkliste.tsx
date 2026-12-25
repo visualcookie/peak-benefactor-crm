@@ -14,7 +14,17 @@ import { CarActions, LastContact, waitingText, WishCarRows } from './WishParts.t
 type Filter = 'open' | 'all';
 
 /** One due car: who to call about which car and why, with the quick answers. */
-function DueCard({ wish, car, onContact, onOpen }: { wish: Wish; car: WishCar; onContact: () => void; onOpen: () => void }) {
+function DueCard({
+  wish,
+  car,
+  onContact,
+  onOpen,
+}: {
+  wish: Wish;
+  car: WishCar;
+  onContact: () => void;
+  onOpen: () => void;
+}) {
   return (
     <li className={`${panel} flex flex-col gap-3 px-4 py-3`}>
       <div className="min-w-0">
@@ -48,9 +58,10 @@ export function Merkliste() {
   const [contacting, setContacting] = useState<{ wishId: number; carId: number } | null>(null);
 
   const entries = data?.entries ?? [];
-  const shown = useMemo(() => entries
-    .filter((w) => filter === 'all' || w.open)
-    .filter((w) => !mine || w.sellerId === user.id), [entries, filter, mine, user.id]);
+  const shown = useMemo(
+    () => entries.filter((w) => filter === 'all' || w.open).filter((w) => !mine || w.sellerId === user.id),
+    [entries, filter, mine, user.id],
+  );
   const due = shown.flatMap((wish) => wish.cars.filter((car) => car.due !== null).map((car) => ({ wish, car })));
   const editingWish = typeof editing === 'number' ? entries.find((w) => w.id === editing) : undefined;
   const contactingWish = contacting ? entries.find((w) => w.id === contacting.wishId) : undefined;
@@ -59,95 +70,145 @@ export function Merkliste() {
 
   return (
     <>
-      <PageHeader title="Merkliste"
+      <PageHeader
+        title="Merkliste"
         subtitle={data ? `${entries.filter((w) => w.open).length} offen, ${dueCount(data)} jetzt anrufen` : undefined}
-        actions={<Button onClick={() => setEditing('new')}>Neuer Eintrag</Button>} />
+        actions={<Button onClick={() => setEditing('new')}>Neuer Eintrag</Button>}
+      />
 
       <div className="mb-6 flex flex-wrap items-center gap-4">
-        <Segmented label="Status" value={filter} onValueChange={setFilter}
-          options={[{ value: 'open', label: 'Offen' }, { value: 'all', label: 'Alle' }]} />
-        <Checkbox checked={mine} onCheckedChange={setMine}>Nur meine</Checkbox>
+        <Segmented
+          label="Status"
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: 'open', label: 'Offen' },
+            { value: 'all', label: 'Alle' },
+          ]}
+        />
+        <Checkbox checked={mine} onCheckedChange={setMine}>
+          Nur meine
+        </Checkbox>
       </div>
 
-      {error ? <ErrorState text={error} />
-        : loading || !data ? <Loading />
-        : (
-          <div className="grid gap-8 xl:grid-cols-[1fr_16rem]">
-            <div className="min-w-0 space-y-8">
-              {due.length > 0 && (
-                <section>
-                  <h2 className="mb-3 font-display text-2xl">Jetzt anrufen</h2>
-                  <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-                    {due.map(({ wish, car }) => (
-                      <DueCard key={`${wish.id}-${car.id}`} wish={wish} car={car}
-                        onContact={() => setContacting({ wishId: wish.id, carId: car.id })} onOpen={() => setEditing(wish.id)} />
-                    ))}
-                  </ul>
-                </section>
-              )}
-
+      {error ? (
+        <ErrorState text={error} />
+      ) : loading || !data ? (
+        <Loading />
+      ) : (
+        <div className="grid gap-8 xl:grid-cols-[1fr_16rem]">
+          <div className="min-w-0 space-y-8">
+            {due.length > 0 && (
               <section>
-                {due.length > 0 && <h2 className="mb-3 font-display text-2xl">Alle Einträge</h2>}
-                {shown.length === 0 ? (
-                  <Empty text={entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.'}>
-                    {!entries.length && <Button onClick={() => setEditing('new')}>Neuer Eintrag</Button>}
-                  </Empty>
-                ) : (
-                  <div className={`${panel} overflow-x-auto`}>
-                    <table className={table}>
-                      <thead>
-                        <tr>
-                          <th className={th}>Kunde</th>
-                          <th className={`${th} hidden sm:table-cell`}>Telefon</th>
-                          <th className={th}>Wunschautos</th>
-                          <th className={`${th} hidden md:table-cell`}>Verkäufer</th>
-                          <th className={`${th} hidden 2xl:table-cell`}>Notiz</th>
-                          <th className={`${th} hidden whitespace-nowrap lg:table-cell`}>Wartet seit</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {shown.map((w) => (
-                          <tr key={w.id} className={`${row} cursor-pointer`} onClick={() => setEditing(w.id)}>
-                            <td className={`${td} min-w-[8rem]`}>
-                              <button type="button" onClick={(e) => { e.stopPropagation(); setEditing(w.id); }}
-                                className="text-left font-medium text-white hover:text-gold focus-visible:text-gold">{w.customerName}</button>
-                            </td>
-                            <td className={`${td} hidden whitespace-nowrap text-white/70 sm:table-cell`}>{w.phone || '—'}</td>
-                            {/* The car actions and their dialog (portalled, but its events bubble here) don't open the entry. */}
-                            <td className={`${td} min-w-[18rem] cursor-default`} onClick={(e) => e.stopPropagation()}><WishCarRows wish={w} /></td>
-                            <td className={`${td} hidden text-white/70 md:table-cell`}>{w.sellerName ?? '—'}</td>
-                            <td className={`${td} hidden max-w-[16rem] truncate text-white/60 2xl:table-cell`} title={w.note || undefined}>{w.note || '—'}</td>
-                            <td className={`${td} hidden whitespace-nowrap text-white/60 lg:table-cell`}>{waitingText(w.createdAt, today)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </div>
-
-            <aside>
-              <h2 className="mb-3 font-display text-2xl">Meistgesucht</h2>
-              {data.mostWanted.length === 0 ? <Empty text="Noch keine offenen Wünsche." /> : (
-                <ol className={`${panel} divide-y divide-white/[0.06]`}>
-                  {data.mostWanted.slice(0, 10).map((m) => (
-                    <li key={m.carId} className="px-4 py-2 text-sm text-white/85">
-                      {m.name} <span className="text-white/35">·</span> <span className="tabular-nums text-gold">{m.count}</span>
-                    </li>
+                <h2 className="mb-3 font-display text-2xl">Jetzt anrufen</h2>
+                <ul className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                  {due.map(({ wish, car }) => (
+                    <DueCard
+                      key={`${wish.id}-${car.id}`}
+                      wish={wish}
+                      car={car}
+                      onContact={() => setContacting({ wishId: wish.id, carId: car.id })}
+                      onOpen={() => setEditing(wish.id)}
+                    />
                   ))}
-                </ol>
+                </ul>
+              </section>
+            )}
+
+            <section>
+              {due.length > 0 && <h2 className="mb-3 font-display text-2xl">Alle Einträge</h2>}
+              {shown.length === 0 ? (
+                <Empty text={entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.'}>
+                  {!entries.length && <Button onClick={() => setEditing('new')}>Neuer Eintrag</Button>}
+                </Empty>
+              ) : (
+                <div className={`${panel} overflow-x-auto`}>
+                  <table className={table}>
+                    <thead>
+                      <tr>
+                        <th className={th}>Kunde</th>
+                        <th className={`${th} hidden sm:table-cell`}>Telefon</th>
+                        <th className={th}>Wunschautos</th>
+                        <th className={`${th} hidden md:table-cell`}>Verkäufer</th>
+                        <th className={`${th} hidden 2xl:table-cell`}>Notiz</th>
+                        <th className={`${th} hidden whitespace-nowrap lg:table-cell`}>Wartet seit</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((w) => (
+                        <tr key={w.id} className={`${row} cursor-pointer`} onClick={() => setEditing(w.id)}>
+                          <td className={`${td} min-w-[8rem]`}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditing(w.id);
+                              }}
+                              className="text-left font-medium text-white hover:text-gold focus-visible:text-gold"
+                            >
+                              {w.customerName}
+                            </button>
+                          </td>
+                          <td className={`${td} hidden whitespace-nowrap text-white/70 sm:table-cell`}>
+                            {w.phone || '—'}
+                          </td>
+                          {/* The car actions and their dialog (portalled, but its events bubble here) don't open the entry. */}
+                          {/* biome-ignore lint/a11y/useKeyWithClickEvents: only keeps the click from opening the row */}
+                          <td className={`${td} min-w-[18rem] cursor-default`} onClick={(e) => e.stopPropagation()}>
+                            <WishCarRows wish={w} />
+                          </td>
+                          <td className={`${td} hidden text-white/70 md:table-cell`}>{w.sellerName ?? '—'}</td>
+                          <td
+                            className={`${td} hidden max-w-[16rem] truncate text-white/60 2xl:table-cell`}
+                            title={w.note || undefined}
+                          >
+                            {w.note || '—'}
+                          </td>
+                          <td className={`${td} hidden whitespace-nowrap text-white/60 lg:table-cell`}>
+                            {waitingText(w.createdAt, today)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
-              <p className="mt-2 text-xs text-white/40">Offene Wünsche je Fahrzeug. <Link to="/boerse" className="hover:text-gold">Zur Börse</Link></p>
-            </aside>
+            </section>
           </div>
-        )}
+
+          <aside>
+            <h2 className="mb-3 font-display text-2xl">Meistgesucht</h2>
+            {data.mostWanted.length === 0 ? (
+              <Empty text="Noch keine offenen Wünsche." />
+            ) : (
+              <ol className={`${panel} divide-y divide-white/[0.06]`}>
+                {data.mostWanted.slice(0, 10).map((m) => (
+                  <li key={m.carId} className="px-4 py-2 text-sm text-white/85">
+                    {m.name} <span className="text-white/35">·</span>{' '}
+                    <span className="tabular-nums text-gold">{m.count}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="mt-2 text-xs text-white/40">
+              Offene Wünsche je Fahrzeug.{' '}
+              <Link to="/boerse" className="hover:text-gold">
+                Zur Börse
+              </Link>
+            </p>
+          </aside>
+        </div>
+      )}
 
       {editing === 'new' && <WishDialog onClose={() => setEditing(null)} />}
       {editingWish && <WishDialog key={editingWish.id} wish={editingWish} onClose={() => setEditing(null)} />}
       {contactingWish && contactingCar && (
-        <ContactDialog key={`${contactingWish.id}-${contactingCar.id}`} wish={contactingWish} car={contactingCar}
-          onClose={() => setContacting(null)} />
+        <ContactDialog
+          key={`${contactingWish.id}-${contactingCar.id}`}
+          wish={contactingWish}
+          car={contactingCar}
+          onClose={() => setContacting(null)}
+        />
       )}
     </>
   );

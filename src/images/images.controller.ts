@@ -1,5 +1,13 @@
 import {
-  BadRequestException, Controller, Delete, HttpCode, NotFoundException, Param, ParseIntPipe, Put, Req,
+  BadRequestException,
+  Controller,
+  Delete,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Put,
+  Req,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq } from 'drizzle-orm';
@@ -21,13 +29,18 @@ export class ImagesController {
   ) {}
 
   private async car(id: number) {
-    const [car] = await this.db.select({ id: cars.id, name: cars.name, image: cars.image }).from(cars).where(and(eq(cars.id, id), listed));
+    const [car] = await this.db
+      .select({ id: cars.id, name: cars.name, image: cars.image })
+      .from(cars)
+      .where(and(eq(cars.id, id), listed));
     if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
     return car;
   }
 
   /** Raw body: image/webp, image/jpeg or image/png, max. 8 MB. The type is checked from the bytes. */
-  @Management() @Put() @HttpCode(200)
+  @Management()
+  @Put()
+  @HttpCode(200)
   async upload(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Req() req: Request) {
     const car = await this.car(id);
     const bytes: unknown = req.body;
@@ -39,7 +52,9 @@ export class ImagesController {
     return { imageUrl: imageUrl(file) };
   }
 
-  @Management() @Delete() @HttpCode(204)
+  @Management()
+  @Delete()
+  @HttpCode(204)
   async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     const car = await this.car(id);
     if (!car.image) return;

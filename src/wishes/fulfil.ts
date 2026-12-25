@@ -17,12 +17,19 @@ export interface FulfilledCar {
  * had no cars before (imported ones) stay.
  */
 export async function fulfilWishes(db: Database): Promise<FulfilledCar[]> {
-  const bought = exists(db.select({ one: sql`1` }).from(sales).where(and(
-    eq(sales.customerId, wishes.customerId),
-    eq(sales.carId, wishCars.carId),
-    ne(sales.approval, 'rejected'),
-    gte(sales.createdAt, wishes.createdAt),
-  )));
+  const bought = exists(
+    db
+      .select({ one: sql`1` })
+      .from(sales)
+      .where(
+        and(
+          eq(sales.customerId, wishes.customerId),
+          eq(sales.carId, wishCars.carId),
+          ne(sales.approval, 'rejected'),
+          gte(sales.createdAt, wishes.createdAt),
+        ),
+      ),
+  );
   const found = await db
     .select({ wishId: wishCars.wishId, carId: wishCars.carId, customerName: customers.name, carName: cars.name })
     .from(wishCars)
@@ -38,10 +45,17 @@ export async function fulfilWishes(db: Database): Promise<FulfilledCar[]> {
       await tx.delete(wishCars).where(and(eq(wishCars.wishId, f.wishId), eq(wishCars.carId, f.carId)));
     }
     const touched = [...new Set(found.map((f) => f.wishId))];
-    const empty = (await tx.select({ id: wishes.id }).from(wishes).where(and(
-      inArray(wishes.id, touched),
-      notExists(tx.select({ one: sql`1` }).from(wishCars).where(eq(wishCars.wishId, wishes.id))),
-    ))).map((w) => w.id);
+    const empty = (
+      await tx
+        .select({ id: wishes.id })
+        .from(wishes)
+        .where(
+          and(
+            inArray(wishes.id, touched),
+            notExists(tx.select({ one: sql`1` }).from(wishCars).where(eq(wishCars.wishId, wishes.id))),
+          ),
+        )
+    ).map((w) => w.id);
     if (!empty.length) return;
     // The connection doesn't enforce the cascade: contacts first, then the entry.
     await tx.delete(wishContacts).where(inArray(wishContacts.wishId, empty));

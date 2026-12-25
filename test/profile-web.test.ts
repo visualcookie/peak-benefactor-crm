@@ -11,5 +11,8 @@ test('activityTime gives day, month and the Berlin time', () => {
 
 test('AREA_LABEL names every area in German', () => {
   assert.equal(AREA_LABEL.merkliste, 'Merkliste');
-  assert.deepEqual(ACTIVITY_AREAS.map((a) => AREA_LABEL[a]), ['Verkäufe', 'Merkliste', 'Kunden', 'Fahrzeuge', 'Team']);
+  assert.deepEqual(
+    ACTIVITY_AREAS.map((a) => AREA_LABEL[a]),
+    ['Verkäufe', 'Merkliste', 'Kunden', 'Fahrzeuge', 'Team'],
+  );
 });

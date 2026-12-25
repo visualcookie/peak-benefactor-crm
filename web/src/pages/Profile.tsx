@@ -1,7 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
-import { api, ApiError, refresh, useApi, type Activity, type Figures, type Profile as ProfileData, type Role } from '../lib/api.ts';
+import {
+  api,
+  ApiError,
+  refresh,
+  useApi,
+  type Activity,
+  type Figures,
+  type Profile as ProfileData,
+  type Role,
+} from '../lib/api.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { activityTime, AREA_LABEL } from '../lib/profile.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
@@ -38,22 +47,34 @@ export function Profile() {
 
   return (
     <>
-      {param !== undefined && <p className="mb-2 text-sm"><Link to="/team" className="text-white/50 hover:text-gold">← Team</Link></p>}
+      {param !== undefined && (
+        <p className="mb-2 text-sm">
+          <Link to="/team" className="text-white/50 hover:text-gold">
+            ← Team
+          </Link>
+        </p>
+      )}
       <PageHeader
         title={user.name}
-        subtitle={<span className="flex flex-wrap items-center gap-2">
-          <Badge tone={user.role === 'management' ? 'gold' : 'neutral'}>{ROLE[user.role]}</Badge>
-          {!user.active && <Badge tone="red">Gesperrt</Badge>}
-          {own && <span>Mein Profil</span>}
-        </span>}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <Badge tone={user.role === 'management' ? 'gold' : 'neutral'}>{ROLE[user.role]}</Badge>
+            {!user.active && <Badge tone="red">Gesperrt</Badge>}
+            {own && <span>Mein Profil</span>}
+          </span>
+        }
       />
 
       <div className="mb-8 grid gap-6 lg:grid-cols-2">
         <section className={`${panel} p-4`}>
           <h2 className="mb-4 font-display text-2xl">Angaben</h2>
           {/* Keyed on the saved values, so the form starts over after a reload. */}
-          <Details key={`${user.name}|${user.role}|${user.phone}|${user.iban}|${user.active}`} data={data}
-            mode={management && !isStandIn(user.email) ? 'management' : own ? 'own' : 'read'} own={own} />
+          <Details
+            key={`${user.name}|${user.role}|${user.phone}|${user.iban}|${user.active}`}
+            data={data}
+            mode={management && !isStandIn(user.email) ? 'management' : own ? 'own' : 'read'}
+            own={own}
+          />
         </section>
         <section className={panel}>
           <h2 className="px-4 pt-4 font-display text-2xl">Zahlen</h2>
@@ -83,14 +104,18 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   if (mode === 'read') {
     return (
       <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
-        <dt className="text-white/45">Telefon</dt><dd>{user.phone || '–'}</dd>
-        <dt className="text-white/45">IBAN</dt><dd className="tabular-nums">{user.iban || '–'}</dd>
+        <dt className="text-white/45">Telefon</dt>
+        <dd>{user.phone || '–'}</dd>
+        <dt className="text-white/45">IBAN</dt>
+        <dd className="tabular-nums">{user.iban || '–'}</dd>
       </dl>
     );
   }
 
-  const changed = phone !== user.phone || iban !== user.iban
-    || (mode === 'management' && (name.trim() !== user.name || role !== user.role));
+  const changed =
+    phone !== user.phone ||
+    iban !== user.iban ||
+    (mode === 'management' && (name.trim() !== user.name || role !== user.role));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -118,17 +143,32 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
 
   const toggle = async () => {
     if (user.active && !(await confirm(`${user.name} sperren?`, { danger: true, confirmLabel: 'Sperren' }))) return;
-    await lock.act(() => api(`users/${user.id}`, 'PATCH', { active: !user.active }),
-      user.active ? `${user.name} gesperrt.` : `${user.name} entsperrt.`);
+    await lock.act(
+      () => api(`users/${user.id}`, 'PATCH', { active: !user.active }),
+      user.active ? `${user.name} gesperrt.` : `${user.name} entsperrt.`,
+    );
   };
 
   return (
     <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
       {mode === 'management' ? (
         <>
-          <TextField label="Name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-          <Select label="Rolle" value={role} onValueChange={setRole} options={ROLE_OPTIONS} disabled={own}
-            hint={own ? 'Die eigene Rolle kann nicht geändert werden.' : undefined} />
+          <TextField
+            label="Name"
+            required
+            maxLength={100}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+          />
+          <Select
+            label="Rolle"
+            value={role}
+            onValueChange={setRole}
+            options={ROLE_OPTIONS}
+            disabled={own}
+            hint={own ? 'Die eigene Rolle kann nicht geändert werden.' : undefined}
+          />
         </>
       ) : (
         <>
@@ -137,16 +177,35 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
         </>
       )}
       {own && <TextField label="E-Mail" value={user.email} readOnly disabled className="sm:col-span-2" />}
-      <TextField label="Telefon" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" placeholder="015-433-6060" />
-      <TextField label="IBAN" inputMode="numeric" value={iban} error={ibanError} hint="5 oder 6 Ziffern"
-        onChange={(e) => { setIban(e.target.value); setIbanError(''); }} autoComplete="off" />
+      <TextField
+        label="Telefon"
+        type="tel"
+        value={phone}
+        onChange={(e) => setPhone(e.target.value)}
+        autoComplete="off"
+        placeholder="015-433-6060"
+      />
+      <TextField
+        label="IBAN"
+        inputMode="numeric"
+        value={iban}
+        error={ibanError}
+        hint="5 oder 6 Ziffern"
+        onChange={(e) => {
+          setIban(e.target.value);
+          setIbanError('');
+        }}
+        autoComplete="off"
+      />
       <div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
         {mode === 'management' && !own && (
           <Button type="button" variant={user.active ? 'danger' : 'outline'} disabled={lock.busy} onClick={toggle}>
             {user.active ? 'Sperren' : 'Entsperren'}
           </Button>
         )}
-        <Button type="submit" disabled={busy || !changed || (mode === 'management' && !name.trim())}>Speichern</Button>
+        <Button type="submit" disabled={busy || !changed || (mode === 'management' && !name.trim())}>
+          Speichern
+        </Button>
       </div>
     </form>
   );
@@ -165,7 +224,9 @@ function FigureTable({ week, total, pickups }: { week: Figures; total: Figures; 
     <table className={`${table} mt-2`}>
       <thead>
         <tr>
-          <th className={th}><span className="sr-only">Kennzahl</span></th>
+          <th className={th}>
+            <span className="sr-only">Kennzahl</span>
+          </th>
           <th className={`${th} text-right`}>Diese Woche</th>
           <th className={`${th} text-right`}>Gesamt</th>
         </tr>
@@ -198,10 +259,12 @@ function Timeline({ userId, first }: { userId: number; first: Activity[] }) {
         <h2 className="font-display text-2xl">Aktivitäten</h2>
         <Segmented label="Bereich" value={area} onValueChange={setArea} options={AREA_OPTIONS} />
       </div>
-      {area === 'all'
-        ? <Pages key={`all|${first[0]?.id ?? 0}|${first.length}`} userId={userId} area="all" first={first} />
+      {area === 'all' ? (
+        <Pages key={`all|${first[0]?.id ?? 0}|${first.length}`} userId={userId} area="all" first={first} />
+      ) : (
         // Keyed on the area, so a filter never shows the previous area's data or cursor.
-        : <Filtered key={area} userId={userId} area={area} />}
+        <Filtered key={area} userId={userId} area={area} />
+      )}
     </section>
   );
 }
@@ -225,7 +288,9 @@ function Pages({ userId, area, first }: { userId: number; area: AreaFilter; firs
     if (busy || before === undefined) return;
     setBusy(true);
     try {
-      const page = await api<Activity[]>(`users/${userId}/activities?before=${before}${area === 'all' ? '' : `&area=${area}`}`);
+      const page = await api<Activity[]>(
+        `users/${userId}/activities?before=${before}${area === 'all' ? '' : `&area=${area}`}`,
+      );
       setMore((m) => [...m, ...page]);
       setLast(page.length);
     } catch (e) {
@@ -243,7 +308,13 @@ function Pages({ userId, area, first }: { userId: number; area: AreaFilter; firs
           <li key={a.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
             <span className="w-24 shrink-0 tabular-nums text-white/45">{activityTime(a.at)}</span>
             <span className="min-w-0 flex-1 text-white/80">
-              {a.link ? <Link to={a.link} className="hover:text-gold hover:underline underline-offset-4">{a.text}</Link> : a.text}
+              {a.link ? (
+                <Link to={a.link} className="hover:text-gold hover:underline underline-offset-4">
+                  {a.text}
+                </Link>
+              ) : (
+                a.text
+              )}
             </span>
             <span className="text-xs text-white/35">{AREA_LABEL[a.area]}</span>
           </li>
@@ -251,7 +322,9 @@ function Pages({ userId, area, first }: { userId: number; area: AreaFilter; firs
       </ul>
       {last >= PAGE_SIZE && (
         <div className="mt-3 flex justify-center">
-          <Button variant="outline" disabled={busy} onClick={loadMore}>Mehr laden</Button>
+          <Button variant="outline" disabled={busy} onClick={loadMore}>
+            Mehr laden
+          </Button>
         </div>
       )}
     </>

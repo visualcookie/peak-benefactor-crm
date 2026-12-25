@@ -12,7 +12,9 @@ const dir = mkdtempSync(join(tmpdir(), 'benefactor-fulfil-'));
 const clients: { close(): void }[] = [];
 after(() => {
   for (const c of clients) c.close();
-  try { rmSync(dir, { recursive: true, force: true }); } catch {}
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {}
 });
 
 /** The migrations before 0015 (0015 and later left out), in their own folder. */
@@ -20,7 +22,9 @@ const before = join(dir, 'drizzle-before');
 cpSync(resolve('drizzle'), before, { recursive: true });
 const journalPath = join(before, 'meta', '_journal.json');
 const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
-const later = journal.entries.filter((e: { tag: string }) => e.tag >= '0015_fulfil_wishes').map((e: { tag: string }) => e.tag);
+const later = journal.entries
+  .filter((e: { tag: string }) => e.tag >= '0015_fulfil_wishes')
+  .map((e: { tag: string }) => e.tag);
 journal.entries = journal.entries.filter((e: { tag: string }) => e.tag < '0015_fulfil_wishes');
 writeFileSync(journalPath, JSON.stringify(journal));
 for (const tag of later) rmSync(join(before, `${tag}.sql`));
@@ -52,11 +56,12 @@ async function fixture(db: ReturnType<typeof drizzle>) {
       (1, 1, 1, '2026-12-02T00:00:00.000Z', 'phone', 'waiting'), (1, 2, 1, '2026-12-02T00:00:00.000Z', 'phone', 'waiting'),
       (2, 1, 1, '2026-12-02T00:00:00.000Z', 'phone', 'waiting');
   `);
-  const sale = (customer: number, car: number, at: string, approval = 'none') => c.execute({
-    sql: `INSERT INTO sales (seller_id, car_id, customer_id, customer_name, sale_price, cost_price, list_price, status,
+  const sale = (customer: number, car: number, at: string, approval = 'none') =>
+    c.execute({
+      sql: `INSERT INTO sales (seller_id, car_id, customer_id, customer_name, sale_price, cost_price, list_price, status,
       approval, week_start, from_quota, created_at) VALUES (1, ?, ?, 'x', 1, 1, 1, 'paid', ?, '2026-11-30', 0, ?)`,
-    args: [car, customer, approval, at],
-  });
+      args: [car, customer, approval, at],
+    });
   await sale(1, 1, '2026-12-05T11:00:00.000Z');
   await sale(2, 1, '2026-12-01T00:00:00.000Z');
   await sale(3, 1, '2026-11-20T11:00:00.000Z');
@@ -76,8 +81,16 @@ async function state(db: ReturnType<typeof drizzle>) {
 
 const expected = {
   wishes: [[1], [3], [4], [5], [6]],
-  cars: [[1, 2], [3, 1], [4, 1], [6, 1]],
-  contacts: [[1, 1], [1, 2]],
+  cars: [
+    [1, 2],
+    [3, 1],
+    [4, 1],
+    [6, 1],
+  ],
+  contacts: [
+    [1, 1],
+    [1, 2],
+  ],
 };
 
 async function database(name: string, migrations: string) {
@@ -91,7 +104,13 @@ test('fulfilWishes removes bought cars and entries left empty, and lists them', 
   const db = await database('function.db', resolve('drizzle'));
   await fixture(db);
   const found = await fulfilWishes(db);
-  assert.deepEqual(found.map((f: any) => [f.customerName, f.carName]), [['Early Buyer', 'Car A'], ['Only Car', 'Car A']]);
+  assert.deepEqual(
+    found.map((f: any) => [f.customerName, f.carName]),
+    [
+      ['Early Buyer', 'Car A'],
+      ['Only Car', 'Car A'],
+    ],
+  );
   assert.deepEqual(await state(db), expected);
   assert.deepEqual(await fulfilWishes(db), [], 'a second run changes nothing');
 });

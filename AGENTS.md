@@ -12,6 +12,8 @@ Drizzle stays on the stable 0.x line (the design rules out the 1.0 release candi
 Front end (`web/`): React Router 8, Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
 `web/src/ui/` and `web/src/lib/`. Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
 `src/users/` holds the user and profile routes, `src/activity/` the activity log.
+Formatting: Biome (`npm run format`, config `biome.json`; 2 spaces, single quotes, width 120). No ESLint or Prettier.
+`npm run lint` runs Biome's linter (`useImportType` is off: Nest DI needs real class imports).
 Prices are calculated from EK and margin (tenths of a percent) in `src/domain/rules.ts`, also used by the web.
 
 ## Rules that must hold

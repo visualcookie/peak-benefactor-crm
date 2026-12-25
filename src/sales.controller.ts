@@ -1,13 +1,22 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, ValidateIf, ValidateNested,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { SessionUser } from './auth/auth.service.js';
 import { CurrentUser, Management } from './auth/guard.js';
 import { SalesService } from './sales.service.js';
 import { SALE_STATUSES, type SaleStatus } from './domain/rules.js';
-
 
 class SaleDto {
   @IsInt() carId: number;
@@ -56,27 +65,35 @@ export class SalesController {
     return this.sales.create(user, body);
   }
 
-  @Patch('sales/:id/status') @HttpCode(204)
+  @Patch('sales/:id/status')
+  @HttpCode(204)
   async status(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: StatusDto) {
     await this.sales.setStatus(user, id, body.status, body.plate);
   }
 
-  @Patch('sales/:id/price') @HttpCode(204)
+  @Patch('sales/:id/price')
+  @HttpCode(204)
   async price(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: PriceDto) {
     await this.sales.reprice(user, id, body.salePrice);
   }
 
-  @Management() @Post('sales/:id/extend') @HttpCode(204)
+  @Management()
+  @Post('sales/:id/extend')
+  @HttpCode(204)
   async extend(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     await this.sales.extend(user, id);
   }
 
-  @Management() @Patch('sales/:id/approval') @HttpCode(204)
+  @Management()
+  @Patch('sales/:id/approval')
+  @HttpCode(204)
   async approval(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: ApprovalDto) {
     await this.sales.decide(user, id, body.approval);
   }
 
-  @Management() @Delete('sales/:id') @HttpCode(204)
+  @Management()
+  @Delete('sales/:id')
+  @HttpCode(204)
   async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     await this.sales.remove(user, id);
   }
@@ -86,7 +103,9 @@ export class SalesController {
     return this.sales.provision(user);
   }
 
-  @Management() @Post('payouts') @HttpCode(204)
+  @Management()
+  @Post('payouts')
+  @HttpCode(204)
   async payout(@CurrentUser() user: SessionUser, @Body() body: PayoutDto) {
     await this.sales.payout(user, body.pool, body.shares);
   }

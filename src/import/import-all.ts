@@ -11,9 +11,7 @@ import { eq, inArray, isNull, sql } from 'drizzle-orm';
 import { CatalogService } from '../catalog.service.js';
 import { nameKey } from '../customers/customers.service.js';
 import type { Database } from '../db/database.js';
-import {
-  cars, customers, payouts, sales, showroomUnits, users, weeklyCars, wishCars, wishes,
-} from '../db/schema.js';
+import { cars, customers, payouts, sales, showroomUnits, users, weeklyCars, wishCars, wishes } from '../db/schema.js';
 import { berlinDay, computePool, countsForPool, formatPhone, WEEKLY_QUOTA, weekStart } from '../domain/rules.js';
 import { SettingsService } from '../settings.service.js';
 import { fulfilWishes } from '../wishes/fulfil.js';
@@ -65,7 +63,10 @@ function fileOfUrl(url: string, cwd: string): string | null {
  * (DATABASE_URL or data/benefactor.db). With --db the named file is used as it is.
  */
 export function resolveTarget(
-  dbArg: string | undefined, env: Record<string, string | undefined>, cwd = process.cwd(), fallback = DEFAULT_TARGET,
+  dbArg: string | undefined,
+  env: Record<string, string | undefined>,
+  cwd = process.cwd(),
+  fallback = DEFAULT_TARGET,
 ): { path: string } | { refused: string } {
   const path = resolve(cwd, dbArg ?? fallback);
   if (dbArg !== undefined) return { path };
@@ -109,8 +110,9 @@ function parseMakers(text: string) {
 
 /** Reads and parses every file; throws (before the database is touched) when a required one is missing or unreadable. */
 function readFolder(folder: string) {
-  const missing = (Object.keys(FILES) as (keyof typeof FILES)[])
-    .filter((k) => !OPTIONAL.includes(k) && !existsSync(join(folder, FILES[k])));
+  const missing = (Object.keys(FILES) as (keyof typeof FILES)[]).filter(
+    (k) => !OPTIONAL.includes(k) && !existsSync(join(folder, FILES[k])),
+  );
   if (missing.length) throw new Error(`Dateien fehlen in ${folder}: ${missing.map((k) => FILES[k]).join(', ')}`);
   const text = (k: keyof typeof FILES) => readFileSync(join(folder, FILES[k]), 'utf8');
   const optional = (k: keyof typeof FILES) => (existsSync(join(folder, FILES[k])) ? text(k) : null);
@@ -152,8 +154,10 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
   let adminId: number | null = null;
   if (adminEmail) {
-    const [admin] = await db.insert(users)
-      .values({ email: adminEmail, name: process.env.ADMIN_NAME ?? 'Leitung', role: 'management' }).returning();
+    const [admin] = await db
+      .insert(users)
+      .values({ email: adminEmail, name: process.env.ADMIN_NAME ?? 'Leitung', role: 'management' })
+      .returning();
     adminId = admin.id;
   }
 
@@ -165,13 +169,22 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   const staffByName = new Map<string, { id: number; name: string }>();
   let firstManager: number | null = null;
   for (const s of sheet.staff.staff) {
-    const [made] = await db.insert(users).values({ email: s.email, name: s.name, role: s.role, active: s.active })
-      .onConflictDoNothing().returning();
-    if (!made) { skipped.push({ file: FILES.staff, line: s.line, name: s.name, reason: `E-Mail ${s.email} ist schon vergeben.` }); continue; }
+    const [made] = await db
+      .insert(users)
+      .values({ email: s.email, name: s.name, role: s.role, active: s.active })
+      .onConflictDoNothing()
+      .returning();
+    if (!made) {
+      skipped.push({ file: FILES.staff, line: s.line, name: s.name, reason: `E-Mail ${s.email} ist schon vergeben.` });
+      continue;
+    }
     staffByName.set(s.name.toLowerCase(), { id: made.id, name: made.name });
     if (s.role === 'management' && firstManager === null) firstManager = made.id;
   }
-  const [former] = await db.insert(users).values({ ...FORMER, role: 'sales', active: false }).returning();
+  const [former] = await db
+    .insert(users)
+    .values({ ...FORMER, role: 'sales', active: false })
+    .returning();
 
   // 5. Clients from the Kunden tab.
   const customerByKey = new Map<string, { id: number; phone: string }>();
@@ -183,12 +196,18 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       if (known) {
         duplicateClients++;
         if (!known.phone && c.phone) {
-          await tx.update(customers).set({ phone: formatPhone(c.phone) }).where(eq(customers.id, known.id));
+          await tx
+            .update(customers)
+            .set({ phone: formatPhone(c.phone) })
+            .where(eq(customers.id, known.id));
           known.phone = formatPhone(c.phone);
         }
         continue;
       }
-      const [made] = await tx.insert(customers).values({ name: c.name, nameKey: key, phone: formatPhone(c.phone), createdAt: nowIso }).returning();
+      const [made] = await tx
+        .insert(customers)
+        .values({ name: c.name, nameKey: key, phone: formatPhone(c.phone), createdAt: nowIso })
+        .returning();
       customerByKey.set(key, { id: made.id, phone: made.phone });
     }
   });
@@ -204,7 +223,9 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
     if (!car || weekCarIds.has(car.id)) continue;
     weekCarIds.add(car.id);
     await db.insert(weeklyCars).values({
-      weekStart: currentWeek, carId: car.id, quota: quotaByKey.get(carKey(row.name)) ?? WEEKLY_QUOTA[car.category],
+      weekStart: currentWeek,
+      carId: car.id,
+      quota: quotaByKey.get(carKey(row.name)) ?? WEEKLY_QUOTA[car.category],
     });
   }
 
@@ -213,20 +234,35 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   for (const u of sheet.stock.units) {
     const car = listedByKey.get(carKey(u.name));
     if (!car) {
-      skipped.push({ file: FILES.stock, line: u.line, name: u.name, reason: 'Fahrzeug steht nicht in Gesamtsortiment, Aussteller übersprungen.' });
+      skipped.push({
+        file: FILES.stock,
+        line: u.line,
+        name: u.name,
+        reason: 'Fahrzeug steht nicht in Gesamtsortiment, Aussteller übersprungen.',
+      });
       continue;
     }
     await db.insert(showroomUnits).values({
-      carId: car.id, costPrice: u.costPrice ?? car.costPrice, boughtAt: nowIso, plate: '', tuning: u.tuning,
+      carId: car.id,
+      costPrice: u.costPrice ?? car.costPrice,
+      boughtAt: nowIso,
+      plate: '',
+      tuning: u.tuning,
     });
     unitCount++;
   }
   const stockKeys = new Set(sheet.stock.units.map((u) => carKey(u.name)));
   const tickedKeys = new Set(sheet.cars.cars.filter((r) => r.inShowroom).map((r) => carKey(r.name)));
-  const showroomOnlyTicked = sheet.cars.cars.filter((r) => r.inShowroom && !stockKeys.has(carKey(r.name))).map((r) => r.name);
-  const showroomOnlyInStock = [...new Map(sheet.stock.units
-    .filter((u) => listedByKey.has(carKey(u.name)) && !tickedKeys.has(carKey(u.name)))
-    .map((u) => [carKey(u.name), u.name])).values()];
+  const showroomOnlyTicked = sheet.cars.cars
+    .filter((r) => r.inShowroom && !stockKeys.has(carKey(r.name)))
+    .map((r) => r.name);
+  const showroomOnlyInStock = [
+    ...new Map(
+      sheet.stock.units
+        .filter((u) => listedByKey.has(carKey(u.name)) && !tickedKeys.has(carKey(u.name)))
+        .map((u) => [carKey(u.name), u.name]),
+    ).values(),
+  ];
 
   // 8. Sales.
   const allByKey = new Map(listedCars.map((c) => [carKey(c.name), c]));
@@ -259,39 +295,72 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       const key = carKey(row.car);
       let car = allByKey.get(key);
       if (!car) {
-        [car] = await tx.insert(cars).values({
-          name: row.car, maker: sheet.makers.get(key) ?? '–', klass: '–', category: 'none',
-          costPrice: row.costPrice ?? 0, margin: 0, removedAt: nowIso,
-        }).returning();
+        [car] = await tx
+          .insert(cars)
+          .values({
+            name: row.car,
+            maker: sheet.makers.get(key) ?? '–',
+            klass: '–',
+            category: 'none',
+            costPrice: row.costPrice ?? 0,
+            margin: 0,
+            removedAt: nowIso,
+          })
+          .returning();
         allByKey.set(key, car);
         removedCarKeys.add(key);
       }
-      if (removedCarKeys.has(key)) reasons.push(`Fahrzeug „${row.car}“ fehlt im Katalog, als entferntes Fahrzeug angelegt`);
+      if (removedCarKeys.has(key))
+        reasons.push(`Fahrzeug „${row.car}“ fehlt im Katalog, als entferntes Fahrzeug angelegt`);
 
       const ck = nameKey(row.customer);
       let customer = customerByKey.get(ck);
       if (!customer) {
-        const [made] = await tx.insert(customers).values({ name: row.customer, nameKey: ck, phone: formatPhone(row.phone), createdAt: nowIso }).returning();
+        const [made] = await tx
+          .insert(customers)
+          .values({ name: row.customer, nameKey: ck, phone: formatPhone(row.phone), createdAt: nowIso })
+          .returning();
         customer = { id: made.id, phone: made.phone };
         customerByKey.set(ck, customer);
       } else if (!customer.phone && row.phone) {
-        await tx.update(customers).set({ phone: formatPhone(row.phone) }).where(eq(customers.id, customer.id));
+        await tx
+          .update(customers)
+          .set({ phone: formatPhone(row.phone) })
+          .where(eq(customers.id, customer.id));
         customer.phone = formatPhone(row.phone);
       }
 
       const salePrice = row.salePrice ?? 0;
-      if (row.salePrice === null) { notes.push('Preis fehlte'); reasons.push('Preis fehlte'); }
+      if (row.salePrice === null) {
+        notes.push('Preis fehlte');
+        reasons.push('Preis fehlte');
+      }
       const createdAt = `${date}T11:00:00.000Z`;
       const saleWeek = weekStart(new Date(createdAt));
-      const [made] = await tx.insert(sales).values({
-        sellerId: seller.id, sellerName, carId: car.id, customerId: customer.id, customerName: row.customer,
-        phone: formatPhone(row.phone), plate: row.plate, note: notes.filter(Boolean).join(' / '),
-        salePrice, costPrice: row.costPrice ?? car.costPrice, listPrice: salePrice,
-        status: row.status, approval: 'none', weekStart: saleWeek,
-        fromQuota: saleWeek === currentWeek && weekCarIds.has(car.id) && !row.showroomSale,
-        catalogOrder: !row.settled && saleWeek === currentWeek && !weekCarIds.has(car.id) && !row.showroomSale,
-        createdAt, reservedUntil: null, discountKnown: false,
-      }).returning();
+      const [made] = await tx
+        .insert(sales)
+        .values({
+          sellerId: seller.id,
+          sellerName,
+          carId: car.id,
+          customerId: customer.id,
+          customerName: row.customer,
+          phone: formatPhone(row.phone),
+          plate: row.plate,
+          note: notes.filter(Boolean).join(' / '),
+          salePrice,
+          costPrice: row.costPrice ?? car.costPrice,
+          listPrice: salePrice,
+          status: row.status,
+          approval: 'none',
+          weekStart: saleWeek,
+          fromQuota: saleWeek === currentWeek && weekCarIds.has(car.id) && !row.showroomSale,
+          catalogOrder: !row.settled && saleWeek === currentWeek && !weekCarIds.has(car.id) && !row.showroomSale,
+          createdAt,
+          reservedUntil: null,
+          discountKnown: false,
+        })
+        .returning();
       if (row.settled) settledIds.push(made.id);
       if (reasons.length) patched.push({ line: row.line, customer: row.customer, reasons });
 
@@ -318,31 +387,46 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   // Report input, read back from the database.
   const count = async (table: typeof sales | typeof customers | typeof wishes | typeof wishCars) =>
     (await db.select({ n: sql<number>`count(*)` }).from(table))[0].n;
-  const sumBy = async (expr: ReturnType<typeof sql>) => Object.fromEntries(
-    (await db.select({ k: sql<string>`${expr}`, v: sql<number>`sum(${sales.salePrice})` }).from(sales).groupBy(expr))
-      .map((r) => [r.k, r.v]),
-  );
+  const sumBy = async (expr: ReturnType<typeof sql>) =>
+    Object.fromEntries(
+      (
+        await db
+          .select({ k: sql<string>`${expr}`, v: sql<number>`sum(${sales.salePrice})` })
+          .from(sales)
+          .groupBy(expr)
+      ).map((r) => [r.k, r.v]),
+    );
   const allSales = await db.select().from(sales);
   const salesByCustomer = new Map<number, number>();
-  for (const s of allSales) if (s.customerId !== null) salesByCustomer.set(s.customerId, (salesByCustomer.get(s.customerId) ?? 0) + 1);
+  for (const s of allSales)
+    if (s.customerId !== null) salesByCustomer.set(s.customerId, (salesByCustomer.get(s.customerId) ?? 0) + 1);
 
   const firstClients = new Map<string, (typeof sheet.clients.clients)[number]>();
   for (const c of sheet.clients.clients) if (!firstClients.has(nameKey(c.name))) firstClients.set(nameKey(c.name), c);
-  const purchases = [...firstClients.values()].filter((c) => c.purchases !== null).map((c) => ({
-    name: c.name, sheet: c.purchases!, db: salesByCustomer.get(customerByKey.get(nameKey(c.name))!.id) ?? 0,
-  }));
+  const purchases = [...firstClients.values()]
+    .filter((c) => c.purchases !== null)
+    .map((c) => ({
+      name: c.name,
+      sheet: c.purchases!,
+      db: salesByCustomer.get(customerByKey.get(nameKey(c.name))!.id) ?? 0,
+    }));
 
   const entries = await new CatalogService(db, new SettingsService(db)).entries(currentWeek);
   const week = new Map<string, { name: string; sheet: number | null; app: number | null }>();
-  for (const e of entries.filter((x) => x.inWeek)) week.set(carKey(e.name), { name: e.name, sheet: null, app: e.quotaLeft });
+  for (const e of entries.filter((x) => x.inWeek))
+    week.set(carKey(e.name), { name: e.name, sheet: null, app: e.quotaLeft });
   for (const [name, left] of sheet.week.leftBySheet) {
     const row = week.get(carKey(name)) ?? { name, sheet: null, app: null };
     row.sheet = left;
     week.set(carKey(name), row);
   }
 
-  const units = await db.select({ name: cars.name, count: sql<number>`count(*)` })
-    .from(showroomUnits).innerJoin(cars, eq(cars.id, showroomUnits.carId)).groupBy(cars.name).orderBy(cars.name);
+  const units = await db
+    .select({ name: cars.name, count: sql<number>`count(*)` })
+    .from(showroomUnits)
+    .innerJoin(cars, eq(cars.id, showroomUnits.carId))
+    .groupBy(cars.name)
+    .orderBy(cars.name);
 
   const open = allSales.filter((s) => s.payoutId === null);
   const pool = computePool(open);
@@ -351,7 +435,8 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   if (sheet.orders) {
     const archive = new Map<string, number>();
     const orderKey = (customer: string, car: string) => `${nameKey(customer)}|${carKey(car)}`;
-    for (const s of sheet.sales.sales) archive.set(orderKey(s.customer, s.car), (archive.get(orderKey(s.customer, s.car)) ?? 0) + 1);
+    for (const s of sheet.sales.sales)
+      archive.set(orderKey(s.customer, s.car), (archive.get(orderKey(s.customer, s.car)) ?? 0) + 1);
     ordersNotInArchive = sheet.orders.filter((o) => {
       const left = archive.get(orderKey(o.customer, o.car)) ?? 0;
       if (left > 0) archive.set(orderKey(o.customer, o.car), left - 1);
@@ -364,7 +449,10 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       ['Fahrzeuge aus Gesamtsortiment', sheet.cars.cars.length],
       ['Börse-Fahrzeuge neu angelegt', boerseRun.added.length],
       ['Mitarbeiter', staffByName.size],
-      ['davon ausgeschieden (deaktiviert)', sheet.staff.staff.filter((s) => !s.active && staffByName.has(s.name.toLowerCase())).length],
+      [
+        'davon ausgeschieden (deaktiviert)',
+        sheet.staff.staff.filter((s) => !s.active && staffByName.has(s.name.toLowerCase())).length,
+      ],
       ['Kunden aus dem Reiter Kunden', clientsFromTab],
       ['Kunden doppelt im Reiter Kunden (zusammengelegt)', duplicateClients],
       ['Kunden nur aus Verkäufen angelegt', customerByKey.size - clientsFromTab],
@@ -374,10 +462,12 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       ['Verkäufe', await count(sales)],
       ['davon abgerechnet (Auszahlung „Altdaten“)', settledIds.length],
       ['davon auf „Ehemalige“', allSales.filter((s) => s.sellerId === former.id).length],
-      ...sheet.staff.staff.filter((s) => !s.active && staffByName.has(s.name.toLowerCase())).map((s): [string, number] => [
-        `davon auf dem deaktivierten Konto ${s.name}`,
-        allSales.filter((x) => x.sellerId === staffByName.get(s.name.toLowerCase())!.id).length,
-      ]),
+      ...sheet.staff.staff
+        .filter((s) => !s.active && staffByName.has(s.name.toLowerCase()))
+        .map((s): [string, number] => [
+          `davon auf dem deaktivierten Konto ${s.name}`,
+          allSales.filter((x) => x.sellerId === staffByName.get(s.name.toLowerCase())!.id).length,
+        ]),
       ['Entfernte Fahrzeuge für alte Verkäufe angelegt', removedCarKeys.size],
       ['Merkliste-Einträge', await count(wishes)],
       ['Merkliste-Fahrzeuge', await count(wishCars)],

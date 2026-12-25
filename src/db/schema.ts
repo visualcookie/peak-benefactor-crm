@@ -19,7 +19,9 @@ export const activities = sqliteTable(
   'activities',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    userId: integer('user_id').notNull().references(() => users.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
     at: text('at').notNull(),
     kind: text('kind').notNull(),
     area: text('area', { enum: ACTIVITY_AREAS }).notNull(),
@@ -31,14 +33,18 @@ export const activities = sqliteTable(
 
 export const loginTokens = sqliteTable('login_tokens', {
   tokenHash: text('token_hash').primaryKey(),
-  userId: integer('user_id').notNull().references(() => users.id),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id),
   createdAt: integer('created_at').notNull(),
   expiresAt: integer('expires_at').notNull(),
 });
 
 export const sessions = sqliteTable('sessions', {
   tokenHash: text('token_hash').primaryKey(),
-  userId: integer('user_id').notNull().references(() => users.id),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id),
   expiresAt: integer('expires_at').notNull(),
 });
 
@@ -71,7 +77,9 @@ export const weeklyCars = sqliteTable(
   'weekly_cars',
   {
     weekStart: text('week_start').notNull(),
-    carId: integer('car_id').notNull().references(() => cars.id),
+    carId: integer('car_id')
+      .notNull()
+      .references(() => cars.id),
     quota: integer('quota').notNull(),
   },
   (t) => [primaryKey({ columns: [t.weekStart, t.carId] })],
@@ -80,15 +88,21 @@ export const weeklyCars = sqliteTable(
 export const payouts = sqliteTable('payouts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   createdAt: text('created_at').notNull(),
-  createdBy: integer('created_by').notNull().references(() => users.id),
+  createdBy: integer('created_by')
+    .notNull()
+    .references(() => users.id),
   pool: integer('pool').notNull(),
 });
 
 export const payoutShares = sqliteTable(
   'payout_shares',
   {
-    payoutId: integer('payout_id').notNull().references(() => payouts.id),
-    userId: integer('user_id').notNull().references(() => users.id),
+    payoutId: integer('payout_id')
+      .notNull()
+      .references(() => payouts.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
     amount: integer('amount').notNull(),
   },
   (t) => [primaryKey({ columns: [t.payoutId, t.userId] })],
@@ -96,7 +110,9 @@ export const payoutShares = sqliteTable(
 
 export const showroomUnits = sqliteTable('showroom_units', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  carId: integer('car_id').notNull().references(() => cars.id),
+  carId: integer('car_id')
+    .notNull()
+    .references(() => cars.id),
   costPrice: integer('cost_price').notNull(),
   boughtAt: text('bought_at').notNull(),
   // Kennzeichen of the unit; '' for units from before it was recorded.
@@ -120,10 +136,14 @@ export const customers = sqliteTable('customers', {
 
 export const sales = sqliteTable('sales', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  sellerId: integer('seller_id').notNull().references(() => users.id),
+  sellerId: integer('seller_id')
+    .notNull()
+    .references(() => users.id),
   /** The seller's name as at the sale; carries former sellers of the import. Empty: use the account's name. */
   sellerName: text('seller_name').notNull().default(''),
-  carId: integer('car_id').notNull().references(() => cars.id),
+  carId: integer('car_id')
+    .notNull()
+    .references(() => cars.id),
   showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
   /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */
   customerId: integer('customer_id').references(() => customers.id),
@@ -157,33 +177,50 @@ export const sales = sqliteTable('sales', {
 /** A client's wish list entry (Merkliste), one per customer. Its cars are in wish_cars. */
 export const wishes = sqliteTable('wishes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  customerId: integer('customer_id').notNull().unique().references(() => customers.id, { onDelete: 'cascade' }),
+  customerId: integer('customer_id')
+    .notNull()
+    .unique()
+    .references(() => customers.id, { onDelete: 'cascade' }),
   sellerId: integer('seller_id').references(() => users.id),
   note: text('note').notNull().default(''),
   createdAt: text('created_at').notNull(),
 });
 
 /** The catalogue cars of a wish, any number; position orders them. */
-export const wishCars = sqliteTable('wish_cars', {
-  wishId: integer('wish_id').notNull().references(() => wishes.id, { onDelete: 'cascade' }),
-  carId: integer('car_id').notNull().references(() => cars.id),
-  position: integer('position').notNull(),
-  status: text('status', { enum: WISH_STATUSES }).notNull().default('open'),
-  /** Only for Börse cars. */
-  budget: integer('budget'),
-  /** YYYY-MM-DD, compared with berlinDay(). */
-  callbackOn: text('callback_on'),
-  cancelReason: text('cancel_reason').notNull().default(''),
-  /** ISO UTC; set while an SMS answer is awaited. */
-  smsSentAt: text('sms_sent_at'),
-}, (t) => [primaryKey({ columns: [t.wishId, t.carId] })]);
+export const wishCars = sqliteTable(
+  'wish_cars',
+  {
+    wishId: integer('wish_id')
+      .notNull()
+      .references(() => wishes.id, { onDelete: 'cascade' }),
+    carId: integer('car_id')
+      .notNull()
+      .references(() => cars.id),
+    position: integer('position').notNull(),
+    status: text('status', { enum: WISH_STATUSES }).notNull().default('open'),
+    /** Only for Börse cars. */
+    budget: integer('budget'),
+    /** YYYY-MM-DD, compared with berlinDay(). */
+    callbackOn: text('callback_on'),
+    cancelReason: text('cancel_reason').notNull().default(''),
+    /** ISO UTC; set while an SMS answer is awaited. */
+    smsSentAt: text('sms_sent_at'),
+  },
+  (t) => [primaryKey({ columns: [t.wishId, t.carId] })],
+);
 
 /** Log of every contact with a customer about a wished car. */
 export const wishContacts = sqliteTable('wish_contacts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  wishId: integer('wish_id').notNull().references(() => wishes.id, { onDelete: 'cascade' }),
-  carId: integer('car_id').notNull().references(() => cars.id),
-  userId: integer('user_id').notNull().references(() => users.id),
+  wishId: integer('wish_id')
+    .notNull()
+    .references(() => wishes.id, { onDelete: 'cascade' }),
+  carId: integer('car_id')
+    .notNull()
+    .references(() => cars.id),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id),
   at: text('at').notNull(),
   channel: text('channel', { enum: CONTACT_CHANNELS }).notNull(),
   outcome: text('outcome', { enum: CONTACT_OUTCOMES }).notNull(),

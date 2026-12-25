@@ -1,11 +1,40 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  activityArea, berlinDay, normalizeIban, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, formatPhone, phoneLooksWrong, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishCarDue, smsExpired, contactEffect, type PoolSale, type SaleCheck,
+  activityArea,
+  berlinDay,
+  normalizeIban,
+  carAvailable,
+  catalogPrice,
+  checkSale,
+  computePool,
+  DEFAULT_CATALOG_MARKUP,
+  discountedPrice,
+  discountPercent,
+  floor100,
+  formatPhone,
+  phoneLooksWrong,
+  restockShare,
+  listPrice,
+  unitOnly,
+  unitPrice,
+  weekPrice,
+  weekStart,
+  wishCarDue,
+  smsExpired,
+  contactEffect,
+  type PoolSale,
+  type SaleCheck,
 } from '../src/domain/rules.ts';
 
 const sale = (o: Partial<PoolSale>): PoolSale => ({
-  sellerId: 1, salePrice: 10_000, costPrice: 8_000, status: 'delivered', approval: 'none', payoutId: null, ...o,
+  sellerId: 1,
+  salePrice: 10_000,
+  costPrice: 8_000,
+  status: 'delivered',
+  approval: 'none',
+  payoutId: null,
+  ...o,
 });
 
 test('pool is 25 % of profit, rounded down, split equally', () => {
@@ -36,8 +65,17 @@ test('week starts on Monday in Berlin', () => {
 });
 
 const base: SaleCheck = {
-  isManagement: false, inWeek: false, quotaLeft: 0, inStock: true, sellsShowroomUnit: false,
-  businessPrice: false, licenceShown: false, salePrice: 25_000, listPrice: 25_000, costPrice: 17_500, unitOnly: false,
+  isManagement: false,
+  inWeek: false,
+  quotaLeft: 0,
+  inStock: true,
+  sellsShowroomUnit: false,
+  businessPrice: false,
+  licenceShown: false,
+  salePrice: 25_000,
+  listPrice: 25_000,
+  costPrice: 17_500,
+  unitOnly: false,
 };
 
 test('Lagerfahrzeug sells outside the weekly catalogue without quota', () => {
@@ -55,7 +93,10 @@ test('a sold-out weekly car is a restock: sellable by salesmen, no approval, not
   // A free showroom unit makes it a Lagerfahrzeug order instead: no restock.
   assert.equal((checkSale({ ...base, inStock: true, inWeek: true, quotaLeft: 0 }) as any).restock, false);
   assert.equal((checkSale({ ...base, inStock: false, inWeek: true, quotaLeft: 2 }) as any).restock, false);
-  assert.equal((checkSale({ ...base, inStock: true, inWeek: true, quotaLeft: 0, sellsShowroomUnit: true }) as any).restock, false);
+  assert.equal(
+    (checkSale({ ...base, inStock: true, inWeek: true, quotaLeft: 0, sellsShowroomUnit: true }) as any).restock,
+    false,
+  );
 });
 
 test('restock share: the category restock price split over the weekly quota, rounded up to 1,000', () => {
@@ -124,11 +165,19 @@ test('VK Katalog: EK plus 62.5 %, rounded up to 10,000, not for Sondermodell or 
 
 test('list price per situation', () => {
   const base = {
-    inWeek: false, restock: 0, hasFreeUnit: false, sellsShowroomUnit: false, weekPrice: 34_000, catalogPrice: 50_000,
+    inWeek: false,
+    restock: 0,
+    hasFreeUnit: false,
+    sellsShowroomUnit: false,
+    weekPrice: 34_000,
+    catalogPrice: 50_000,
   };
   assert.equal(listPrice({ ...base, inWeek: true }), 34_000);
   assert.equal(listPrice({ ...base, inWeek: true, restock: 2_000 }), 36_000);
-  assert.equal(listPrice({ ...base, inWeek: true, restock: 2_000, hasFreeUnit: true, sellsShowroomUnit: true }), 34_000);
+  assert.equal(
+    listPrice({ ...base, inWeek: true, restock: 2_000, hasFreeUnit: true, sellsShowroomUnit: true }),
+    34_000,
+  );
   assert.equal(listPrice({ ...base, hasFreeUnit: true }), 34_000);
   assert.equal(listPrice(base), 50_000);
   assert.equal(listPrice({ ...base, catalogPrice: null }), 34_000);
@@ -150,10 +199,20 @@ test('the percent shown for a price edited by hand has one decimal; above the ba
 });
 
 test('10 % off via the percent field needs approval, 9.9 % does not', () => {
-  const check = (salePrice: number) => checkSale({
-    isManagement: false, inWeek: true, quotaLeft: 1, inStock: false, sellsShowroomUnit: false,
-    businessPrice: false, licenceShown: false, salePrice, listPrice: 265_000, costPrice: 200_000, unitOnly: false,
-  });
+  const check = (salePrice: number) =>
+    checkSale({
+      isManagement: false,
+      inWeek: true,
+      quotaLeft: 1,
+      inStock: false,
+      sellsShowroomUnit: false,
+      businessPrice: false,
+      licenceShown: false,
+      salePrice,
+      listPrice: 265_000,
+      costPrice: 200_000,
+      unitOnly: false,
+    });
   const ten = check(discountedPrice(265_000, 10));
   const below = check(discountedPrice(265_000, 9.9));
   assert.ok(ten.ok && ten.approval === 'pending');
@@ -169,7 +228,12 @@ test('a car is available with a free unit, or as a regular car in the week', () 
 
 test('a wished car is due when its callback day has come, or when it is available and no later callback is set', () => {
   const today = '2026-12-24';
-  const c = (status: any, callbackOn: string | null, available: boolean, smsSentAt: string | null = null) => ({ status, callbackOn, smsSentAt, available });
+  const c = (status: any, callbackOn: string | null, available: boolean, smsSentAt: string | null = null) => ({
+    status,
+    callbackOn,
+    smsSentAt,
+    available,
+  });
   assert.equal(wishCarDue(c('open', null, true), today), 'available');
   assert.equal(wishCarDue(c('open', null, false), today), null);
   assert.equal(wishCarDue(c('contacted', '2026-12-27', true), today), null);
@@ -189,11 +253,31 @@ test('an SMS expires after 48 hours', () => {
 
 test('a contact sets status, callback and SMS wait of the car', () => {
   const now = '2026-12-25T10:00:00.000Z';
-  assert.deepEqual(contactEffect('phone', 'waiting', '2026-12-30', now), { status: 'contacted', callbackOn: '2026-12-30', smsSentAt: null });
-  assert.deepEqual(contactEffect('phone', 'no_interest', '2026-12-30', now), { status: 'cancelled', callbackOn: null, smsSentAt: null });
-  assert.deepEqual(contactEffect('phone', 'no_answer', '2026-12-26', now), { status: 'contacted', callbackOn: '2026-12-26', smsSentAt: null });
-  assert.deepEqual(contactEffect('sms', 'sms_sent', '2026-12-30', now), { status: 'contacted', callbackOn: null, smsSentAt: now });
-  assert.deepEqual(contactEffect('sms', 'sms_answered', '2026-12-30', now), { status: 'contacted', callbackOn: '2026-12-30', smsSentAt: null });
+  assert.deepEqual(contactEffect('phone', 'waiting', '2026-12-30', now), {
+    status: 'contacted',
+    callbackOn: '2026-12-30',
+    smsSentAt: null,
+  });
+  assert.deepEqual(contactEffect('phone', 'no_interest', '2026-12-30', now), {
+    status: 'cancelled',
+    callbackOn: null,
+    smsSentAt: null,
+  });
+  assert.deepEqual(contactEffect('phone', 'no_answer', '2026-12-26', now), {
+    status: 'contacted',
+    callbackOn: '2026-12-26',
+    smsSentAt: null,
+  });
+  assert.deepEqual(contactEffect('sms', 'sms_sent', '2026-12-30', now), {
+    status: 'contacted',
+    callbackOn: null,
+    smsSentAt: now,
+  });
+  assert.deepEqual(contactEffect('sms', 'sms_answered', '2026-12-30', now), {
+    status: 'contacted',
+    callbackOn: '2026-12-30',
+    smsSentAt: null,
+  });
   assert.equal(contactEffect('phone', 'sms_sent', null, now), 'invalid');
   assert.equal(contactEffect('phone', 'no_answer', null, now), 'invalid');
   assert.equal(contactEffect('sms', 'waiting', null, now), 'invalid');

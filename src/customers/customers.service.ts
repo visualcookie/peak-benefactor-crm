@@ -10,8 +10,19 @@ import { discountPercent, formatPhone, reservationExpired, wishOpen } from '../d
 /** How a name is compared: "  vera LOYAL " is Vera Loyal. */
 export const nameKey = (name: string) => name.trim().toLowerCase();
 
-type SaleRow = Pick<typeof sales.$inferSelect,
-  'customerId' | 'salePrice' | 'costPrice' | 'listPrice' | 'status' | 'approval' | 'reservedUntil' | 'createdAt' | 'plate' | 'discountKnown'>;
+type SaleRow = Pick<
+  typeof sales.$inferSelect,
+  | 'customerId'
+  | 'salePrice'
+  | 'costPrice'
+  | 'listPrice'
+  | 'status'
+  | 'approval'
+  | 'reservedUntil'
+  | 'createdAt'
+  | 'plate'
+  | 'discountKnown'
+>;
 
 /**
  * What a customer has bought. A purchase is a sale past "Reserviert" (paid); open reservations are
@@ -26,8 +37,13 @@ export function customerStats(rows: SaleRow[]) {
     revenue: bought.reduce((sum, s) => sum + s.salePrice, 0),
     profit: bought.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
     /** Average Rabatt in percent, one decimal, over purchases with a known Rabatt; null without any. */
-    avgDiscount: discounts.length ? Math.round((discounts.reduce((a, b) => a + b, 0) / discounts.length) * 10) / 10 : null,
-    lastPurchase: bought.reduce<string | null>((last, s) => (last === null || s.createdAt > last ? s.createdAt : last), null),
+    avgDiscount: discounts.length
+      ? Math.round((discounts.reduce((a, b) => a + b, 0) / discounts.length) * 10) / 10
+      : null,
+    lastPurchase: bought.reduce<string | null>(
+      (last, s) => (last === null || s.createdAt > last ? s.createdAt : last),
+      null,
+    ),
     /** Kennzeichen of their cars, for the search. */
     plates: [...new Set(rows.map((s) => s.plate).filter(Boolean))],
     /** All their sales, reservations included: 0 is a client without any purchase. */
@@ -53,7 +69,11 @@ export class CustomersService {
     const byCustomer = new Map<number | null, typeof rows>();
     for (const s of rows) byCustomer.set(s.customerId, [...(byCustomer.get(s.customerId) ?? []), s]);
     return people
-      .map(({ nameKey: _k, ...c }) => ({ ...c, hasWish: withWish.has(c.id), ...customerStats(byCustomer.get(c.id) ?? []) }))
+      .map(({ nameKey: _k, ...c }) => ({
+        ...c,
+        hasWish: withWish.has(c.id),
+        ...customerStats(byCustomer.get(c.id) ?? []),
+      }))
       .sort((a, b) => (b.lastPurchase ?? '').localeCompare(a.lastPurchase ?? ''));
   }
 
@@ -72,12 +92,17 @@ export class CustomersService {
    */
   async resolve(id: number | undefined, name: string, rawPhone: string) {
     const phone = formatPhone(rawPhone);
-    let [c] = id !== undefined
-      ? await this.db.select().from(customers).where(eq(customers.id, id))
-      : await this.db.select().from(customers).where(eq(customers.nameKey, nameKey(name)));
+    let [c] =
+      id !== undefined
+        ? await this.db.select().from(customers).where(eq(customers.id, id))
+        : await this.db
+            .select()
+            .from(customers)
+            .where(eq(customers.nameKey, nameKey(name)));
     if (!c && id !== undefined) throw new NotFoundException('Kunde nicht gefunden.');
     if (!c) {
-      [c] = await this.db.insert(customers)
+      [c] = await this.db
+        .insert(customers)
         .values({ name: name.trim(), nameKey: nameKey(name), phone, createdAt: new Date().toISOString() })
         .returning();
     } else if (phone && phone !== c.phone) {
@@ -123,20 +148,28 @@ export class CustomersService {
       if (fromWish && !intoWish) {
         await tx.update(wishes).set({ customerId: intoId }).where(eq(wishes.id, fromWish.id));
       } else if (fromWish && intoWish) {
-        const carsOf = (wishId: number) => tx.select().from(wishCars)
-          .where(eq(wishCars.wishId, wishId)).orderBy(asc(wishCars.position));
+        const carsOf = (wishId: number) =>
+          tx.select().from(wishCars).where(eq(wishCars.wishId, wishId)).orderBy(asc(wishCars.position));
         // The kept entry keeps its car rows; the merged entry's open cars it doesn't list follow, with their
         // own state. Sold or cancelled cars of the merged entry are no wish any more.
         const kept = await carsOf(intoWish.id);
-        const fresh = (await carsOf(fromWish.id))
-          .filter((c) => wishOpen(c.status) && !kept.some((k) => k.carId === c.carId));
+        const fresh = (await carsOf(fromWish.id)).filter(
+          (c) => wishOpen(c.status) && !kept.some((k) => k.carId === c.carId),
+        );
         await tx.delete(wishCars).where(eq(wishCars.wishId, fromWish.id));
         // Imported entries may have no cars; an empty insert would fail.
         if (fresh.length) {
-          await tx.insert(wishCars).values(fresh.map((c, i) => ({ ...c, wishId: intoWish.id, position: (kept.at(-1)?.position ?? -1) + 1 + i })));
+          await tx
+            .insert(wishCars)
+            .values(
+              fresh.map((c, i) => ({ ...c, wishId: intoWish.id, position: (kept.at(-1)?.position ?? -1) + 1 + i })),
+            );
         }
         await tx.update(wishContacts).set({ wishId: intoWish.id }).where(eq(wishContacts.wishId, fromWish.id));
-        const note = [intoWish.note, fromWish.note].map((n) => n.trim()).filter(Boolean).join(' / ');
+        const note = [intoWish.note, fromWish.note]
+          .map((n) => n.trim())
+          .filter(Boolean)
+          .join(' / ');
         await tx.update(wishes).set({ note }).where(eq(wishes.id, intoWish.id));
         await tx.delete(wishes).where(eq(wishes.id, fromWish.id));
       }
@@ -147,7 +180,13 @@ export class CustomersService {
       if (Object.keys(fill).length) await tx.update(customers).set(fill).where(eq(customers.id, intoId));
 
       await tx.delete(customers).where(eq(customers.id, id));
-      await this.activity.log(tx, userId, 'customer.merge', `${from.name} mit ${into.name} zusammengeführt`, `/kunden/${intoId}`);
+      await this.activity.log(
+        tx,
+        userId,
+        'customer.merge',
+        `${from.name} mit ${into.name} zusammengeführt`,
+        `/kunden/${intoId}`,
+      );
     });
   }
 
@@ -166,7 +205,11 @@ export class CustomersService {
     }
     try {
       await this.db.transaction(async (tx) => {
-        const [row] = await tx.update(customers).set(set).where(eq(customers.id, id)).returning({ name: customers.name });
+        const [row] = await tx
+          .update(customers)
+          .set(set)
+          .where(eq(customers.id, id))
+          .returning({ name: customers.name });
         if (!row) throw new NotFoundException('Kunde nicht gefunden.');
         await this.activity.log(tx, userId, 'customer.update', `Kunde ${row.name} bearbeitet`, `/kunden/${id}`);
       });

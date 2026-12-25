@@ -1,15 +1,15 @@
 // Pure business rules. No imports, so the tests run without a build.
 
-export type Category = "core" | "upscale" | "top" | "none" | "special" | "exchange";
+export type Category = 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchange';
 /** Sondermodelle and Börsenfahrzeuge are sold from showroom units only, never ordered. */
-export const unitOnly = (category: Category) => category === "special" || category === "exchange";
+export const unitOnly = (category: Category) => category === 'special' || category === 'exchange';
 
-export const TUNINGS = ["stock", "stage1", "stage2", "stage3", "stage4"] as const;
+export const TUNINGS = ['stock', 'stage1', 'stage2', 'stage3', 'stage4'] as const;
 export type Tuning = (typeof TUNINGS)[number];
 
-export const WISH_STATUSES = ["open", "contacted", "sold", "cancelled"] as const;
+export const WISH_STATUSES = ['open', 'contacted', 'sold', 'cancelled'] as const;
 export type WishStatus = (typeof WISH_STATUSES)[number];
-export const wishOpen = (status: WishStatus) => status === "open" || status === "contacted";
+export const wishOpen = (status: WishStatus) => status === 'open' || status === 'contacted';
 
 /** A catalogue car can be sold now: a free showroom unit, or a regular car in this week's catalogue. */
 export const carAvailable = (c: { category: Category; inWeek: boolean; freeUnits: number }) =>
@@ -19,19 +19,19 @@ export const carAvailable = (c: { category: Category; inWeek: boolean; freeUnits
 export function wishCarDue(
   c: { status: WishStatus; callbackOn: string | null; smsSentAt: string | null; available: boolean },
   today: string,
-): "callback" | "available" | null {
+): 'callback' | 'available' | null {
   if (!wishOpen(c.status) || c.smsSentAt !== null) return null;
-  if (c.callbackOn !== null) return c.callbackOn <= today ? "callback" : null;
-  return c.available ? "available" : null;
+  if (c.callbackOn !== null) return c.callbackOn <= today ? 'callback' : null;
+  return c.available ? 'available' : null;
 }
 
-export const CONTACT_CHANNELS = ["phone", "sms"] as const;
+export const CONTACT_CHANNELS = ['phone', 'sms'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
-export const CONTACT_OUTCOMES = ["waiting", "no_interest", "no_answer", "sms_sent", "sms_answered"] as const;
+export const CONTACT_OUTCOMES = ['waiting', 'no_interest', 'no_answer', 'sms_sent', 'sms_answered'] as const;
 export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
 /** An SMS without an answer cancels the car after this long. */
 export const SMS_WAIT_MS = 48 * 3_600_000;
-export const SMS_NO_ANSWER = "Keine Antwort";
+export const SMS_NO_ANSWER = 'Keine Antwort';
 
 export const smsExpired = (smsSentAt: string | null, now: Date): boolean =>
   smsSentAt !== null && now.getTime() - new Date(smsSentAt).getTime() >= SMS_WAIT_MS;
@@ -42,16 +42,17 @@ export function contactEffect(
   outcome: ContactOutcome,
   callbackOn: string | null,
   nowIso: string,
-): { status: WishStatus; callbackOn: string | null; smsSentAt: string | null } | "invalid" {
-  if (channel === "phone") {
-    if (outcome === "waiting") return { status: "contacted", callbackOn, smsSentAt: null };
-    if (outcome === "no_interest") return { status: "cancelled", callbackOn: null, smsSentAt: null };
-    if (outcome === "no_answer") return callbackOn === null ? "invalid" : { status: "contacted", callbackOn, smsSentAt: null };
-    return "invalid";
+): { status: WishStatus; callbackOn: string | null; smsSentAt: string | null } | 'invalid' {
+  if (channel === 'phone') {
+    if (outcome === 'waiting') return { status: 'contacted', callbackOn, smsSentAt: null };
+    if (outcome === 'no_interest') return { status: 'cancelled', callbackOn: null, smsSentAt: null };
+    if (outcome === 'no_answer')
+      return callbackOn === null ? 'invalid' : { status: 'contacted', callbackOn, smsSentAt: null };
+    return 'invalid';
   }
-  if (outcome === "sms_sent") return { status: "contacted", callbackOn: null, smsSentAt: nowIso };
-  if (outcome === "sms_answered") return { status: "contacted", callbackOn, smsSentAt: null };
-  return "invalid";
+  if (outcome === 'sms_sent') return { status: 'contacted', callbackOn: null, smsSentAt: nowIso };
+  if (outcome === 'sms_answered') return { status: 'contacted', callbackOn, smsSentAt: null };
+  return 'invalid';
 }
 
 /**
@@ -59,23 +60,15 @@ export function contactEffect(
  * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),
  * port (ready for pickup at the Hafen), dealer (in our garage), delivered (with the customer).
  */
-export const SALE_STATUSES = [
-  "reserved",
-  "paid",
-  "ordered",
-  "port",
-  "dealer",
-  "delivered",
-] as const;
+export const SALE_STATUSES = ['reserved', 'paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
 export type SaleStatus = (typeof SALE_STATUSES)[number];
 
 /** From the dealership on, the car has a Kennzeichen: it is entered on pickup at the port. */
-export const needsPlate = (status: SaleStatus) => status === "dealer";
-export const PLATE_MISSING = "Bitte das Kennzeichen angeben.";
+export const needsPlate = (status: SaleStatus) => status === 'dealer';
+export const PLATE_MISSING = 'Bitte das Kennzeichen angeben.';
 /** True once the car has left the port (Am Autohaus or Ausgeliefert). */
-export const pickedUp = (status: SaleStatus) =>
-  SALE_STATUSES.indexOf(status) >= SALE_STATUSES.indexOf("dealer");
-export type Approval = "none" | "pending" | "approved" | "rejected";
+export const pickedUp = (status: SaleStatus) => SALE_STATUSES.indexOf(status) >= SALE_STATUSES.indexOf('dealer');
+export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 /** A reservation holds the car this long; management extends it by the same amount. */
 export const RESERVATION_MS = 48 * 3_600_000;
@@ -88,15 +81,13 @@ export interface Holding {
 
 /** Still reserved after the deadline: the reservation is over. */
 export const reservationExpired = (s: Holding, now = Date.now()) =>
-  s.status === "reserved" && s.reservedUntil !== null && Date.parse(s.reservedUntil) <= now;
+  s.status === 'reserved' && s.reservedUntil !== null && Date.parse(s.reservedUntil) <= now;
 
 /** Whether a sale keeps its car (quota slot or showroom unit) away from other sales. */
-export const holdsCar = (s: Holding, now = Date.now()) =>
-  s.approval !== "rejected" && !reservationExpired(s, now);
+export const holdsCar = (s: Holding, now = Date.now()) => s.approval !== 'rejected' && !reservationExpired(s, now);
 
 /** Payment moves a reservation on: a showroom unit is already in our garage. */
-export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus =>
-  sellsShowroomUnit ? "dealer" : "paid";
+export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus => (sellsShowroomUnit ? 'dealer' : 'paid');
 
 export const PROVISION_RATE = 0.25;
 export const DISCOUNT_APPROVAL_FROM = 0.1;
@@ -145,9 +136,7 @@ export interface PoolSale {
 }
 
 export const countsForPool = (s: PoolSale) =>
-  s.payoutId === null &&
-  s.status !== "reserved" &&
-  (s.approval === "none" || s.approval === "approved");
+  s.payoutId === null && s.status !== 'reserved' && (s.approval === 'none' || s.approval === 'approved');
 
 export function computePool(sales: PoolSale[]) {
   const counting = sales.filter(countsForPool);
@@ -163,14 +152,14 @@ export function computePool(sales: PoolSale[]) {
  * Read as separate parts, so the locale only names them and the date format does not matter.
  */
 export function berlinDay(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("de-DE", {
-    timeZone: "Europe/Berlin",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+  const parts = new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
   }).formatToParts(now);
-  const part = (type: "year" | "month" | "day") => parts.find((p) => p.type === type)!.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
 /** Monday of the week containing `now`, as YYYY-MM-DD in German local time. */
@@ -200,27 +189,23 @@ export function checkSale(
 ):
   | { ok: false; error: string }
   | { ok: true; fromQuota: boolean; restock: boolean; approval: Approval; reasons: string[] } {
-  if (c.businessPrice && !c.licenceShown)
-    return { ok: false, error: "Gewerbeschein muss vorgezeigt werden." };
+  if (c.businessPrice && !c.licenceShown) return { ok: false, error: 'Gewerbeschein muss vorgezeigt werden.' };
 
-  if (c.unitOnly && !c.sellsShowroomUnit)
-    return { ok: false, error: "Nur als Aussteller verfügbar." };
+  if (c.unitOnly && !c.sellsShowroomUnit) return { ok: false, error: 'Nur als Aussteller verfügbar.' };
 
   const fromQuota = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft > 0;
   // Lagerfahrzeuge can be ordered without quota, also outside the weekly catalogue.
   // A weekly car whose quota is used up (and that has no free showroom unit) is a restock.
   const restock = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft <= 0 && !c.inStock;
   const sellable = fromQuota || c.inStock || restock || c.sellsShowroomUnit;
-  if (!sellable && !c.isManagement)
-    return { ok: false, error: "Fahrzeug ist nur auf Anfrage verfügbar." };
+  if (!sellable && !c.isManagement) return { ok: false, error: 'Fahrzeug ist nur auf Anfrage verfügbar.' };
   if (!c.isManagement && c.salePrice < c.costPrice) {
-    return { ok: false, error: "Preis ist zu niedrig. Bitte mit der Leitung absprechen." };
+    return { ok: false, error: 'Preis ist zu niedrig. Bitte mit der Leitung absprechen.' };
   }
 
   const reasons: string[] = [];
-  if (c.salePrice <= c.listPrice * (1 - DISCOUNT_APPROVAL_FROM)) reasons.push("Rabatt ab 10 %");
-  const approval: Approval =
-    reasons.length === 0 ? "none" : c.isManagement ? "approved" : "pending";
+  if (c.salePrice <= c.listPrice * (1 - DISCOUNT_APPROVAL_FROM)) reasons.push('Rabatt ab 10 %');
+  const approval: Approval = reasons.length === 0 ? 'none' : c.isManagement ? 'approved' : 'pending';
   return { ok: true, fromQuota, restock, approval, reasons };
 }
 
@@ -234,20 +219,12 @@ export const weekPrice = (costPrice: number, margin: number) =>
   Math.ceil((costPrice * (1000 + margin)) / 1_000_000) * 1000;
 
 /** VK of a showroom unit: its own EK and margin, else the car's margin. */
-export const unitPrice = (
-  unit: { costPrice: number; margin: number | null },
-  car: { margin: number },
-) => weekPrice(unit.costPrice, unit.margin ?? car.margin);
+export const unitPrice = (unit: { costPrice: number; margin: number | null }, car: { margin: number }) =>
+  weekPrice(unit.costPrice, unit.margin ?? car.margin);
 
 /** VK Katalog: EK plus markup, rounded up to the next 10,000. Only cars with a weekly quota have one. */
-export const catalogPrice = (
-  costPrice: number,
-  category: Category,
-  markup: number,
-): number | null =>
-  WEEKLY_QUOTA[category] > 0
-    ? Math.ceil((costPrice * (1000 + markup)) / 10_000_000) * 10_000
-    : null;
+export const catalogPrice = (costPrice: number, category: Category, markup: number): number | null =>
+  WEEKLY_QUOTA[category] > 0 ? Math.ceil((costPrice * (1000 + markup)) / 10_000_000) * 10_000 : null;
 
 export interface PriceSituation {
   inWeek: boolean;
@@ -286,33 +263,53 @@ export const phoneLooksWrong = (p: string) => p !== '' && !/^\d{3}-\d{3}-\d{4}$/
 
 /** IBAN of a team member: whitespace removed, then empty, or 5 or 6 digits. Anything else is null. */
 export function normalizeIban(raw: string): string | null {
-  const s = raw.replace(/\s+/g, "");
+  const s = raw.replace(/\s+/g, '');
   return /^(\d{5,6})?$/.test(s) ? s : null;
 }
 
-export const ACTIVITY_AREAS = ["sales", "merkliste", "customers", "cars", "team"] as const;
+export const ACTIVITY_AREAS = ['sales', 'merkliste', 'customers', 'cars', 'team'] as const;
 export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
 
 const AREA_OF_PREFIX: Record<string, ActivityArea> = {
-  sale: "sales", payout: "sales", wish: "merkliste", customer: "customers",
-  car: "cars", week: "cars", settings: "cars", unit: "cars", user: "team", profile: "team",
+  sale: 'sales',
+  payout: 'sales',
+  wish: 'merkliste',
+  customer: 'customers',
+  car: 'cars',
+  week: 'cars',
+  settings: 'cars',
+  unit: 'cars',
+  user: 'team',
+  profile: 'team',
 };
 /** The area of an activity kind is the part before the dot. */
-export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split(".")[0]] ?? "team";
+export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split('.')[0]] ?? 'team';
 
 /** German labels for the activity log, as the web shows them. */
 export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
-  reserved: "Reserviert", paid: "Bezahlt", ordered: "Bestellt", port: "Am Hafen", dealer: "Am Autohaus", delivered: "Ausgeliefert",
+  reserved: 'Reserviert',
+  paid: 'Bezahlt',
+  ordered: 'Bestellt',
+  port: 'Am Hafen',
+  dealer: 'Am Autohaus',
+  delivered: 'Ausgeliefert',
 };
 export const WISH_STATUS_LABEL: Record<WishStatus, string> = {
-  open: "Offen", contacted: "Kontaktiert", sold: "Verkauft", cancelled: "Abgesagt",
+  open: 'Offen',
+  contacted: 'Kontaktiert',
+  sold: 'Verkauft',
+  cancelled: 'Abgesagt',
 };
-export const CHANNEL_LABEL: Record<ContactChannel, string> = { phone: "Telefon", sms: "SMS" };
+export const CHANNEL_LABEL: Record<ContactChannel, string> = { phone: 'Telefon', sms: 'SMS' };
 export const OUTCOME_LABEL: Record<ContactOutcome, string> = {
-  waiting: "Will weiter warten", no_interest: "Kein Interesse", no_answer: "Nicht erreicht",
-  sms_sent: "SMS geschickt", sms_answered: "SMS beantwortet",
+  waiting: 'Will weiter warten',
+  no_interest: 'Kein Interesse',
+  no_answer: 'Nicht erreicht',
+  sms_sent: 'SMS geschickt',
+  sms_answered: 'SMS beantwortet',
 };
 /** "20.000 $", as on the web. */
-export const moneyText = (n: number) => `${n.toLocaleString("de-DE")} $`;
+export const moneyText = (n: number) => `${n.toLocaleString('de-DE')} $`;
 /** Tenths of a percent → "22,5 %", as on the web. */
-export const percentText = (tenths: number) => `${(tenths / 10).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;
+export const percentText = (tenths: number) =>
+  `${(tenths / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;

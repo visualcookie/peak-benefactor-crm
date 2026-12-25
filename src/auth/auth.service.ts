@@ -23,13 +23,17 @@ const newToken = () => randomBytes(32).toString('base64url');
 export class AuthService implements OnApplicationBootstrap {
   private readonly logger = new Logger(AuthService.name);
 
-  constructor(@InjectDrizzle() private readonly db: Database, private readonly mail: MailService) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly mail: MailService,
+  ) {}
 
   /** Creates the first management account from ADMIN_EMAIL. */
   async onApplicationBootstrap() {
     const email = process.env.ADMIN_EMAIL?.toLowerCase();
     if (!email) return;
-    await this.db.insert(users)
+    await this.db
+      .insert(users)
       .values({ email, name: process.env.ADMIN_NAME ?? 'Leitung', role: 'management' })
       .onConflictDoNothing();
   }
@@ -49,10 +53,14 @@ export class AuthService implements OnApplicationBootstrap {
 
   /** Silent for unknown addresses, so nobody can probe who has an account. */
   async requestLink(email: string) {
-    const [user] = await this.db.select().from(users)
+    const [user] = await this.db
+      .select()
+      .from(users)
       .where(and(eq(users.email, email.toLowerCase()), eq(users.active, true)));
     if (!user) return;
-    const recent = await this.db.select().from(loginTokens)
+    const recent = await this.db
+      .select()
+      .from(loginTokens)
       .where(and(eq(loginTokens.userId, user.id), gt(loginTokens.createdAt, Date.now() - MINUTE)));
     if (recent.length) return;
     this.sendLink(user.id, user.email, false).catch((e) => this.logger.error(e));
@@ -60,12 +68,14 @@ export class AuthService implements OnApplicationBootstrap {
 
   async redeem(token: string): Promise<string> {
     // Delete and read in one statement, so a link works only once.
-    const [row] = await this.db.delete(loginTokens)
+    const [row] = await this.db
+      .delete(loginTokens)
       .where(and(eq(loginTokens.tokenHash, hash(token)), gt(loginTokens.expiresAt, Date.now())))
       .returning();
     if (!row) throw new UnauthorizedException('Link ungültig oder abgelaufen.');
     const session = newToken();
-    await this.db.insert(sessions)
+    await this.db
+      .insert(sessions)
       .values({ tokenHash: hash(session), userId: row.userId, expiresAt: Date.now() + SESSION_MS });
     return session;
   }

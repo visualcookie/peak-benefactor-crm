@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { refresh } from '../lib/api.ts';
 import { Button } from './Button.tsx';
 
-const backdrop = 'fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0';
+const backdrop =
+  'fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0';
 const popup =
   'fixed left-1/2 top-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto ' +
   '-translate-x-1/2 -translate-y-1/2 rounded-[6px] border border-white/12 bg-panel p-6 shadow-2xl shadow-black/60 ' +
@@ -13,8 +14,20 @@ const popup =
 
 /** Modal dialog. Escape and the backdrop close it. */
 export function Dialog({
-  open, onOpenChange, title, children, footer, className = '',
-}: { open: boolean; onOpenChange: (open: boolean) => void; title: string; children: ReactNode; footer?: ReactNode; className?: string }) {
+  open,
+  onOpenChange,
+  title,
+  children,
+  footer,
+  className = '',
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+}) {
   return (
     <BaseDialog.Root open={open} onOpenChange={(o) => onOpenChange(o)}>
       <BaseDialog.Portal>
@@ -31,7 +44,12 @@ export function Dialog({
 
 // ---------- Confirmation ----------
 
-interface ConfirmRequest { text: string; confirmLabel: string; danger: boolean; resolve: (ok: boolean) => void }
+interface ConfirmRequest {
+  text: string;
+  confirmLabel: string;
+  danger: boolean;
+  resolve: (ok: boolean) => void;
+}
 type ConfirmFn = (text: string, options?: { confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
 const ConfirmContext = createContext<ConfirmFn>(async () => false);
 
@@ -40,23 +58,41 @@ export const useConfirm = () => useContext(ConfirmContext);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
-  const confirm = useCallback<ConfirmFn>((text, options) => new Promise((resolve) => {
-    setRequest({ text, confirmLabel: options?.confirmLabel ?? 'Ja', danger: options?.danger ?? false, resolve });
-  }), []);
-  const close = (ok: boolean) => { request?.resolve(ok); setRequest(null); };
+  const confirm = useCallback<ConfirmFn>(
+    (text, options) =>
+      new Promise((resolve) => {
+        setRequest({ text, confirmLabel: options?.confirmLabel ?? 'Ja', danger: options?.danger ?? false, resolve });
+      }),
+    [],
+  );
+  const close = (ok: boolean) => {
+    request?.resolve(ok);
+    setRequest(null);
+  };
 
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <AlertDialog.Root open={request !== null} onOpenChange={(o) => { if (!o) close(false); }}>
+      <AlertDialog.Root
+        open={request !== null}
+        onOpenChange={(o) => {
+          if (!o) close(false);
+        }}
+      >
         <AlertDialog.Portal>
           <AlertDialog.Backdrop className={backdrop} />
           <AlertDialog.Popup className={popup}>
-            <AlertDialog.Title className="font-display text-xl font-semibold text-white">Bitte bestätigen</AlertDialog.Title>
+            <AlertDialog.Title className="font-display text-xl font-semibold text-white">
+              Bitte bestätigen
+            </AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-sm text-white/70">{request?.text}</AlertDialog.Description>
             <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => close(false)}>Abbrechen</Button>
-              <Button variant={request?.danger ? 'danger' : 'primary'} onClick={() => close(true)}>{request?.confirmLabel}</Button>
+              <Button variant="ghost" onClick={() => close(false)}>
+                Abbrechen
+              </Button>
+              <Button variant={request?.danger ? 'danger' : 'primary'} onClick={() => close(true)}>
+                {request?.confirmLabel}
+              </Button>
             </div>
           </AlertDialog.Popup>
         </AlertDialog.Portal>
@@ -78,11 +114,18 @@ export const toast = {
 function ToastList() {
   const { toasts } = Toast.useToastManager();
   return toasts.map((t) => (
-    <Toast.Root key={t.id} toast={t}
-      className="flex items-start gap-3 rounded-[4px] border border-white/12 bg-panel px-4 py-3 shadow-xl shadow-black/50 transition data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0">
-      <span className={t.type === 'error' ? 'mt-0.5 text-red-300' : 'mt-0.5 text-gold'}>{t.type === 'error' ? '!' : '✓'}</span>
+    <Toast.Root
+      key={t.id}
+      toast={t}
+      className="flex items-start gap-3 rounded-[4px] border border-white/12 bg-panel px-4 py-3 shadow-xl shadow-black/50 transition data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0"
+    >
+      <span className={t.type === 'error' ? 'mt-0.5 text-red-300' : 'mt-0.5 text-gold'}>
+        {t.type === 'error' ? '!' : '✓'}
+      </span>
       <Toast.Title className="flex-1 text-sm text-white/90" />
-      <Toast.Close className="text-white/40 hover:text-white" aria-label="Schließen">×</Toast.Close>
+      <Toast.Close className="text-white/40 hover:text-white" aria-label="Schließen">
+        ×
+      </Toast.Close>
     </Toast.Root>
   ));
 }

@@ -15,7 +15,11 @@ type Filter = 'all' | 'available';
 function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void }) {
   const { act, busy } = useAct();
   const [draft, setDraft] = useState<UnitDraft>({
-    cost: car.costPrice, plate: '', tuning: 'stock', usedPurchase: false, margin: car.margin > 0 ? car.margin / 10 : null,
+    cost: car.costPrice,
+    plate: '',
+    tuning: 'stock',
+    usedPurchase: false,
+    margin: car.margin > 0 ? car.margin / 10 : null,
   });
   const [errors, setErrors] = useState<UnitErrors>({});
   const set = <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => {
@@ -30,12 +34,29 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`${car.name} ersteigert`}>
-      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate className="flex flex-col gap-3">
-        <UnitFields draft={draft} set={set} errors={errors} exchange costLabel="Auktionspreis (EK)"
-          costHint={`Richtpreis ${money(car.costPrice)}`} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+        noValidate
+        className="flex flex-col gap-3"
+      >
+        <UnitFields
+          draft={draft}
+          set={set}
+          errors={errors}
+          exchange
+          costLabel="Auktionspreis (EK)"
+          costHint={`Richtpreis ${money(car.costPrice)}`}
+        />
         <div className="mt-3 flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Abbrechen</Button>
-          <Button type="submit" disabled={busy}>Hinzufügen</Button>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Abbrechen
+          </Button>
+          <Button type="submit" disabled={busy}>
+            Hinzufügen
+          </Button>
         </div>
       </form>
     </Dialog>
@@ -69,67 +90,92 @@ export function Boerse() {
       <PageHeader title="Börse" subtitle={data ? `${data.length} Modelle, ${available} verfügbar` : undefined} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="min-w-60 max-w-md flex-1">
-          <SearchInput autoFocus value={text} onChange={(e) => setText(e.target.value)}
-            placeholder="Name, Hersteller oder Spawnname …" aria-label="Börse durchsuchen" />
+          <SearchInput
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Name, Hersteller oder Spawnname …"
+            aria-label="Börse durchsuchen"
+          />
         </div>
-        <Segmented label="Filter" value={filter} onValueChange={setFilter}
-          options={[{ value: 'all', label: 'Alle' }, { value: 'available', label: 'Verfügbar' }]} />
+        <Segmented
+          label="Filter"
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: 'all', label: 'Alle' },
+            { value: 'available', label: 'Verfügbar' },
+          ]}
+        />
       </div>
-      {error ? <ErrorState text={error} />
-        : loading || !data ? <Loading />
-        : shown.length === 0 ? <Empty text={text || filter === 'available' ? 'Keine Treffer.' : 'Keine Börsenmodelle vorhanden.'} />
-        : (
-          <section className={`${panel} overflow-x-auto`}>
-            <table className={table}>
-              <thead>
-                <tr>
-                  <th className={th} />
-                  <th className={th}>Modell</th>
-                  <th className={th}>Spawnname</th>
-                  <th className={`${th} text-right`}>Richtpreis (EK)</th>
-                  <th className={th}>Verfügbar</th>
-                  <th className={th}>In der Woche</th>
-                  {management && <th className={th} />}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((car) => (
-                  <tr key={car.id} className={row}>
-                    <td className={`${td} w-24`}><CarImage car={car} className="h-12 w-20" /></td>
-                    <td className={td}>
-                      <div className="font-semibold text-white">{car.name}</div>
-                      <div className="text-xs text-white/50">{car.maker}</div>
-                      {interest.get(car.id) ? (
-                        <div className="mt-0.5 text-xs text-gold">{interest.get(car.id)} Interessent{interest.get(car.id) === 1 ? '' : 'en'}</div>
-                      ) : null}
-                    </td>
-                    <td className={`${td} font-mono text-xs text-white/70`}>{car.spawnName || '—'}</td>
-                    <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
-                    <td className={td}>
-                      {car.units.length === 0 ? <span className="text-white/40">Keiner</span> : (
-                        <ul className="flex flex-col gap-1.5">
-                          {car.units.map((u) => (
-                            <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <UnitTags unit={u} />
-                              <span className="ml-auto tabular-nums text-white/60">EK {money(u.costPrice)}</span>
-                              <span className="tabular-nums text-white">VK {money(u.listPrice)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </td>
-                    <td className={td}>{car.inWeek ? <span className="text-gold">Ja</span> : <span className="text-white/40">Nein</span>}</td>
-                    {management && (
-                      <td className={`${td} text-right`}>
-                        <Button variant="outline" size="sm" onClick={() => setBuying(car.id)}>Ersteigert</Button>
-                      </td>
+      {error ? (
+        <ErrorState text={error} />
+      ) : loading || !data ? (
+        <Loading />
+      ) : shown.length === 0 ? (
+        <Empty text={text || filter === 'available' ? 'Keine Treffer.' : 'Keine Börsenmodelle vorhanden.'} />
+      ) : (
+        <section className={`${panel} overflow-x-auto`}>
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={th} />
+                <th className={th}>Modell</th>
+                <th className={th}>Spawnname</th>
+                <th className={`${th} text-right`}>Richtpreis (EK)</th>
+                <th className={th}>Verfügbar</th>
+                <th className={th}>In der Woche</th>
+                {management && <th className={th} />}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((car) => (
+                <tr key={car.id} className={row}>
+                  <td className={`${td} w-24`}>
+                    <CarImage car={car} className="h-12 w-20" />
+                  </td>
+                  <td className={td}>
+                    <div className="font-semibold text-white">{car.name}</div>
+                    <div className="text-xs text-white/50">{car.maker}</div>
+                    {interest.get(car.id) ? (
+                      <div className="mt-0.5 text-xs text-gold">
+                        {interest.get(car.id)} Interessent{interest.get(car.id) === 1 ? '' : 'en'}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td className={`${td} font-mono text-xs text-white/70`}>{car.spawnName || '—'}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
+                  <td className={td}>
+                    {car.units.length === 0 ? (
+                      <span className="text-white/40">Keiner</span>
+                    ) : (
+                      <ul className="flex flex-col gap-1.5">
+                        {car.units.map((u) => (
+                          <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <UnitTags unit={u} />
+                            <span className="ml-auto tabular-nums text-white/60">EK {money(u.costPrice)}</span>
+                            <span className="tabular-nums text-white">VK {money(u.listPrice)}</span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
+                  </td>
+                  <td className={td}>
+                    {car.inWeek ? <span className="text-gold">Ja</span> : <span className="text-white/40">Nein</span>}
+                  </td>
+                  {management && (
+                    <td className={`${td} text-right`}>
+                      <Button variant="outline" size="sm" onClick={() => setBuying(car.id)}>
+                        Ersteigert
+                      </Button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {buyingCar && <AuctionDialog key={buyingCar.id} car={buyingCar} onClose={() => setBuying(null)} />}
     </>
   );

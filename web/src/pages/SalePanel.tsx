@@ -9,7 +9,7 @@ import { date, money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Checkbox, Empty, Loading, Switch } from '../ui/display.tsx';
-import { NumberField, TextArea, TextField } from '../ui/fields.tsx';
+import { TextArea, TextField } from '../ui/fields.tsx';
 import { toast, useAct } from '../ui/overlays.tsx';
 import { PriceFields } from './PriceFields.tsx';
 import { CustomerField, nameKey } from './CustomerField.tsx';
@@ -32,7 +32,12 @@ interface Props {
 export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
   const popupRef = useRef<HTMLDivElement>(null);
   return (
-    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 lg:bg-black/40" />
         <Dialog.Popup
@@ -52,10 +57,15 @@ export function SalePanel({ car, unitId = null, loading, onClose }: Props) {
             </Dialog.Close>
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-5">
-            {car && soldOut(car) ? <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." />
-              : car ? <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} />
-              : loading ? <Loading />
-              : <Empty text="Dieses Fahrzeug ist nicht verfügbar." />}
+            {car && soldOut(car) ? (
+              <Empty text="Ausverkauft: kein freies Fahrzeug vorhanden." />
+            ) : car ? (
+              <SaleForm key={`${car.id}-${unitId}`} car={car} unitId={unitId} />
+            ) : loading ? (
+              <Loading />
+            ) : (
+              <Empty text="Dieses Fahrzeug ist nicht verfügbar." />
+            )}
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -75,7 +85,8 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const range = only ? unitPriceRange(car) : null;
   const picked = car.units.find((u) => u.id === unitId);
   const [unit, setUnit] = useState<string>(
-    picked ? String(picked.id) : only && car.units.length > 0 ? String(car.units[0].id) : NEW);
+    picked ? String(picked.id) : only && car.units.length > 0 ? String(car.units[0].id) : NEW,
+  );
   const [business, setBusiness] = useState(false);
   const [licenceShown, setLicenceShown] = useState(false);
   const unitById = (value: string) => car.units.find((u) => String(u.id) === value);
@@ -89,15 +100,24 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const customers = useApi<Customer[]>('customers');
   const [plate, setPlate] = useState('');
   const [note, setNote] = useState('');
-  const [errors, setErrors] = useState<{ customerName?: string; price?: string; licence?: string; plate?: string; unit?: string }>({});
+  const [errors, setErrors] = useState<{
+    customerName?: string;
+    price?: string;
+    licence?: string;
+    plate?: string;
+    unit?: string;
+  }>({});
 
   const chosen = unitById(unit);
   const sellsUnit = chosen !== undefined;
   /** The price the sale starts from, also the base of the discount rule. A unit sells at its own VK. */
   // A restock adds its share to the business price as well (the list price already has it).
   const basePrice = (b: boolean, u: ShowroomUnit | undefined) =>
-    b && car.businessPrice !== null ? car.businessPrice + (car.restock && !u ? car.restockShare : 0)
-      : u ? u.listPrice : car.listPrice;
+    b && car.businessPrice !== null
+      ? car.businessPrice + (car.restock && !u ? car.restockShare : 0)
+      : u
+        ? u.listPrice
+        : car.listPrice;
   const base = basePrice(business, chosen);
 
   /** A new base price (unit or business price chosen) keeps the discount already given. */
@@ -123,12 +143,15 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const reserved = needsApproval || payment === 'reserved';
   /** A showroom unit is already in our garage; anything else still has to be ordered. */
   const status: SaleStatus = reserved ? 'reserved' : sellsUnit ? 'dealer' : 'paid';
-  const newOrderHint = only ? ''
+  const newOrderHint = only
+    ? ''
     : !car.inWeek && car.units.length === 0
-    ? 'Auf Anfrage: Bestellung außerhalb des Wochensortiments.'
-    : car.restock
-      ? `Restock: Kontingent erschöpft · inkl. ${money(car.restockShare)} Restock-Anteil.`
-      : !orderable(car) ? 'Lagerfahrzeug: Bestellung ohne Kontingent.' : '';
+      ? 'Auf Anfrage: Bestellung außerhalb des Wochensortiments.'
+      : car.restock
+        ? `Restock: Kontingent erschöpft · inkl. ${money(car.restockShare)} Restock-Anteil.`
+        : !orderable(car)
+          ? 'Lagerfahrzeug: Bestellung ohne Kontingent.'
+          : '';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -158,7 +181,9 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
         licenceShown: business ? licenceShown : undefined,
       });
       saleId = result.id;
-      toast.success(result.approval === 'pending' ? 'Gespeichert. Wartet auf Freigabe der Leitung.' : 'Verkauf gespeichert.');
+      toast.success(
+        result.approval === 'pending' ? 'Gespeichert. Wartet auf Freigabe der Leitung.' : 'Verkauf gespeichert.',
+      );
     });
     if (ok) navigate('/', { replace: true, state: { highlightSale: saleId } });
   };
@@ -170,13 +195,14 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CarBadges car={car} />
-        <span className="text-sm text-white/50">Listenpreis <span className="font-semibold tabular-nums text-gold">
-          {range ? unitPriceText(range) : money(car.listPrice)}
-        </span></span>
+        <span className="text-sm text-white/50">
+          Listenpreis{' '}
+          <span className="font-semibold tabular-nums text-gold">
+            {range ? unitPriceText(range) : money(car.listPrice)}
+          </span>
+        </span>
       </div>
-      {car.note && (
-        <p className={`${panel} whitespace-pre-line px-3.5 py-2.5 text-sm text-white/75`}>{car.note}</p>
-      )}
+      {car.note && <p className={`${panel} whitespace-pre-line px-3.5 py-2.5 text-sm text-white/75`}>{car.note}</p>}
 
       {only && car.units.length === 1 && (
         <div className={`${panel} flex flex-col gap-1.5 px-3.5 py-3`}>
@@ -189,7 +215,9 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
           <Checkbox checked={sellsUnit} onCheckedChange={(c) => chooseUnit(c ? String(car.units[0].id) : NEW)}>
             Aussteller verkaufen
           </Checkbox>
-          <div className="pl-7"><UnitDetail unit={car.units[0]} /></div>
+          <div className="pl-7">
+            <UnitDetail unit={car.units[0]} />
+          </div>
         </div>
       )}
       {car.units.length > 1 && (
@@ -205,7 +233,13 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
           </Switch>
           {business && (
             <div className="pl-12">
-              <Checkbox checked={licenceShown} onCheckedChange={(c) => { setLicenceShown(c); setErrors((x) => ({ ...x, licence: undefined })); }}>
+              <Checkbox
+                checked={licenceShown}
+                onCheckedChange={(c) => {
+                  setLicenceShown(c);
+                  setErrors((x) => ({ ...x, licence: undefined }));
+                }}
+              >
                 Gewerbeschein wurde gezeigt
               </Checkbox>
               {errors.licence && <p className="mt-1 text-xs text-red-300">{errors.licence}</p>}
@@ -214,22 +248,54 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
         </div>
       )}
 
-      <PriceFields base={base} price={price} discount={discount} management={management} error={errors.price}
-        onChange={(p, d) => { setPrice(p); setDiscount(d); setErrors((x) => ({ ...x, price: undefined })); }} />
+      <PriceFields
+        base={base}
+        price={price}
+        discount={discount}
+        management={management}
+        error={errors.price}
+        onChange={(p, d) => {
+          setPrice(p);
+          setDiscount(d);
+          setErrors((x) => ({ ...x, price: undefined }));
+        }}
+      />
 
-      <CustomerField value={customerName} customers={customers.data ?? []} error={errors.customerName}
+      <CustomerField
+        value={customerName}
+        customers={customers.data ?? []}
+        error={errors.customerName}
         onValueChange={(name, match) => {
           setCustomerName(name);
           setErrors((x) => ({ ...x, customerName: undefined }));
           // A known customer brings their phone number, unless one was typed by hand.
-          if (match && (!phone || phone === filledPhone)) { setPhone(match.phone); setFilledPhone(match.phone); }
-        }} />
+          if (match && (!phone || phone === filledPhone)) {
+            setPhone(match.phone);
+            setFilledPhone(match.phone);
+          }
+        }}
+      />
       {/* A car still to be ordered gets its Kennzeichen on pickup at the port; a showroom unit has one (older units may not). */}
       <div className={asksPlate ? 'grid grid-cols-2 gap-3' : ''}>
-        <TextField label="Telefon" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} autoComplete="off" />
+        <TextField
+          label="Telefon"
+          name="phone"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          maxLength={30}
+          autoComplete="off"
+        />
         {asksPlate && (
-          <TextField label="Kennzeichen" name="plate" value={plate} onChange={(e) => setPlate(e.target.value)}
-            maxLength={20} autoComplete="off" required error={errors.plate} />
+          <TextField
+            label="Kennzeichen"
+            name="plate"
+            value={plate}
+            onChange={(e) => setPlate(e.target.value)}
+            maxLength={20}
+            autoComplete="off"
+            required
+            error={errors.plate}
+          />
         )}
       </div>
       <PaymentChoice value={reserved ? 'reserved' : 'paid'} onValueChange={setPayment} forced={needsApproval} />
@@ -237,14 +303,16 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
 
       {needsApproval && (
         <p className="rounded-[4px] border border-gold/30 bg-gold/10 px-3.5 py-2.5 text-sm text-gold">
-          Rabatt ab 10 %: das Fahrzeug wird reserviert und wartet auf
-          Freigabe der Leitung. Danach den Kunden kontaktieren und die Zahlung erhalten.
+          Rabatt ab 10 %: das Fahrzeug wird reserviert und wartet auf Freigabe der Leitung. Danach den Kunden
+          kontaktieren und die Zahlung erhalten.
         </p>
       )}
 
       <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-white/10 bg-panel px-5 py-4">
         <Dialog.Close render={<Button variant="ghost" />}>Abbrechen</Dialog.Close>
-        <Button type="submit" disabled={busy}>{busy ? 'Speichert …' : 'Verkauf speichern'}</Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Speichert …' : 'Verkauf speichern'}
+        </Button>
       </div>
     </form>
   );
@@ -264,23 +332,52 @@ function UnitDetail({ unit }: { unit: ShowroomUnit }) {
 }
 
 /** Pick a unit, or (regular cars only) a new order. */
-function UnitChoice({ car, value, onValueChange, newHint, withNew }: {
-  car: CatalogCar; value: string; onValueChange: (v: string) => void; newHint: string; withNew: boolean;
+function UnitChoice({
+  car,
+  value,
+  onValueChange,
+  newHint,
+  withNew,
+}: {
+  car: CatalogCar;
+  value: string;
+  onValueChange: (v: string) => void;
+  newHint: string;
+  withNew: boolean;
 }) {
   const options = [
-    ...(withNew ? [{ value: NEW, title: 'Neu bestellen', detail: <>{newHint || `Aus dem Wochensortiment · ${money(car.listPrice)}`}</> }] : []),
+    ...(withNew
+      ? [
+          {
+            value: NEW,
+            title: 'Neu bestellen',
+            detail: <>{newHint || `Aus dem Wochensortiment · ${money(car.listPrice)}`}</>,
+          },
+        ]
+      : []),
     ...car.units.map((u) => ({ value: String(u.id), title: null, detail: <UnitDetail unit={u} /> })),
   ];
   return (
     <div className="flex flex-col gap-1.5">
-      <span id="unit-choice" className={labelClass}>Fahrzeug</span>
-      <RadioGroup aria-labelledby="unit-choice" value={value} onValueChange={(v) => onValueChange(String(v))}
-        className="flex flex-col overflow-hidden rounded-[4px] border border-white/10">
+      <span id="unit-choice" className={labelClass}>
+        Fahrzeug
+      </span>
+      <RadioGroup
+        aria-labelledby="unit-choice"
+        value={value}
+        onValueChange={(v) => onValueChange(String(v))}
+        className="flex flex-col overflow-hidden rounded-[4px] border border-white/10"
+      >
         {options.map((o) => (
-          <label key={o.value}
-            className="flex cursor-pointer items-center gap-3 border-b border-white/[0.06] px-3.5 py-2.5 transition last:border-b-0 hover:bg-white/[0.03] has-[[data-checked]]:bg-gold/[0.07]">
-            <Radio.Root value={o.value}
-              className="flex size-[18px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/30 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[checked]:border-gold">
+          // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI radio inside the label is the input
+          <label
+            key={o.value}
+            className="flex cursor-pointer items-center gap-3 border-b border-white/[0.06] px-3.5 py-2.5 transition last:border-b-0 hover:bg-white/[0.03] has-[[data-checked]]:bg-gold/[0.07]"
+          >
+            <Radio.Root
+              value={o.value}
+              className="flex size-[18px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/30 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[checked]:border-gold"
+            >
               <Radio.Indicator className="size-2 rounded-full bg-gold data-[unchecked]:hidden" />
             </Radio.Root>
             <span className="flex flex-1 flex-col">
@@ -295,32 +392,53 @@ function UnitChoice({ car, value, onValueChange, newHint, withNew }: {
 }
 
 /** Paid now or reserved for 48 h, as two cards. A sale that needs approval can only be reserved. */
-function PaymentChoice({ value, onValueChange, forced }: {
-  value: 'paid' | 'reserved'; onValueChange: (v: 'paid' | 'reserved') => void; forced: boolean;
+function PaymentChoice({
+  value,
+  onValueChange,
+  forced,
+}: {
+  value: 'paid' | 'reserved';
+  onValueChange: (v: 'paid' | 'reserved') => void;
+  forced: boolean;
 }) {
   const options = [
     {
-      value: 'paid' as const, title: 'Bezahlt',
+      value: 'paid' as const,
+      title: 'Bezahlt',
       detail: forced ? 'Erst nach der Freigabe möglich' : 'Der Kunde zahlt jetzt',
     },
     {
-      value: 'reserved' as const, title: 'Reservieren · 48 h',
+      value: 'reserved' as const,
+      title: 'Reservieren · 48 h',
       detail: forced ? 'Wartet auf Freigabe, danach Zahlung' : 'Zahlung später · verlängern nur durch die Leitung',
     },
   ];
   return (
     <div className="flex flex-col gap-1.5">
-      <span id="payment-choice" className={labelClass}>Zahlung</span>
-      <RadioGroup aria-labelledby="payment-choice" value={value} onValueChange={(v) => onValueChange(v as 'paid' | 'reserved')}
-        className="grid grid-cols-2 gap-2">
+      <span id="payment-choice" className={labelClass}>
+        Zahlung
+      </span>
+      <RadioGroup
+        aria-labelledby="payment-choice"
+        value={value}
+        onValueChange={(v) => onValueChange(v as 'paid' | 'reserved')}
+        className="grid grid-cols-2 gap-2"
+      >
         {options.map((o) => {
           const disabled = forced && o.value === 'paid';
           return (
-            <label key={o.value}
+            // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI radio inside the label is the input
+            <label
+              key={o.value}
               className={`flex items-start gap-3 rounded-[4px] border border-white/10 px-3.5 py-3 transition has-[[data-checked]]:border-gold/60 has-[[data-checked]]:bg-gold/[0.07] ${
-                disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:bg-white/[0.03]'}`}>
-              <Radio.Root value={o.value} disabled={disabled}
-                className="mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/30 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[checked]:border-gold">
+                disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer hover:bg-white/[0.03]'
+              }`}
+            >
+              <Radio.Root
+                value={o.value}
+                disabled={disabled}
+                className="mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/30 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold data-[checked]:border-gold"
+              >
                 <Radio.Indicator className="size-2 rounded-full bg-gold data-[unchecked]:hidden" />
               </Radio.Root>
               <span className="flex flex-col">

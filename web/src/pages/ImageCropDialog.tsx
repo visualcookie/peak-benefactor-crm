@@ -22,7 +22,11 @@ export function checkImageFile(file: File): boolean {
   return true;
 }
 
-interface View { cx: number; cy: number; zoom: number }
+interface View {
+  cx: number;
+  cy: number;
+  zoom: number;
+}
 
 /** Width and height (natural pixels) of the 16:9 part of the picture visible at zoom 1. */
 function baseCrop(w: number, h: number) {
@@ -45,8 +49,16 @@ function clamp(view: View, w: number, h: number): View {
  * Lets the user position and zoom a picture inside a fixed 16:9 frame,
  * then hands back a 1280×720 WebP.
  */
-export function ImageCropDialog({ file, open, onClose, onDone }: {
-  file: File | null; open: boolean; onClose: () => void; onDone: (blob: Blob) => void | Promise<void>;
+export function ImageCropDialog({
+  file,
+  open,
+  onClose,
+  onDone,
+}: {
+  file: File | null;
+  open: boolean;
+  onClose: () => void;
+  onDone: (blob: Blob) => void | Promise<void>;
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -57,6 +69,7 @@ export function ImageCropDialog({ file, open, onClose, onDone }: {
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
   // Load the picked file; revoke the object URL when it changes or the dialog closes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onClose may change on every render
   useEffect(() => {
     if (!open || !file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -81,10 +94,10 @@ export function ImageCropDialog({ file, open, onClose, onDone }: {
       setUrl(null);
       setImage(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onClose may change on every render
   }, [open, file]);
 
   // Track the frame's on-screen width (the dialog may be resized).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the frame mounts once the image is loaded
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -125,7 +138,10 @@ export function ImageCropDialog({ file, open, onClose, onDone }: {
     if (!image || scale === 0) return;
     const step = 10 / scale;
     const moves: Record<string, [number, number]> = {
-      ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step],
+      ArrowLeft: [step, 0],
+      ArrowRight: [-step, 0],
+      ArrowUp: [0, step],
+      ArrowDown: [0, -step],
     };
     const move = moves[e.key];
     if (!move) return;
@@ -162,15 +178,30 @@ export function ImageCropDialog({ file, open, onClose, onDone }: {
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }} title="Bild zuschneiden"
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o && !busy) onClose();
+      }}
+      title="Bild zuschneiden"
       className="w-[min(52rem,calc(100vw-2rem))]!"
-      footer={<>
-        <Button variant="ghost" onClick={onClose} disabled={busy}>Abbrechen</Button>
-        <Button onClick={save} disabled={!image || busy}>{busy ? 'Lädt hoch …' : 'Übernehmen'}</Button>
-      </>}>
-      <p className="mb-3 text-sm text-white/55">Ziehen zum Verschieben, Regler zum Vergrößern. Das Bild wird im Format 16:9 gespeichert.</p>
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Abbrechen
+          </Button>
+          <Button onClick={save} disabled={!image || busy}>
+            {busy ? 'Lädt hoch …' : 'Übernehmen'}
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-3 text-sm text-white/55">
+        Ziehen zum Verschieben, Regler zum Vergrößern. Das Bild wird im Format 16:9 gespeichert.
+      </p>
       <div
         ref={frame}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the crop frame is moved with the arrow keys
         tabIndex={0}
         role="img"
         aria-label="Bildausschnitt. Mit den Pfeiltasten verschieben."
@@ -205,15 +236,19 @@ export function ImageCropDialog({ file, open, onClose, onDone }: {
         <Slider.Root
           value={view.zoom}
           onValueChange={(v) => setZoom(Array.isArray(v) ? v[0] : v)}
-          min={1} max={MAX_ZOOM} step={0.01}
+          min={1}
+          max={MAX_ZOOM}
+          step={0.01}
           disabled={!image}
           className="flex-1"
         >
           <Slider.Control className="flex w-full touch-none items-center py-3 select-none">
             <Slider.Track className="h-1 w-full rounded-full bg-white/15 select-none">
               <Slider.Indicator className="rounded-full bg-gold select-none" />
-              <Slider.Thumb aria-label="Zoom"
-                className="size-4 rounded-full border border-gold bg-ink select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold" />
+              <Slider.Thumb
+                aria-label="Zoom"
+                className="size-4 rounded-full border border-gold bg-ink select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold"
+              />
             </Slider.Track>
           </Slider.Control>
         </Slider.Root>

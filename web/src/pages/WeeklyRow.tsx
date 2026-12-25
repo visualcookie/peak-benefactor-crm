@@ -36,10 +36,14 @@ export function AvailableRow({ car }: { car: CatalogCar }) {
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <span className="text-sm tabular-nums text-white/80">{only ? (range ? unitPriceText(range) : '—') : money(car.weekPrice)}</span>
+          <span className="text-sm tabular-nums text-white/80">
+            {only ? (range ? unitPriceText(range) : '—') : money(car.weekPrice)}
+          </span>
           <Badge>{CATEGORY[car.category]}</Badge>
         </span>
-        <span aria-hidden className="w-4 shrink-0 text-center text-gold opacity-0 transition group-hover:opacity-100">→</span>
+        <span aria-hidden className="w-4 shrink-0 text-center text-gold opacity-0 transition group-hover:opacity-100">
+          →
+        </span>
       </button>
     </li>
   );
@@ -61,20 +65,39 @@ export function ChosenRow({ car }: { car: CatalogCar }) {
   const sold = car.soldInWeek;
 
   const commitQuota = (v: number | null) => {
-    if (v === null) { setQuota(car.quota); return; } // empty quota: keep the old one
+    if (v === null) {
+      setQuota(car.quota);
+      return;
+    } // empty quota: keep the old one
     if (v === car.quota) return;
-    void act(() => api(`weekly/${car.id}`, 'PUT', { quota: v })).then((ok) => { if (!ok) setQuota(car.quota); });
+    void act(() => api(`weekly/${car.id}`, 'PUT', { quota: v })).then((ok) => {
+      if (!ok) setQuota(car.quota);
+    });
   };
 
   const remove = async () => {
-    if (sold > 0 && !(await confirm(`${car.name} hat diese Woche schon ${sold} Verkäufe. Trotzdem entfernen?`, { confirmLabel: 'Entfernen', danger: true }))) return;
+    if (
+      sold > 0 &&
+      !(await confirm(`${car.name} hat diese Woche schon ${sold} Verkäufe. Trotzdem entfernen?`, {
+        confirmLabel: 'Entfernen',
+        danger: true,
+      }))
+    )
+      return;
     await act(() => api(`weekly/${car.id}`, 'DELETE'));
   };
 
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-white/[0.06] px-2 py-3 last:border-b-0">
-      <Button variant="ghost" size="sm" aria-label="Aus Sortiment entfernen" title="Aus Sortiment entfernen"
-        disabled={busy} onClick={() => void remove()} className="!px-2.5">
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label="Aus Sortiment entfernen"
+        title="Aus Sortiment entfernen"
+        disabled={busy}
+        onClick={() => void remove()}
+        className="!px-2.5"
+      >
         ←
       </Button>
       <CarImage car={car} className={`${thumb} !w-16`} />
@@ -82,20 +105,33 @@ export function ChosenRow({ car }: { car: CatalogCar }) {
         <p className="truncate text-sm text-white">{car.name}</p>
         <p className="truncate text-xs text-white/45">{car.maker}</p>
         <p className="mt-1">
-          {only ? (car.units.length > 0
-            ? <span className="text-xs text-white/60">{CATEGORY[car.category]} · ohne Kontingent und Restock</span>
-            : <Badge>Ausverkauft</Badge>)
-          : car.quotaLeft <= 0
-            ? <Badge tone="red">Kontingent erschöpft{car.restock && ` · Restock +${money(car.restockShare)}`}</Badge>
-            : <span className="text-xs text-white/60">noch {car.quotaLeft} von {car.quota} · Restock danach +{money(car.restockShare)}</span>}
+          {only ? (
+            car.units.length > 0 ? (
+              <span className="text-xs text-white/60">{CATEGORY[car.category]} · ohne Kontingent und Restock</span>
+            ) : (
+              <Badge>Ausverkauft</Badge>
+            )
+          ) : car.quotaLeft <= 0 ? (
+            <Badge tone="red">Kontingent erschöpft{car.restock && ` · Restock +${money(car.restockShare)}`}</Badge>
+          ) : (
+            <span className="text-xs text-white/60">
+              noch {car.quotaLeft} von {car.quota} · Restock danach +{money(car.restockShare)}
+            </span>
+          )}
         </p>
       </div>
       {only ? (
         <span className="w-24 text-right text-sm tabular-nums text-white/80">{car.units.length} frei</span>
       ) : (
         <div className="flex items-end gap-2">
-          <NumberField label="Kontingent" className="w-24" min={0} value={quota}
-            onValueChange={setQuota} onValueCommitted={commitQuota} />
+          <NumberField
+            label="Kontingent"
+            className="w-24"
+            min={0}
+            value={quota}
+            onValueChange={setQuota}
+            onValueCommitted={commitQuota}
+          />
         </div>
       )}
     </li>

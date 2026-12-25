@@ -5,13 +5,15 @@ import { parseClientsCsv } from '../dist/import/clients-sheet.js';
 const HEADER = 'Name,Telefonnummer,Anzahl gekaufte Fahrzeuge,,,,,,';
 
 test('reads name and phone, fixes a 9-digit phone, skips nameless rows', () => {
-  const { clients, problems } = parseClientsCsv([
-    HEADER,
-    'Naomi Rose Andrew,015-433-6060,2',
-    'Jackson Blacke,193126717,1.0,,,WICHTIG,,,',
-    ',015-000-0000,1',
-    'Timo Neutz,,1',
-  ].join('\n'));
+  const { clients, problems } = parseClientsCsv(
+    [
+      HEADER,
+      'Naomi Rose Andrew,015-433-6060,2',
+      'Jackson Blacke,193126717,1.0,,,WICHTIG,,,',
+      ',015-000-0000,1',
+      'Timo Neutz,,1',
+    ].join('\n'),
+  );
   assert.deepEqual(problems, []);
   assert.deepEqual(clients, [
     { line: 2, name: 'Naomi Rose Andrew', phone: '015-433-6060', purchases: 2 },

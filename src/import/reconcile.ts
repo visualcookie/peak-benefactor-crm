@@ -33,7 +33,10 @@ const dollars = (n: number) => `${new Intl.NumberFormat('de-DE').format(n)} $`;
 export function reconcile(input: ReconcileInput): { lines: string[]; mismatches: number } {
   const lines: string[] = [];
   let mismatches = 0;
-  const flag = (text: string) => { mismatches++; lines.push(`  ${MARK} ${text}`); };
+  const flag = (text: string) => {
+    mismatches++;
+    lines.push(`  ${MARK} ${text}`);
+  };
   const section = (title: string) => lines.push('', title);
 
   lines.push('Probeimport: Abgleich mit der Liste');
@@ -45,7 +48,12 @@ export function reconcile(input: ReconcileInput): { lines: string[]; mismatches:
   if (sheet === imported) lines.push(`  ${sheet} / ${imported}`);
   else flag(`Verkäufe: Liste ${sheet}, Datenbank ${imported}`);
 
-  const compareSums = (title: string, sheetSums: Record<string, number>, dbSums: Record<string, number>, foldCase: boolean) => {
+  const compareSums = (
+    title: string,
+    sheetSums: Record<string, number>,
+    dbSums: Record<string, number>,
+    foldCase: boolean,
+  ) => {
     section(`${title} (Liste / Datenbank)`);
     const key = (k: string) => (foldCase ? k.toLowerCase() : k);
     const rows = new Map<string, { label: string; sheet: number; db: number }>();
@@ -80,11 +88,15 @@ export function reconcile(input: ReconcileInput): { lines: string[]; mismatches:
 
   section('Aussteller je Fahrzeug (aus Lager Kapital)');
   for (const u of input.units) lines.push(`  ${u.name}: ${u.count}`);
-  for (const name of input.showroomOnlyTicked) flag(`${name}: in Gesamtsortiment als Aussteller markiert, fehlt in Lager Kapital`);
-  for (const name of input.showroomOnlyInStock) flag(`${name}: in Lager Kapital, in Gesamtsortiment nicht als Aussteller markiert`);
+  for (const name of input.showroomOnlyTicked)
+    flag(`${name}: in Gesamtsortiment als Aussteller markiert, fehlt in Lager Kapital`);
+  for (const name of input.showroomOnlyInStock)
+    flag(`${name}: in Lager Kapital, in Gesamtsortiment nicht als Aussteller markiert`);
 
   section('Provisionstopf (wie GET /api/provision)');
-  lines.push(`  Topf: ${dollars(input.pool.pool)} aus ${input.pool.openSales} offenen Verkäufen, ${input.pool.sellers} Verkäufer`);
+  lines.push(
+    `  Topf: ${dollars(input.pool.pool)} aus ${input.pool.openSales} offenen Verkäufen, ${input.pool.sellers} Verkäufer`,
+  );
 
   const notImported = input.skipped.filter((s) => !s.kept);
   section(`Nicht übernommen: ${notImported.length}`);
@@ -99,12 +111,19 @@ export function reconcile(input: ReconcileInput): { lines: string[]; mismatches:
 
   if (input.ordersNotInArchive) {
     section(`Bestellungen, die nicht in der Kundenkartei stehen: ${input.ordersNotInArchive.length}`);
-    for (const o of input.ordersNotInArchive) lines.push(`  Zeile ${o.line} „${o.customer}“: ${o.car || '(kein Fahrzeug)'}`);
+    for (const o of input.ordersNotInArchive)
+      lines.push(`  Zeile ${o.line} „${o.customer}“: ${o.car || '(kein Fahrzeug)'}`);
   }
 
   for (const d of input.details) {
     section(`Ausgabe ${d.title}`);
-    for (const line of d.lines) lines.push(...line.replace(/^\n/, '').split('\n').map((l) => (l ? `  ${l}` : l)));
+    for (const line of d.lines)
+      lines.push(
+        ...line
+          .replace(/^\n/, '')
+          .split('\n')
+          .map((l) => (l ? `  ${l}` : l)),
+      );
   }
 
   lines.push('', mismatches ? `Abweichungen: ${mismatches}` : 'Keine Abweichungen.');
