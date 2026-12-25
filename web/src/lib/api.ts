@@ -88,6 +88,25 @@ export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface User { id: number; name: string; email: string; role: Role; active?: boolean }
 
+/** GET /api/users. email and iban for management only. */
+export interface Member { id: number; name: string; role: Role; phone: string; active: boolean; email?: string; iban?: string }
+
+export type { ActivityArea } from '../../../src/domain/rules.ts';
+import type { ActivityArea } from '../../../src/domain/rules.ts';
+
+/** One line of a member's timeline. link is an app path, or null. */
+export interface Activity { id: number; at: string; kind: string; area: ActivityArea; text: string; link: string | null }
+
+/** A member's figures (paid sales only; revenue and paidOut in $). pickups: port pickups. */
+export interface Figures { sales: number; revenue: number; contacts: number; wishes: number; pickups: number; paidOut: number }
+
+/** GET /api/users/:id/profile: the member, the figures this week and all time, and the first timeline page. */
+export interface Profile {
+  user: { id: number; name: string; email: string; role: Role; active: boolean; phone: string; iban: string };
+  figures: { week: Figures; total: Figures };
+  activities: Activity[];
+}
+
 /**
  * removable: false when a sale (also a rejected one) refers to the unit. Management only.
  * margin: the unit's own margin in tenths of a percent, null = the car's. listPrice: its VK.
@@ -129,7 +148,7 @@ export interface Sale {
 
 export interface Provision {
   pool: number; eligible: number; myShare?: number;
-  sellers?: { userId: number; name: string; count: number; revenue: number; profit: number; share: number }[];
+  sellers?: { userId: number; name: string; iban: string; count: number; revenue: number; profit: number; share: number }[];
   history?: { id: number; createdAt: string; createdBy: number; pool: number; shares: { name: string; amount: number }[] }[];
 }
 

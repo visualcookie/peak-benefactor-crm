@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  berlinDay, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, formatPhone, phoneLooksWrong, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishCarDue, smsExpired, contactEffect, type PoolSale, type SaleCheck,
+  activityArea, berlinDay, normalizeIban, carAvailable, catalogPrice, checkSale, computePool, DEFAULT_CATALOG_MARKUP, discountedPrice, discountPercent, floor100, formatPhone, phoneLooksWrong, restockShare, listPrice, unitOnly, unitPrice, weekPrice, weekStart, wishCarDue, smsExpired, contactEffect, type PoolSale, type SaleCheck,
 } from '../src/domain/rules.ts';
 
 const sale = (o: Partial<PoolSale>): PoolSale => ({
@@ -215,4 +215,24 @@ test('phoneLooksWrong flags what is not in the format', () => {
   assert.equal(phoneLooksWrong('KEINE NR'), true);
   assert.equal(phoneLooksWrong(''), false);
   assert.equal(phoneLooksWrong('015-433-6060'), false);
+});
+
+test('normalizeIban keeps 5 or 6 digits, drops spaces', () => {
+  assert.equal(normalizeIban('12345'), '12345');
+  assert.equal(normalizeIban(' 12 3456 '), '123456');
+  assert.equal(normalizeIban(''), '');
+  assert.equal(normalizeIban('   '), '');
+  for (const bad of ['1234', '1234567', '12a45']) assert.equal(normalizeIban(bad), null);
+});
+
+test('activityArea maps the kind prefix', () => {
+  assert.equal(activityArea('sale.status'), 'sales');
+  assert.equal(activityArea('payout'), 'sales');
+  assert.equal(activityArea('wish.contact'), 'merkliste');
+  assert.equal(activityArea('customer.merge'), 'customers');
+  assert.equal(activityArea('unit.add'), 'cars');
+  assert.equal(activityArea('week.set'), 'cars');
+  assert.equal(activityArea('settings'), 'cars');
+  assert.equal(activityArea('profile.update'), 'team');
+  assert.equal(activityArea('nonsense.x'), 'team');
 });

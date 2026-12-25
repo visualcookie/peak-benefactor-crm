@@ -11,6 +11,7 @@ stripping cannot run decorators). App setup shared by `main.ts` and the tests is
 Drizzle stays on the stable 0.x line (the design rules out the 1.0 release candidate).
 Front end (`web/`): React Router 8, Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
 `web/src/ui/` and `web/src/lib/`. Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
+`src/users/` holds the user and profile routes, `src/activity/` the activity log.
 Prices are calculated from EK and margin (tenths of a percent) in `src/domain/rules.ts`, also used by the web.
 
 ## Rules that must hold
@@ -22,12 +23,21 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
   → dealer (Autohaus) → delivered. Only management extends a reservation; an expired one frees the car.
 - Pool: 25 % of profit on approved, unsettled, paid sales (any status but reserved); rounded down to 100.
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
+- A showroom (Aussteller) sale never counts towards the week quota, unlike the sheet (decided 2026-12-25); the import report's quota
+  differences on such cars are expected. Lagerfahrzeuge and Aussteller get no delivery date, only catalogue orders do.
 - Sondermodell (`special`) and Börse (`exchange`) cars are sold only as showroom units, never ordered or restocked
   (no quota, no catalogue order, also not by management). They may be in the week while a unit is free;
   sold out a Sondermodell stays faded "Ausverkauft", a Börse car disappears from Verkaufen. Börse units are priced from their own EK and margin, other units from their own EK
   (Sondermodell: plus the model's margin; regular units sell at the model's VK Woche). No Gewerbepreis on Börse cars.
 - Selling a unit needs no approval; only a discount from 10 % does.
 - Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes over the unit's Kennzeichen.
+- Merkliste: status, budget (Börse only) and callback per car; any number of cars. Selling a car to the client takes it off
+  their Merkliste (the last car takes the entry); an SMS without answer cancels the car after 48 h.
+- Team page for everyone (phone list). IBAN (5-6 digits) only visible to the member and management, also in Buchhaltung.
+- A member edits only their own phone and IBAN (`/profil`); management edits name, role, phone, IBAN and locking,
+  but not their own role. Profile figures and timeline are visible to the member and management only.
+- Every person-triggered write logs one line in `activities` (`ActivityService.log`, inside the transaction where there is one).
+  Failed actions, imports, sign-in/out and the SMS auto-cancel don't log.
 - Ankauf (second-hand purchase): management only, added as a unit with the purchase price as EK and
   `usedPurchase` (tag "Ankauf"). No special EK on the sale form.
 - Börse page `/boerse` (`GET /api/boerse`, everyone); management adds a won unit there ("Ersteigert").
@@ -54,4 +64,4 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
 6. Rate-limit `POST /api/auth/link`; clean up expired tokens and sessions.
 7. Split `AppModule` into feature modules.
-8. Done: car edit screen and removing a showroom unit. Still open: changing a user's role.
+8. Done: car edit screen and removing a showroom unit, changing a user's role.

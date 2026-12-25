@@ -39,18 +39,18 @@ export class CustomersController {
 
   /** Management only: it cannot be undone (the sales stay). */
   @Management() @Delete(':id') @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    await this.customers.remove(id);
+  async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.customers.remove(user.id, id);
   }
 
   /** Management only: merges this client into `intoId` and deletes it. */
   @Management() @Post(':id/merge') @HttpCode(204)
-  async merge(@Param('id', ParseIntPipe) id: number, @Body() body: MergeDto) {
-    await this.customers.merge(id, body.intoId);
+  async merge(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: MergeDto) {
+    await this.customers.merge(user.id, id, body.intoId);
   }
 
   @Patch(':id') @HttpCode(204)
-  async update(@Param('id', ParseIntPipe) id: number, @Body() body: CustomerDto) {
-    await this.customers.update(id, body);
+  async update(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: CustomerDto) {
+    await this.customers.update(user.id, id, body);
   }
 }

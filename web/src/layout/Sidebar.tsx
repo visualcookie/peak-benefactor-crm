@@ -14,6 +14,7 @@ const SALES: Item[] = [
   { to: '/kunden', label: 'Kunden' },
   { to: '/merkliste', label: 'Merkliste' },
   { to: '/boerse', label: 'Börse' },
+  { to: '/team', label: 'Team' },
 ];
 
 function Group({ title, items, onNavigate }: { title: string; items: Item[]; onNavigate?: () => void }) {
@@ -83,7 +84,6 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
     { to: '/freigaben', label: 'Freigaben', badge: pending },
     { to: '/buchhaltung', label: 'Buchhaltung' },
     { to: '/wochensortiment', label: 'Wochensortiment' },
-    { to: '/team', label: 'Team' },
   ];
 
   const waiting = pending + approved + toCall;
@@ -98,7 +98,10 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
         {management && <Group title="Leitung" items={leitung} onNavigate={onNavigate} />}
       </nav>
       <div className="border-t border-white/10 px-4 py-4">
-        <p className="truncate text-sm text-white">{user.name}</p>
+        <NavLink to="/profil" onClick={onNavigate} title="Mein Profil"
+          className={({ isActive }) => `block truncate text-sm underline-offset-4 hover:text-gold hover:underline ${isActive ? 'text-gold' : 'text-white'}`}>
+          {user.name}
+        </NavLink>
         <p className="text-xs text-white/40">{ROLE[user.role]}</p>
         <button type="button" disabled={busy} onClick={() => void act(logout)} className="mt-3 text-xs text-white/50 underline-offset-4 hover:text-white hover:underline">
           Abmelden

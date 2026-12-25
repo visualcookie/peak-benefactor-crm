@@ -65,17 +65,18 @@ export class WishesController {
   }
 
   @Patch(':id') @HttpCode(204)
-  async update(@Param('id', ParseIntPipe) id: number, @Body() body: WishChangesDto) {
-    await this.wishes.update(id, body);
+  async update(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: WishChangesDto) {
+    await this.wishes.update(user, id, body);
   }
 
   @Patch(':id/cars/:carId') @HttpCode(204)
   async updateCar(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseIntPipe) id: number,
     @Param('carId', ParseIntPipe) carId: number,
     @Body() body: WishCarChangesDto,
   ) {
-    await this.wishes.updateCar(id, carId, body);
+    await this.wishes.updateCar(user, id, carId, body);
   }
 
   @Post(':id/cars/:carId/contacts')
@@ -88,14 +89,18 @@ export class WishesController {
     return this.wishes.addContact(user, id, carId, body);
   }
 
-  /** Everyone: takes a cancelled car off the entry. */
+  /** Everyone: takes a cancelled or sold car off the entry. */
   @Delete(':id/cars/:carId')
-  removeCar(@Param('id', ParseIntPipe) id: number, @Param('carId', ParseIntPipe) carId: number) {
-    return this.wishes.removeCar(id, carId);
+  removeCar(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('carId', ParseIntPipe) carId: number,
+  ) {
+    return this.wishes.removeCar(user, id, carId);
   }
 
   @Management() @Delete(':id') @HttpCode(204)
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    await this.wishes.remove(id);
+  async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.wishes.remove(user, id);
   }
 }

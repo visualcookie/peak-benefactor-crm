@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { asc, eq, inArray } from 'drizzle-orm';
+import { ActivityService } from '../activity/activity.service.js';
 import { Database } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
 import { customers, sales, wishCars, wishContacts, wishes } from '../db/schema.js';
@@ -36,7 +37,10 @@ export function customerStats(rows: SaleRow[]) {
 
 @Injectable()
 export class CustomersService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly activity: ActivityService,
+  ) {}
 
   /** Every customer with what they bought, the most recent buyer first. Everyone sees everything. */
   async list() {
@@ -86,15 +90,16 @@ export class CustomersService {
    * Removes the customer from the list. Their sales stay, with the name as at the sale, unlinked.
    * Their Merkliste entry goes with them (the connection doesn't enforce the cascade, so explicitly).
    */
-  async remove(id: number) {
+  async remove(userId: number, id: number) {
     await this.db.transaction(async (tx) => {
       const own = tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, id));
       await tx.delete(wishContacts).where(inArray(wishContacts.wishId, own));
       await tx.delete(wishCars).where(inArray(wishCars.wishId, own));
       await tx.delete(wishes).where(eq(wishes.customerId, id));
       await tx.update(sales).set({ customerId: null }).where(eq(sales.customerId, id));
-      const [row] = await tx.delete(customers).where(eq(customers.id, id)).returning({ id: customers.id });
+      const [row] = await tx.delete(customers).where(eq(customers.id, id)).returning({ name: customers.name });
       if (!row) throw new NotFoundException('Kunde nicht gefunden.');
+      await this.activity.log(tx, userId, 'customer.delete', `Kunde ${row.name} gelöscht`);
     });
   }
 
@@ -104,7 +109,7 @@ export class CustomersService {
    * any number; all contacts move to the kept entry, notes joined.
    * An empty phone or note of the kept client is filled from the merged one.
    */
-  async merge(id: number, intoId: number) {
+  async merge(userId: number, id: number, intoId: number) {
     if (id === intoId) throw new BadRequestException('Ein Kunde kann nicht mit sich selbst zusammengeführt werden.');
     await this.db.transaction(async (tx) => {
       const [from] = await tx.select().from(customers).where(eq(customers.id, id));
@@ -142,10 +147,11 @@ export class CustomersService {
       if (Object.keys(fill).length) await tx.update(customers).set(fill).where(eq(customers.id, intoId));
 
       await tx.delete(customers).where(eq(customers.id, id));
+      await this.activity.log(tx, userId, 'customer.merge', `${from.name} mit ${into.name} zusammengeführt`, `/kunden/${intoId}`);
     });
   }
 
-  async update(id: number, changes: { name?: string; phone?: string; note?: string }) {
+  async update(userId: number, id: number, changes: { name?: string; phone?: string; note?: string }) {
     const set: Partial<typeof customers.$inferInsert> = {};
     if (changes.name !== undefined) {
       if (!changes.name.trim()) throw new BadRequestException('Bitte einen Namen angeben.');
@@ -159,8 +165,11 @@ export class CustomersService {
       return;
     }
     try {
-      const [row] = await this.db.update(customers).set(set).where(eq(customers.id, id)).returning({ id: customers.id });
-      if (!row) throw new NotFoundException('Kunde nicht gefunden.');
+      await this.db.transaction(async (tx) => {
+        const [row] = await tx.update(customers).set(set).where(eq(customers.id, id)).returning({ name: customers.name });
+        if (!row) throw new NotFoundException('Kunde nicht gefunden.');
+        await this.activity.log(tx, userId, 'customer.update', `Kunde ${row.name} bearbeitet`, `/kunden/${id}`);
+      });
     } catch (e) {
       if (isUniqueViolation(e)) throw new ConflictException('Einen Kunden mit diesem Namen gibt es schon.');
       throw e;

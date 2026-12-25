@@ -283,3 +283,36 @@ export function formatPhone(raw: string): string {
 
 /** A phone that is not empty and not in the format, for the "Format?" hint. */
 export const phoneLooksWrong = (p: string) => p !== '' && !/^\d{3}-\d{3}-\d{4}$/.test(p);
+
+/** IBAN of a team member: whitespace removed, then empty, or 5 or 6 digits. Anything else is null. */
+export function normalizeIban(raw: string): string | null {
+  const s = raw.replace(/\s+/g, "");
+  return /^(\d{5,6})?$/.test(s) ? s : null;
+}
+
+export const ACTIVITY_AREAS = ["sales", "merkliste", "customers", "cars", "team"] as const;
+export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
+
+const AREA_OF_PREFIX: Record<string, ActivityArea> = {
+  sale: "sales", payout: "sales", wish: "merkliste", customer: "customers",
+  car: "cars", week: "cars", settings: "cars", unit: "cars", user: "team", profile: "team",
+};
+/** The area of an activity kind is the part before the dot. */
+export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split(".")[0]] ?? "team";
+
+/** German labels for the activity log, as the web shows them. */
+export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
+  reserved: "Reserviert", paid: "Bezahlt", ordered: "Bestellt", port: "Am Hafen", dealer: "Am Autohaus", delivered: "Ausgeliefert",
+};
+export const WISH_STATUS_LABEL: Record<WishStatus, string> = {
+  open: "Offen", contacted: "Kontaktiert", sold: "Verkauft", cancelled: "Abgesagt",
+};
+export const CHANNEL_LABEL: Record<ContactChannel, string> = { phone: "Telefon", sms: "SMS" };
+export const OUTCOME_LABEL: Record<ContactOutcome, string> = {
+  waiting: "Will weiter warten", no_interest: "Kein Interesse", no_answer: "Nicht erreicht",
+  sms_sent: "SMS geschickt", sms_answered: "SMS beantwortet",
+};
+/** "20.000 $", as on the web. */
+export const moneyText = (n: number) => `${n.toLocaleString("de-DE")} $`;
+/** Tenths of a percent → "22,5 %", as on the web. */
+export const percentText = (tenths: number) => `${(tenths / 10).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;

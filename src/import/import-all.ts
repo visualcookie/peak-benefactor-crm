@@ -16,6 +16,7 @@ import {
 } from '../db/schema.js';
 import { berlinDay, computePool, countsForPool, formatPhone, WEEKLY_QUOTA, weekStart } from '../domain/rules.js';
 import { SettingsService } from '../settings.service.js';
+import { fulfilWishes } from '../wishes/fulfil.js';
 import { parseBoerseCsv } from './boerse-sheet.js';
 import { parseCsv, readCars, type Problem } from './cars-sheet.js';
 import { isMain } from './cli.js';
@@ -311,6 +312,8 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
 
   // 10. Merkliste.
   const wishesRun = await runWishes(db, sheet.wishes.rows);
+  // Cars a client has bought since the entry was made leave the Merkliste (as migration 0015 does live).
+  const fulfilled = await fulfilWishes(db);
 
   // Report input, read back from the database.
   const count = async (table: typeof sales | typeof customers | typeof wishes | typeof wishCars) =>
@@ -395,6 +398,13 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       { title: 'Fahrzeugimport (import:cars)', lines: carsRun.lines },
       { title: 'Börse (import:boerse)', lines: boerseRun.lines },
       { title: 'Merkliste (import:merkliste)', lines: wishesRun.lines },
+      {
+        title: 'Merkliste bereinigt',
+        lines: [
+          `Merkliste erfüllt (schon gekauft): ${fulfilled.length}`,
+          ...fulfilled.map((f) => `  ${f.customerName}: ${f.carName}`),
+        ],
+      },
     ],
   };
 }

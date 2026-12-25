@@ -1,5 +1,5 @@
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { CONTACT_CHANNELS, CONTACT_OUTCOMES, TUNINGS, WISH_STATUSES } from '../domain/rules.js';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { ACTIVITY_AREAS, CONTACT_CHANNELS, CONTACT_OUTCOMES, TUNINGS, WISH_STATUSES } from '../domain/rules.js';
 
 // Money is stored as whole dollars. Dates are ISO strings, expiry times are epoch ms.
 // Migrations are generated from this file: npm run db:generate.
@@ -10,7 +10,24 @@ export const users = sqliteTable('users', {
   name: text('name').notNull(),
   role: text('role', { enum: ['sales', 'management'] }).notNull(),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  phone: text('phone').notNull().default(''),
+  iban: text('iban').notNull().default(''),
 });
+
+/** The log of every change, shown as a member's timeline. */
+export const activities = sqliteTable(
+  'activities',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id').notNull().references(() => users.id),
+    at: text('at').notNull(),
+    kind: text('kind').notNull(),
+    area: text('area', { enum: ACTIVITY_AREAS }).notNull(),
+    text: text('text').notNull(),
+    link: text('link'),
+  },
+  (t) => [index('activities_user_id_idx').on(t.userId, t.id)],
+);
 
 export const loginTokens = sqliteTable('login_tokens', {
   tokenHash: text('token_hash').primaryKey(),

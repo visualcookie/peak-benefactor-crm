@@ -4,16 +4,17 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import {
-  IsBoolean, IsEmail, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateIf,
+  IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateIf,
 } from 'class-validator';
 import { and, eq } from 'drizzle-orm';
-import { AuthService, SessionUser } from './auth/auth.service.js';
+import { ActivityService } from './activity/activity.service.js';
+import { SessionUser } from './auth/auth.service.js';
 import { CurrentUser, Management } from './auth/guard.js';
 import { isUniqueViolation } from './db/errors.js';
 import { CatalogService, listed, sellableBySalesman } from './catalog.service.js';
 import { Database } from './db/database.js';
-import { cars, sales, sessions, showroomUnits, users, weeklyCars } from './db/schema.js';
-import { TUNINGS, unitOnly, WEEKLY_QUOTA, weekStart, type Tuning } from './domain/rules.js';
+import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
+import { percentText, TUNINGS, unitOnly, WEEKLY_QUOTA, weekStart, type Tuning } from './domain/rules.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
 
@@ -57,23 +58,15 @@ class UnitDto {
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
 }
-class UserDto {
-  @IsEmail() email: string;
-  @IsString() @IsNotEmpty() name: string;
-  @IsIn(['sales', 'management']) role: 'sales' | 'management';
-}
-class ActiveDto {
-  @IsBoolean() active: boolean;
-}
 
 @Controller('api')
 export class AdminController {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly catalog: CatalogService,
-    private readonly auth: AuthService,
     private readonly settings: SettingsService,
     private readonly sales: SalesService,
+    private readonly activity: ActivityService,
   ) {}
 
   /**
@@ -94,25 +87,30 @@ export class AdminController {
 
   /** A new car. A removed car with the same name is restored with the new values (its sales stay with it). */
   @Management() @Post('cars')
-  async addCar(@Body() body: CarDto) {
+  async addCar(@CurrentUser() user: SessionUser, @Body() body: CarDto) {
     const values = carValues(body);
+    const log = (id: number) =>
+      this.activity.log(this.db, user.id, 'car.create', `Fahrzeug ${values.name} angelegt`, `/fahrzeuge/${id}`);
     const [existing] = await this.db.select({ id: cars.id, removedAt: cars.removedAt }).from(cars)
       .where(eq(cars.name, values.name));
     if (existing && existing.removedAt === null) throw new ConflictException('Fahrzeug existiert schon.');
     if (existing) {
       await this.db.update(cars).set({ ...values, removedAt: null }).where(eq(cars.id, existing.id));
+      await log(existing.id);
       return { id: existing.id, restored: true };
     }
     const [row] = await this.db.insert(cars).values(values).onConflictDoNothing().returning({ id: cars.id });
     if (!row) throw new ConflictException('Fahrzeug existiert schon.');
+    await log(row.id);
     return { id: row.id, restored: false };
   }
 
   @Management() @Put('cars/:id') @HttpCode(204)
-  async editCar(@Param('id', ParseIntPipe) id: number, @Body() body: CarDto) {
+  async editCar(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: CarDto) {
     let row;
     try {
-      [row] = await this.db.update(cars).set(carValues(body)).where(and(eq(cars.id, id), listed)).returning({ id: cars.id });
+      [row] = await this.db.update(cars).set(carValues(body)).where(and(eq(cars.id, id), listed))
+        .returning({ id: cars.id, name: cars.name });
     } catch (e) {
       if (!isUniqueViolation(e)) throw e;
       const [other] = await this.db.select({ removedAt: cars.removedAt }).from(cars).where(eq(cars.name, body.name.trim()));
@@ -121,20 +119,23 @@ export class AdminController {
         : 'Ein Fahrzeug mit diesem Namen gibt es schon.');
     }
     if (!row) throw new NotFoundException('Fahrzeug nicht gefunden.');
+    await this.activity.log(this.db, user.id, 'car.update', `Fahrzeug ${row.name} bearbeitet`, `/fahrzeuge/${id}`);
   }
 
   /** Changes only the margin (from the car list); the prices follow from it. */
   @Management() @Patch('cars/:id') @HttpCode(204)
-  async setMargin(@Param('id', ParseIntPipe) id: number, @Body() body: MarginDto) {
+  async setMargin(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: MarginDto) {
     const [row] = await this.db.update(cars).set({ margin: body.margin }).where(and(eq(cars.id, id), listed))
-      .returning({ id: cars.id });
+      .returning({ id: cars.id, name: cars.name });
     if (!row) throw new NotFoundException('Fahrzeug nicht gefunden.');
+    await this.activity.log(this.db, user.id, 'car.update', `Fahrzeug ${row.name} bearbeitet: Marge ${percentText(body.margin)}`,
+      `/fahrzeuge/${id}`);
   }
 
   /** Removes a car from the list; its sales keep it. See SalesService.removeCar. */
   @Management() @Delete('cars/:id') @HttpCode(204)
-  async removeCar(@Param('id', ParseIntPipe) id: number) {
-    await this.sales.removeCar(id);
+  async removeCar(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.sales.removeCar(user, id);
   }
 
   @Management() @Get('settings')
@@ -143,13 +144,14 @@ export class AdminController {
   }
 
   @Management() @Put('settings') @HttpCode(204)
-  async putSettings(@Body() body: SettingsDto) {
+  async putSettings(@CurrentUser() user: SessionUser, @Body() body: SettingsDto) {
     await this.settings.setCatalogMarkup(body.catalogMarkup);
+    await this.activity.log(this.db, user.id, 'settings', 'Einstellungen geändert');
   }
 
   /** Adds a car to this week's catalogue, or changes its quota. The restock price follows from the category. */
   @Management() @Put('weekly/:carId') @HttpCode(204)
-  async setWeekly(@Param('carId', ParseIntPipe) carId: number, @Body() body: WeeklyDto) {
+  async setWeekly(@CurrentUser() user: SessionUser, @Param('carId', ParseIntPipe) carId: number, @Body() body: WeeklyDto) {
     const [car] = await this.db.select().from(cars).where(and(eq(cars.id, carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
     // Sondermodelle and Börse cars are never ordered: in the week only while one of them is here.
@@ -159,17 +161,23 @@ export class AdminController {
     const values = { quota: body.quota ?? WEEKLY_QUOTA[car.category] };
     await this.db.insert(weeklyCars).values({ weekStart: weekStart(), carId, ...values })
       .onConflictDoUpdate({ target: [weeklyCars.weekStart, weeklyCars.carId], set: values });
+    await this.activity.log(this.db, user.id, 'week.set', `Wochensortiment: ${car.name}, Kontingent ${values.quota}`, '/wochensortiment');
   }
 
   @Management() @Delete('weekly/:carId') @HttpCode(204)
-  async removeWeekly(@Param('carId', ParseIntPipe) carId: number) {
-    await this.db.delete(weeklyCars)
-      .where(and(eq(weeklyCars.weekStart, weekStart()), eq(weeklyCars.carId, carId)));
+  async removeWeekly(@CurrentUser() user: SessionUser, @Param('carId', ParseIntPipe) carId: number) {
+    const [row] = await this.db.delete(weeklyCars)
+      .where(and(eq(weeklyCars.weekStart, weekStart()), eq(weeklyCars.carId, carId)))
+      .returning({ carId: weeklyCars.carId });
+    // Nothing to take out: nothing happened, nothing to log.
+    if (!row) return;
+    const [car] = await this.db.select({ name: cars.name }).from(cars).where(eq(cars.id, carId));
+    await this.activity.log(this.db, user.id, 'week.remove', `Wochensortiment: ${car?.name ?? '?'} entfernt`, '/wochensortiment');
   }
 
   @Management() @Post('showroom') @HttpCode(204)
-  async addUnit(@Body() body: UnitDto) {
-    const [car] = await this.db.select({ id: cars.id, category: cars.category }).from(cars)
+  async addUnit(@CurrentUser() user: SessionUser, @Body() body: UnitDto) {
+    const [car] = await this.db.select({ id: cars.id, name: cars.name, category: cars.category }).from(cars)
       .where(and(eq(cars.id, body.carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
     const plate = body.plate.trim().toUpperCase();
@@ -181,41 +189,19 @@ export class AdminController {
       margin: exchange ? body.margin : null, usedPurchase: body.usedPurchase ?? false,
       boughtAt: new Date().toISOString(),
     });
+    const tag = body.usedPurchase ? ' (Ankauf)' : exchange ? ' (Ersteigert)' : '';
+    await this.activity.log(this.db, user.id, 'unit.add', `Aussteller ${car.name} ${plate}${tag}`, '/fahrzeuge');
   }
 
   /** Removes a showroom unit that no sale refers to (also not a rejected one: the sale keeps its history). */
   @Management() @Delete('showroom/:id') @HttpCode(204)
-  async removeUnit(@Param('id', ParseIntPipe) id: number) {
-    const [unit] = await this.db.select({ id: showroomUnits.id }).from(showroomUnits).where(eq(showroomUnits.id, id));
+  async removeUnit(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    const [unit] = await this.db.select({ id: showroomUnits.id, plate: showroomUnits.plate }).from(showroomUnits)
+      .where(eq(showroomUnits.id, id));
     if (!unit) throw new NotFoundException('Aussteller nicht gefunden.');
     const [used] = await this.db.select({ id: sales.id }).from(sales).where(eq(sales.showroomUnitId, id)).limit(1);
     if (used) throw new ConflictException('Aussteller gehört zu einem Verkauf.');
     await this.db.delete(showroomUnits).where(eq(showroomUnits.id, id));
-  }
-
-  @Management() @Get('users')
-  listUsers() {
-    return this.db.select().from(users).orderBy(users.name);
-  }
-
-  @Management() @Post('users') @HttpCode(204)
-  async invite(@Body() body: UserDto) {
-    const email = body.email.toLowerCase();
-    const [row] = await this.db.insert(users).values({ ...body, email }).onConflictDoNothing().returning();
-    if (!row) throw new ConflictException('E-Mail ist schon eingeladen.');
-    await this.auth.sendLink(row.id, email, true);
-  }
-
-  @Management() @Patch('users/:id') @HttpCode(204)
-  async setActive(
-    @CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: ActiveDto,
-  ) {
-    if (id === me.id) throw new BadRequestException('Du kannst dich nicht selbst sperren.');
-    if (body.active) {
-      const [target] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, id));
-      if (target?.email.endsWith('@benefactor.invalid')) throw new BadRequestException('Dieses Konto kann nicht entsperrt werden.');
-    }
-    await this.db.update(users).set({ active: body.active }).where(eq(users.id, id));
-    if (!body.active) await this.db.delete(sessions).where(eq(sessions.userId, id));
+    await this.activity.log(this.db, user.id, 'unit.remove', `Aussteller ${unit.plate || `#${id}`} entfernt`, '/fahrzeuge');
   }
 }

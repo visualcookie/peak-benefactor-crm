@@ -154,7 +154,6 @@ describe('permissions', () => {
 
   test('salesmen cannot use management routes', async () => {
     const tries: [string, string, unknown?][] = [
-      ['GET', '/api/users'],
       ['POST', '/api/users', { email: 'x@example.test', name: 'X', role: 'management' }],
       ['PATCH', `/api/users/${benId}`, { active: false }],
       ['POST', '/api/cars', { name: 'X', maker: 'X', klass: 'X', category: 'core', costPrice: 1, margin: 100 }],
@@ -1425,7 +1424,7 @@ describe('merkliste', () => {
     const removeCar = (carId: number) => call(ben, 'DELETE', `/api/merkliste/${id}/cars/${carId}`);
     const open = await removeCar(coreCar);
     assert.equal(open.status, 400);
-    assert.equal(open.body.message, 'Nur abgesagte Autos können entfernt werden.');
+    assert.equal(open.body.message, 'Nur abgesagte oder verkaufte Autos können entfernt werden.');
     assert.equal((await contact(id, coreCar, { channel: 'phone', outcome: 'no_interest' })).status, 201);
     const first = await removeCar(coreCar);
     assert.equal(first.status, 200);
@@ -1733,28 +1732,52 @@ describe('merkliste', () => {
     assert.equal((await carOf(cancelled, exchangeCar)).due, null, 'a closed car is never due');
   });
 
-  test('selling marks only that car sold', async () => {
+  test('a sale fulfils that car: it leaves the entry, the others stay, its contacts stay in the history', async () => {
     for (const id of [coreCar, otherCar]) {
       assert.equal((await call(admin, 'PUT', `/api/weekly/${id}`, { quota: 10 })).status, 204);
     }
     const wishId = await add(anna, { customerName: 'Wish Buyer', cars: cars(coreCar, otherCar) });
     const buyer = (await entryOf(wishId)).customerId;
     assert.equal((await carOf(wishId, coreCar)).due, 'available');
+    assert.equal((await contact(wishId, coreCar, { channel: 'phone', outcome: 'waiting' })).status, 201);
     const sell = async (carId: number, customerId: number) => {
       const res = await call(ben, 'POST', '/api/sales', sale(carId, { customerId, customerName: 'x' }));
       assert.equal(res.status, 201, JSON.stringify(res.body));
     };
     await sell(coreCar, buyer);
     const e = await entryOf(wishId);
-    assert.equal(e.cars[0].status, 'sold');
-    assert.equal(e.cars[0].due, null);
-    assert.equal(e.cars[1].status, 'open');
+    assert.deepEqual(e.cars.map((c: any) => [c.id, c.status]), [[otherCar, 'open']]);
+    assert.deepEqual(e.contacts.map((c: any) => [c.carId, c.carName]), [[coreCar, 'Wish Core Car']]);
     assert.equal(e.open, true);
 
-    const closedId = await add(anna, { customerName: 'Wish Quitter', cars: cars(coreCar) });
+    // Whatever its status: a cancelled car is fulfilled too.
+    const closedId = await add(anna, { customerName: 'Wish Quitter', cars: cars(coreCar, otherCar) });
     assert.equal((await patchCar(closedId, coreCar, { status: 'cancelled' })).status, 204);
     await sell(coreCar, (await entryOf(closedId)).customerId);
-    assert.equal((await carOf(closedId, coreCar)).status, 'cancelled');
+    assert.deepEqual((await entryOf(closedId)).cars.map((c: any) => c.id), [otherCar]);
+  });
+
+  test('selling the only car removes the entry with its contacts', async () => {
+    const wishId = await add(anna, { customerName: 'Wish Single', cars: cars(otherCar) });
+    assert.equal((await contact(wishId, otherCar, { channel: 'phone', outcome: 'waiting' })).status, 201);
+    const customerId = (await entryOf(wishId)).customerId;
+    const res = await call(ben, 'POST', '/api/sales', sale(otherCar, { customerId, customerName: 'x' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(await entryOf(wishId), undefined);
+    assert.equal((await call(ben, 'GET', `/api/customers/${customerId}`)).body.wish, null);
+    const client = db();
+    const left = await client.execute({ sql: 'SELECT count(*) AS n FROM wish_contacts WHERE wish_id = ?', args: [wishId] });
+    client.close();
+    assert.equal(Number(left.rows[0].n), 0);
+  });
+
+  test('selling a car the client did not wish for changes nothing', async () => {
+    const wishId = await add(anna, { customerName: 'Wish Other Buyer', cars: cars(coreCar) });
+    const before = await entryOf(wishId);
+    const res = await call(ben, 'POST', '/api/sales', sale(otherCar, { customerId: before.customerId, customerName: 'x' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const after = await entryOf(wishId);
+    assert.deepEqual([after.cars, after.contacts], [before.cars, before.contacts]);
   });
 
   test('the customer page shows the entry; deleting the customer deletes it', async () => {
@@ -1973,7 +1996,7 @@ describe('merging customers', () => {
     assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA, carB, carC, carD]);
   });
 
-  test('sold cars of the merged entry are not added', async () => {
+  test('a sold car has left the entry before the merge', async () => {
     await wish({ customerName: 'Merge Sold Keep', cars: [{ carId: carA }] });
     await wish({ customerName: 'Merge Sold Dup', cars: [{ carId: carB }] });
     assert.equal((await call(admin, 'PUT', `/api/weekly/${carB}`, { quota: 50 })).status, 204);
@@ -1981,7 +2004,7 @@ describe('merging customers', () => {
     assert.equal(res.status, 201, JSON.stringify(res.body));
     const keep = await byName('Merge Sold Keep');
     const dup = await byName('Merge Sold Dup');
-    assert.equal((await detail(dup.id)).wish.cars[0].status, 'sold');
+    assert.equal((await detail(dup.id)).wish, null);
     assert.equal((await merge(admin, dup.id, keep.id)).status, 204);
     assert.deepEqual((await detail(keep.id)).wish.cars.map((c: any) => c.id), [carA]);
   });
@@ -2018,5 +2041,322 @@ describe('merging customers', () => {
     assert.equal(rita.saleCount, 1);
     await wish({ customerName: 'Merge Count Empty', cars: [{ carId: carB }] });
     assert.equal((await byName('Merge Count Empty')).saleCount, 0);
+  });
+});
+
+describe('activity log', () => {
+  test('log() stores the area of the kind and the time', async () => {
+    const { ActivityService } = await import('../dist/activity/activity.service.js');
+    const { CatalogService } = await import('../dist/catalog.service.js');
+    const db = app.get(CatalogService).db; // private in TypeScript, plain at runtime
+    await app.get(ActivityService).log(db, annaId, 'wish.contact', 'log() direct test', '/merkliste');
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    const rows = (await client.execute({
+      sql: 'select * from activities where user_id = ? and text = ?', args: [annaId, 'log() direct test'],
+    })).rows;
+    client.close();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].area, 'merkliste');
+    assert.equal(rows[0].link, '/merkliste');
+    assert.ok(!Number.isNaN(Date.parse(String(rows[0].at))));
+  });
+
+  const adminId = async () => (await call(admin, 'GET', '/api/auth/me')).body.id as number;
+  const timeline = async (userId: number) => {
+    const res = await call(admin, 'GET', `/api/users/${userId}/profile`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body.activities as { id: number; kind: string; area: string; text: string; link: string | null }[];
+  };
+  const count = async () => {
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    const n = Number((await client.execute('select count(*) as n from activities')).rows[0].n);
+    client.close();
+    return n;
+  };
+  const logCar = (name: string) => addCar({ name, category: 'core', costPrice: 10_000, margin: 1000 });
+
+  test('a sale logs create and status with a link to the client', async () => {
+    const carId = await logCar('Log Sale Car');
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 5 })).status, 204);
+    const res = await call(ben, 'POST', '/api/sales', sale(carId, { customerName: 'Log Sale Kunde', status: 'paid' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const customerId = (await call(ben, 'GET', '/api/customers')).body.find((c: any) => c.name === 'Log Sale Kunde').id;
+    assert.equal((await call(ben, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'ordered' })).status, 204);
+    const [status, created] = await timeline(benId);
+    assert.equal(created.kind, 'sale.create');
+    assert.equal(created.area, 'sales');
+    assert.equal(created.text, `Verkauf #${res.body.id}: Log Sale Car an Log Sale Kunde`);
+    assert.equal(created.link, `/kunden/${customerId}`);
+    assert.equal(status.kind, 'sale.status');
+    assert.equal(status.text, `Verkauf #${res.body.id} Log Sale Car: Bestellt`);
+    assert.equal(status.link, `/kunden/${customerId}`);
+  });
+
+  test('merkliste logs create, contact and removal', async () => {
+    const a = await logCar('Log Wish Car A');
+    const b = await logCar('Log Wish Car B');
+    const add = await call(ben, 'POST', '/api/merkliste', { customerName: 'Log Wish Kunde', cars: [{ carId: a }, { carId: b }] });
+    assert.equal(add.status, 201, JSON.stringify(add.body));
+    const customerId = (await call(ben, 'GET', '/api/customers')).body.find((c: any) => c.name === 'Log Wish Kunde').id;
+    let [last] = await timeline(benId);
+    assert.equal(last.kind, 'wish.create');
+    assert.equal(last.area, 'merkliste');
+    assert.equal(last.text, 'Merkliste Log Wish Kunde: 2 Autos hinzugefügt');
+    assert.equal(last.link, `/kunden/${customerId}`);
+
+    const before = await count();
+    const again = await call(ben, 'POST', '/api/merkliste', { customerName: 'Log Wish Kunde', cars: [{ carId: a }] });
+    assert.deepEqual(again.body, { id: add.body.id, added: 0 });
+    assert.equal(await count(), before);
+
+    const contact = await call(ben, 'POST', `/api/merkliste/${add.body.id}/cars/${a}/contacts`, { channel: 'phone', outcome: 'no_interest' });
+    assert.equal(contact.status, 201, JSON.stringify(contact.body));
+    [last] = await timeline(benId);
+    assert.equal(last.kind, 'wish.contact');
+    assert.equal(last.text, 'Log Wish Kunde, Log Wish Car A: Telefon – Kein Interesse');
+
+    assert.equal((await call(ben, 'DELETE', `/api/merkliste/${add.body.id}/cars/${a}`)).status, 200);
+    [last] = await timeline(benId);
+    assert.equal(last.kind, 'wish.remove');
+    assert.equal(last.text, 'Merkliste Log Wish Kunde: Log Wish Car A entfernt');
+    assert.equal(last.link, `/kunden/${customerId}`);
+  });
+
+  test('customers log edit and merge', async () => {
+    const carId = await logCar('Log Customer Car');
+    for (const customerName of ['Log Kunde Alt', 'Log Kunde Neu']) {
+      assert.equal((await call(ben, 'POST', '/api/merkliste', { customerName, cars: [{ carId }] })).status, 201);
+    }
+    const all = (await call(ben, 'GET', '/api/customers')).body;
+    const from = all.find((c: any) => c.name === 'Log Kunde Alt').id;
+    const into = all.find((c: any) => c.name === 'Log Kunde Neu').id;
+    assert.equal((await call(ben, 'PATCH', `/api/customers/${into}`, { note: 'VIP' })).status, 204);
+    let [last] = await timeline(benId);
+    assert.equal(last.kind, 'customer.update');
+    assert.equal(last.area, 'customers');
+    assert.equal(last.text, 'Kunde Log Kunde Neu bearbeitet');
+    assert.equal(last.link, `/kunden/${into}`);
+
+    assert.equal((await call(admin, 'POST', `/api/customers/${from}/merge`, { intoId: into })).status, 204);
+    [last] = await timeline(await adminId());
+    assert.equal(last.kind, 'customer.merge');
+    assert.equal(last.text, 'Log Kunde Alt mit Log Kunde Neu zusammengeführt');
+    assert.equal(last.link, `/kunden/${into}`);
+  });
+
+  test('management car actions log under cars', async () => {
+    const carId = await logCar('Log Admin Car');
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 3 })).status, 204);
+    assert.equal((await addUnit(carId, 9_000, { plate: 'log 1', usedPurchase: true })).status, 204);
+    const [unit, week, car] = await timeline(await adminId());
+    assert.deepEqual([car.kind, week.kind, unit.kind], ['car.create', 'week.set', 'unit.add']);
+    for (const a of [car, week, unit]) assert.equal(a.area, 'cars');
+    assert.equal(car.text, 'Fahrzeug Log Admin Car angelegt');
+    assert.equal(car.link, `/fahrzeuge/${carId}`);
+    assert.equal(week.text, 'Wochensortiment: Log Admin Car, Kontingent 3');
+    assert.equal(week.link, '/wochensortiment');
+    assert.equal(unit.text, 'Aussteller Log Admin Car LOG 1 (Ankauf)');
+    assert.equal(unit.link, '/fahrzeuge');
+  });
+
+  test('a refused action logs nothing', async () => {
+    const before = await count();
+    const bad = await call(ben, 'POST', '/api/sales', { carId: 'x' });
+    assert.equal(bad.status, 400);
+    assert.equal((await call(ben, 'POST', '/api/sales', sale(999_999))).status, 404);
+    assert.equal((await call(ben, 'DELETE', '/api/sales/1')).status, 403);
+    assert.equal((await call(ben, 'PATCH', '/api/customers/999999', { note: 'x' })).status, 404);
+    assert.equal((await call(admin, 'PUT', '/api/weekly/999999', {})).status, 400);
+    assert.equal(await count(), before);
+  });
+
+  test('the SMS sweep logs nothing', async () => {
+    const carId = await logCar('Log Sms Car');
+    const add = await call(ben, 'POST', '/api/merkliste', { customerName: 'Log Sms Kunde', cars: [{ carId }] });
+    assert.equal(add.status, 201);
+    assert.equal((await call(ben, 'POST', `/api/merkliste/${add.body.id}/cars/${carId}/contacts`, { channel: 'sms', outcome: 'sms_sent' })).status, 201);
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    await client.execute({
+      sql: 'UPDATE wish_cars SET sms_sent_at = ? WHERE wish_id = ?',
+      args: [new Date(Date.now() - 49 * 3_600_000).toISOString(), add.body.id],
+    });
+    client.close();
+    const before = await count();
+    const list = (await call(ben, 'GET', '/api/merkliste')).body;
+    assert.equal(list.entries.find((e: any) => e.id === add.body.id).cars[0].status, 'cancelled');
+    assert.equal(await count(), before);
+  });
+});
+
+describe('team profiles', () => {
+  const db = () => createClient({ url: process.env.DATABASE_URL! });
+  const activityCount = async () => {
+    const client = db();
+    const n = Number((await client.execute('select count(*) as n from activities')).rows[0].n);
+    client.close();
+    return n;
+  };
+
+  test('everyone lists the team; only management sees email and iban', async () => {
+    const mine = await call(anna, 'GET', '/api/users');
+    assert.equal(mine.status, 200);
+    assert.ok(mine.body.length > 1);
+    for (const u of mine.body) {
+      assert.deepEqual(Object.keys(u).sort(), ['active', 'id', 'name', 'phone', 'role']);
+    }
+    const names = mine.body.map((u: any) => u.name);
+    assert.deepEqual(names, [...names].sort());
+    const full = (await call(admin, 'GET', '/api/users')).body;
+    assert.ok('email' in full[0] && 'iban' in full[0]);
+  });
+
+  test('own profile: phone and iban, nothing else', async () => {
+    const res = await call(anna, 'PATCH', '/api/profile', { phone: '0154336060', iban: ' 12 345 ', role: 'management', name: 'X' });
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    const me = (await call(anna, 'GET', '/api/profile')).body;
+    assert.equal(me.phone, '015-433-6060');
+    assert.equal(me.iban, '12345');
+    assert.equal(me.role, 'sales');
+    assert.equal(me.name, 'Anna');
+    assert.equal(me.id, annaId);
+  });
+
+  test('iban must be 5 or 6 digits', async () => {
+    for (const iban of ['1234', '1234567', '12a45']) {
+      const res = await call(ben, 'PATCH', '/api/profile', { iban });
+      assert.equal(res.status, 400, iban);
+      assert.equal(res.body.message, 'IBAN: 5 oder 6 Ziffern.');
+    }
+    assert.equal((await call(ben, 'PATCH', '/api/profile', { iban: '654321' })).status, 204);
+    assert.equal((await call(ben, 'GET', '/api/profile')).body.iban, '654321');
+    assert.equal((await call(ben, 'PATCH', '/api/profile', { iban: '' })).status, 204);
+    assert.equal((await call(ben, 'GET', '/api/profile')).body.iban, '');
+  });
+
+  test('management edits a member; not their own role', async () => {
+    await call(admin, 'POST', '/api/users', { email: 'edit@example.test', name: 'Edit', role: 'sales' });
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'edit@example.test').id;
+    const res = await call(admin, 'PATCH', `/api/users/${id}`, { name: ' Brian ', role: 'management', phone: '0154336061', iban: '11 111' });
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    const row = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === id);
+    assert.equal(row.name, 'Brian');
+    assert.equal(row.role, 'management');
+    assert.equal(row.phone, '015-433-6061');
+    assert.equal(row.iban, '11111');
+    const timeline = (await call(admin, 'GET', `/api/users/${(await call(admin, 'GET', '/api/auth/me')).body.id}/activities`)).body;
+    assert.equal(timeline[0].kind, 'user.update');
+    assert.equal(timeline[0].link, `/team/${id}`);
+    assert.doesNotMatch(timeline[0].text, /11111/);
+    assert.match(timeline[0].text, /IBAN geändert/);
+
+    const me = (await call(admin, 'GET', '/api/auth/me')).body;
+    const own = await call(admin, 'PATCH', `/api/users/${me.id}`, { role: 'sales' });
+    assert.equal(own.status, 400);
+    assert.equal(own.body.message, 'Du kannst deine eigene Rolle nicht ändern.');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { name: '   ' })).status, 400);
+    const unknown = await call(admin, 'PATCH', '/api/users/99999', { name: 'X' });
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.message, 'Mitarbeiter nicht gefunden.');
+  });
+
+  test('the Ehemalige account cannot be edited', async () => {
+    await call(admin, 'POST', '/api/users', { email: 'former@benefactor.invalid', name: 'Ehemalige 2', role: 'sales' });
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'former@benefactor.invalid').id;
+    const res = await call(admin, 'PATCH', `/api/users/${id}`, { name: 'X' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Dieses Konto kann nicht bearbeitet werden.');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+  });
+
+  test('profile access', async () => {
+    const other = await call(anna, 'GET', `/api/users/${benId}/profile`);
+    assert.equal(other.status, 403);
+    assert.equal(other.body.message, 'Kein Zugriff.');
+    assert.equal((await call(anna, 'GET', `/api/users/${benId}/activities`)).status, 403);
+    const own = await call(anna, 'GET', `/api/users/${annaId}/profile`);
+    assert.equal(own.status, 200);
+    assert.ok('figures' in own.body && 'activities' in own.body);
+    assert.ok('week' in own.body.figures && 'total' in own.body.figures);
+    assert.equal(own.body.user.iban, '12345');
+    assert.equal((await call(admin, 'GET', `/api/users/${benId}/profile`)).status, 200);
+    assert.equal((await call(admin, 'GET', '/api/users/99999/profile')).status, 404);
+  });
+
+  test('figures count the member\'s sales, contacts, wishes and pickups', async () => {
+    const fiona = await invite('fiona@example.test', 'Fiona');
+    const fionaId = (await call(fiona, 'GET', '/api/auth/me')).body.id;
+    const carId = await addCar({ name: 'Figures Car', category: 'core', costPrice: 10_000, margin: 1000 });
+    const wishCar = await addCar({ name: 'Figures Wish Car', category: 'core', costPrice: 10_000, margin: 1000 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 5 })).status, 204);
+    const paid = await call(fiona, 'POST', '/api/sales', sale(carId, { customerName: 'Figures Kunde', salePrice: 20_000 }));
+    assert.equal(paid.status, 201, JSON.stringify(paid.body));
+    const reserved = await call(fiona, 'POST', '/api/sales', sale(carId, { customerName: 'Figures Kunde 2', status: 'reserved' }));
+    assert.equal(reserved.status, 201, JSON.stringify(reserved.body));
+    const wish = await call(fiona, 'POST', '/api/merkliste', { customerName: 'Figures Wunsch', cars: [{ carId: wishCar }] });
+    assert.equal(wish.status, 201, JSON.stringify(wish.body));
+    const contact = await call(fiona, 'POST', `/api/merkliste/${wish.body.id}/cars/${wishCar}/contacts`, { channel: 'phone', outcome: 'waiting' });
+    assert.ok(contact.status < 300, JSON.stringify(contact.body));
+
+    const { figures } = (await call(fiona, 'GET', `/api/users/${fionaId}/profile`)).body;
+    for (const f of [figures.total, figures.week]) {
+      assert.equal(f.sales, 1);
+      assert.equal(f.revenue, 20_000);
+      assert.equal(f.contacts, 1);
+      assert.equal(f.wishes, 1);
+      assert.equal(f.pickups, 0);
+      assert.equal(f.paidOut, 0);
+    }
+  });
+
+  test('timeline pages and filters', async () => {
+    await call(admin, 'POST', '/api/users', { email: 'log@example.test', name: 'Log', role: 'sales' });
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'log@example.test').id;
+    assert.deepEqual((await call(admin, 'GET', `/api/users/${id}/activities`)).body, []);
+    const client = db();
+    for (let i = 0; i < 55; i++) {
+      const kind = i % 5 === 0 ? 'wish.contact' : 'sale.create';
+      await client.execute({
+        sql: 'insert into activities (user_id, at, kind, area, text, link) values (?, ?, ?, ?, ?, null)',
+        args: [id, new Date().toISOString(), kind, kind === 'wish.contact' ? 'merkliste' : 'sales', `Eintrag ${i}`],
+      });
+    }
+    client.close();
+    const first = (await call(admin, 'GET', `/api/users/${id}/activities`)).body;
+    assert.equal(first.length, 50);
+    for (let i = 1; i < first.length; i++) assert.ok(first[i - 1].id > first[i].id);
+    const rest = (await call(admin, 'GET', `/api/users/${id}/activities?before=${first.at(-1).id}`)).body;
+    assert.equal(rest.length, 5);
+    const wishes = (await call(admin, 'GET', `/api/users/${id}/activities?area=merkliste`)).body;
+    assert.equal(wishes.length, 11);
+    assert.ok(wishes.every((a: any) => a.area === 'merkliste'));
+    assert.equal((await call(admin, 'GET', `/api/users/${id}/activities?area=nope`)).status, 400);
+    assert.equal((await call(admin, 'GET', `/api/users/${id}/profile`)).body.activities.length, 50);
+  });
+
+  test('a failed profile change logs nothing', async () => {
+    const before = await activityCount();
+    assert.equal((await call(anna, 'PATCH', '/api/profile', { phone: '0150000000', iban: '1234' })).status, 400);
+    assert.equal((await call(admin, 'PATCH', '/api/users/99999', { name: 'X' })).status, 404);
+    assert.equal(await activityCount(), before);
+    assert.equal((await call(anna, 'GET', '/api/profile')).body.phone, '015-433-6060');
+    assert.equal((await call(anna, 'PATCH', '/api/profile', { iban: '12 346' })).status, 204);
+    assert.equal(await activityCount(), before + 1);
+    const [last] = (await call(anna, 'GET', `/api/users/${annaId}/activities`)).body;
+    assert.equal(last.kind, 'profile.update');
+    assert.equal(last.text, 'Profil geändert: IBAN');
+    assert.equal(last.link, `/team/${annaId}`);
+  });
+
+  test('provision shows each seller\'s iban to management', async () => {
+    const res = await call(admin, 'GET', '/api/provision');
+    assert.equal(res.status, 200);
+    assert.ok(res.body.sellers.length > 0);
+    for (const s of res.body.sellers) assert.equal(typeof s.iban, 'string');
+    // Give a seller who is in the pool a known IBAN, so the check does not depend on who sold.
+    const seller = res.body.sellers[0];
+    assert.equal((await call(admin, 'PATCH', `/api/users/${seller.userId}`, { iban: '65432' })).status, 204);
+    const again = (await call(admin, 'GET', '/api/provision')).body.sellers.find((s: any) => s.userId === seller.userId);
+    assert.equal(again.iban, '65432');
+    assert.equal((await call(anna, 'GET', '/api/provision')).body.sellers, undefined);
   });
 });

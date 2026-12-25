@@ -1,19 +1,18 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, inArray, lte, SQL } from 'drizzle-orm';
+import { ActivityService } from '../activity/activity.service.js';
 import { SessionUser } from '../auth/auth.service.js';
 import { CatalogService, listed } from '../catalog.service.js';
 import { CustomersService } from '../customers/customers.service.js';
-import { Database } from '../db/database.js';
+import { Database, Tx } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
 import { cars, customers, users, wishCars, wishContacts, wishes } from '../db/schema.js';
 import {
-  berlinDay, carAvailable, contactEffect, SMS_NO_ANSWER, SMS_WAIT_MS, wishCarDue, wishOpen,
+  berlinDay, CHANNEL_LABEL, carAvailable, contactEffect, moneyText, OUTCOME_LABEL, SMS_NO_ANSWER, SMS_WAIT_MS, wishCarDue,
+  WISH_STATUS_LABEL, wishOpen,
   type Category, type ContactChannel, type ContactOutcome, type WishStatus,
 } from '../domain/rules.js';
-
-/** A database transaction, or the database itself. */
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 /** One wished car of an entry, with its own state. */
 export interface WishCarEntry {
@@ -105,6 +104,7 @@ export class WishesService {
     @InjectDrizzle() private readonly db: Database,
     private readonly catalog: CatalogService,
     private readonly customers: CustomersService,
+    private readonly activity: ActivityService,
   ) {}
 
   /** All entries, those with a due car first, then the longest waiting; and the most wanted open cars. */
@@ -146,6 +146,8 @@ export class WishesService {
     await this.checkCars(input.cars);
     const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
     const note = (input.note ?? '').trim();
+    const logAdded = (tx: Tx, n: number) => this.activity.log(tx, user.id, 'wish.create',
+      `Merkliste ${customer.name}: ${n} ${n === 1 ? 'Auto' : 'Autos'} hinzugefügt`, `/kunden/${customer.id}`);
     const attempt = () => this.db.transaction(async (tx) => {
       const [existing] = await tx.select({ id: wishes.id, note: wishes.note }).from(wishes).where(eq(wishes.customerId, customer.id));
       if (existing) {
@@ -161,6 +163,7 @@ export class WishesService {
         if (note && !existing.note.includes(note)) {
           await tx.update(wishes).set({ note: existing.note ? `${existing.note} / ${note}` : note }).where(eq(wishes.id, existing.id));
         }
+        if (fresh.length) await logAdded(tx, fresh.length);
         return { id: existing.id, added: fresh.length };
       }
       const [row] = await tx.insert(wishes).values({
@@ -172,6 +175,7 @@ export class WishesService {
       await tx.insert(wishCars).values(input.cars.map((c, position) => ({
         wishId: row.id, carId: c.carId, position, budget: c.budget ?? null,
       })));
+      await logAdded(tx, input.cars.length);
       return { id: row.id, added: input.cars.length };
     });
     try {
@@ -184,13 +188,17 @@ export class WishesService {
   }
 
   /** Cars that stay keep their row (status, callback, SMS wait, cancel reason); new ones start open. */
-  async update(id: number, changes: WishChanges): Promise<void> {
+  async update(user: SessionUser, id: number, changes: WishChanges): Promise<void> {
     if (changes.cars !== undefined) await this.checkCars(changes.cars);
     await this.db.transaction(async (tx) => {
       const [row] = changes.note !== undefined
         ? await tx.update(wishes).set({ note: changes.note.trim() }).where(eq(wishes.id, id)).returning({ id: wishes.id })
         : await tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.id, id));
       if (!row) throw new NotFoundException(NOT_FOUND);
+      if (changes.note !== undefined || changes.cars !== undefined) {
+        const client = await this.clientOf(tx, id);
+        await this.activity.log(tx, user.id, 'wish.update', `Merkliste ${client.name} bearbeitet`, `/kunden/${client.id}`);
+      }
       if (changes.cars === undefined) return;
       const wanted = changes.cars.map((c) => c.carId);
       const have = new Set((await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, id)))
@@ -210,7 +218,7 @@ export class WishesService {
   }
 
   /** Any status change ends an SMS wait and clears the cancel reason. */
-  async updateCar(id: number, carId: number, changes: WishCarChanges): Promise<void> {
+  async updateCar(user: SessionUser, id: number, carId: number, changes: WishCarChanges): Promise<void> {
     const car = await this.carRow(id, carId);
     if (changes.budget !== undefined && changes.budget !== null && car.category !== 'exchange') {
       throw new BadRequestException(BUDGET);
@@ -220,7 +228,18 @@ export class WishesService {
     if (changes.budget !== undefined) set.budget = changes.budget;
     if (changes.callbackOn !== undefined) set.callbackOn = changes.callbackOn;
     if (!Object.keys(set).length) return;
-    await this.db.update(wishCars).set(set).where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
+    const parts = [
+      ...(changes.status !== undefined ? [WISH_STATUS_LABEL[changes.status]] : []),
+      ...(changes.budget !== undefined ? [changes.budget === null ? 'kein Budget' : `Budget ${moneyText(changes.budget)}`] : []),
+      ...(changes.callbackOn !== undefined
+        ? [changes.callbackOn === null ? 'kein Rückruf' : `Rückruf ${changes.callbackOn.split('-').reverse().join('.')}`]
+        : []),
+    ];
+    await this.db.transaction(async (tx) => {
+      await tx.update(wishCars).set(set).where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
+      await this.activity.log(tx, user.id, 'wish.car', `Merkliste ${car.customerName}: ${car.name} ${parts.join(', ')}`,
+        `/kunden/${car.customerId}`);
+    });
   }
 
   /** Logs a contact about one car by the user, now, and applies what it does to the car. */
@@ -240,32 +259,43 @@ export class WishesService {
       // The car was open, so its cancel reason was empty; a "no interest" cancels it without one.
       await tx.update(wishCars).set({ ...effect, cancelReason: '' })
         .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
+      await this.activity.log(tx, user.id, 'wish.contact',
+        `${car.customerName}, ${car.name}: ${CHANNEL_LABEL[input.channel]} – ${OUTCOME_LABEL[input.outcome]}`,
+        `/kunden/${car.customerId}`);
       return row;
     });
   }
 
   /** Management only (the controller checks); everyone else cancels the cars. */
-  async remove(id: number): Promise<void> {
+  async remove(user: SessionUser, id: number): Promise<void> {
     await this.db.transaction(async (tx) => {
+      const [client] = await tx.select({ id: customers.id, name: customers.name }).from(wishes)
+        .innerJoin(customers, eq(wishes.customerId, customers.id)).where(eq(wishes.id, id));
       // The connection doesn't enforce the cascade, so contacts and cars go first, explicitly.
       await tx.delete(wishContacts).where(eq(wishContacts.wishId, id));
       await tx.delete(wishCars).where(eq(wishCars.wishId, id));
       const [row] = await tx.delete(wishes).where(eq(wishes.id, id)).returning({ id: wishes.id });
       if (!row) throw new NotFoundException(NOT_FOUND);
+      if (client) {
+        await this.activity.log(tx, user.id, 'wish.remove', `Merkliste-Eintrag ${client.name} gelöscht`, `/kunden/${client.id}`);
+      }
     });
   }
 
   /**
-   * Takes a cancelled car off the entry (everyone may); its contacts stay in the history. When it was the
+   * Takes a cancelled or sold car off the entry (everyone may); its contacts stay in the history. When it was the
    * entry's last car, the entry goes too, with its contacts. entryRemoved says which happened.
    */
-  async removeCar(id: number, carId: number): Promise<{ entryRemoved: boolean }> {
+  async removeCar(user: SessionUser, id: number, carId: number): Promise<{ entryRemoved: boolean }> {
     return this.db.transaction(async (tx) => {
-      const [car] = await tx.select({ status: wishCars.status }).from(wishCars)
+      const [car] = await tx.select({ status: wishCars.status, name: cars.name }).from(wishCars)
+        .innerJoin(cars, eq(wishCars.carId, cars.id))
         .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
       if (!car) throw new NotFoundException(NOT_FOUND);
-      if (car.status !== 'cancelled') throw new BadRequestException('Nur abgesagte Autos können entfernt werden.');
+      if (car.status !== 'cancelled' && car.status !== 'sold') throw new BadRequestException('Nur abgesagte oder verkaufte Autos können entfernt werden.');
+      const client = await this.clientOf(tx, id);
       await tx.delete(wishCars).where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
+      await this.activity.log(tx, user.id, 'wish.remove', `Merkliste ${client.name}: ${car.name} entfernt`, `/kunden/${client.id}`);
       const [left] = await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, id)).limit(1);
       if (left) return { entryRemoved: false };
       await tx.delete(wishContacts).where(eq(wishContacts.wishId, id));
@@ -274,25 +304,46 @@ export class WishesService {
     });
   }
 
-  /** A sale of carId to the customer: that car of their entry is sold, if it was still open. */
-  async markSold(customerId: number, carId: number, tx: Database | Tx = this.db): Promise<void> {
-    const own = tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, customerId));
-    await tx.update(wishCars).set({ status: 'sold', smsSentAt: null }).where(and(
-      eq(wishCars.carId, carId),
-      inArray(wishCars.status, ['open', 'contacted']),
-      inArray(wishCars.wishId, own),
-    ));
+  /**
+   * A sale of carId to the customer fulfils that car of their entry, whatever its status: the car leaves the
+   * entry and its contacts stay in the history. When it was the entry's last car, the entry goes too, with its
+   * contacts. A later rejection of the sale doesn't bring the car back.
+   */
+  async fulfil(customerId: number, carId: number, tx?: Tx): Promise<void> {
+    if (!tx) return this.db.transaction((t) => this.fulfil(customerId, carId, t));
+    const [own] = await tx.select({ id: wishes.id }).from(wishes).where(eq(wishes.customerId, customerId));
+    if (!own) return;
+    const gone = await tx.delete(wishCars).where(and(eq(wishCars.wishId, own.id), eq(wishCars.carId, carId)))
+      .returning({ carId: wishCars.carId });
+    if (!gone.length) return;
+    const [left] = await tx.select({ carId: wishCars.carId }).from(wishCars).where(eq(wishCars.wishId, own.id)).limit(1);
+    if (left) return;
+    // The connection doesn't enforce the cascade: contacts first, then the entry.
+    await tx.delete(wishContacts).where(eq(wishContacts.wishId, own.id));
+    await tx.delete(wishes).where(eq(wishes.id, own.id));
   }
 
   /** The entry's row for the car, with the car's category; 404 when the entry doesn't list it. */
   private async carRow(id: number, carId: number) {
     const [row] = await this.db
-      .select({ status: wishCars.status, smsSentAt: wishCars.smsSentAt, category: cars.category })
+      .select({
+        status: wishCars.status, smsSentAt: wishCars.smsSentAt, category: cars.category, name: cars.name,
+        customerId: customers.id, customerName: customers.name,
+      })
       .from(wishCars)
       .innerJoin(cars, eq(wishCars.carId, cars.id))
+      .innerJoin(wishes, eq(wishCars.wishId, wishes.id))
+      .innerJoin(customers, eq(wishes.customerId, customers.id))
       .where(and(eq(wishCars.wishId, id), eq(wishCars.carId, carId)));
     if (!row) throw new NotFoundException(NOT_FOUND);
     return row;
+  }
+
+  /** The client of an existing entry, for the log. */
+  private async clientOf(tx: Tx, id: number) {
+    const [client] = await tx.select({ id: customers.id, name: customers.name }).from(wishes)
+      .innerJoin(customers, eq(wishes.customerId, customers.id)).where(eq(wishes.id, id));
+    return client;
   }
 
   /** Only cars in the list (not removed); a budget only on Börse cars. The DTO refuses none and duplicates. */

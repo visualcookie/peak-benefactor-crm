@@ -84,12 +84,12 @@ export function NumberField({
 export interface Option<T extends string> { value: T; label: string }
 
 export function Select<T extends string>({
-  label, error, hint, className, value, onValueChange, options,
-}: FieldProps & { value: T; onValueChange: (value: T) => void; options: Option<T>[] }) {
+  label, error, hint, className, value, onValueChange, options, disabled,
+}: FieldProps & { value: T; onValueChange: (value: T) => void; options: Option<T>[]; disabled?: boolean }) {
   return (
     <Wrapper label={label} error={error} hint={hint} className={className}>
-      <BaseSelect.Root items={options} value={value} onValueChange={(v) => v !== null && onValueChange(v as T)}>
-        <BaseSelect.Trigger className={`${input} flex items-center justify-between text-left`}>
+      <BaseSelect.Root items={options} value={value} disabled={disabled} onValueChange={(v) => v !== null && onValueChange(v as T)}>
+        <BaseSelect.Trigger className={`${input} flex items-center justify-between text-left data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60`}>
           <BaseSelect.Value />
           <BaseSelect.Icon className="text-white/40">▾</BaseSelect.Icon>
         </BaseSelect.Trigger>

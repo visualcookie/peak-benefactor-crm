@@ -1,0 +1,71 @@
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { SessionUser } from '../auth/auth.service.js';
+import { CurrentUser, Management } from '../auth/guard.js';
+import { UsersService, type Role } from './users.service.js';
+
+const given = (_: unknown, v: unknown) => v !== undefined;
+
+class UserDto {
+  @IsEmail() email: string;
+  @IsString() @IsNotEmpty() name: string;
+  @IsIn(['sales', 'management']) role: Role;
+}
+
+/** Management's changes to a member; every field is optional. */
+class UserChangesDto {
+  @ValidateIf(given) @IsBoolean() active?: boolean;
+  @ValidateIf(given) @IsString() @MaxLength(200) name?: string;
+  @ValidateIf(given) @IsIn(['sales', 'management']) role?: Role;
+  @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
+  @ValidateIf(given) @IsString() @MaxLength(30) iban?: string;
+}
+
+/** What a member may change on their own profile. Other fields are stripped by the whitelist. */
+class ProfileDto {
+  @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
+  @ValidateIf(given) @IsString() @MaxLength(30) iban?: string;
+}
+
+@Controller('api')
+export class UsersController {
+  constructor(private readonly users: UsersService) {}
+
+  @Get('users')
+  list(@CurrentUser() me: SessionUser) {
+    return this.users.list(me);
+  }
+
+  @Management() @Post('users') @HttpCode(204)
+  async invite(@CurrentUser() me: SessionUser, @Body() body: UserDto) {
+    await this.users.invite(me, body);
+  }
+
+  @Management() @Patch('users/:id') @HttpCode(204)
+  async update(@CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: UserChangesDto) {
+    await this.users.update(me, id, body);
+  }
+
+  @Get('profile')
+  ownProfile(@CurrentUser() me: SessionUser) {
+    return this.users.ownProfile(me);
+  }
+
+  @Patch('profile') @HttpCode(204)
+  async updateOwn(@CurrentUser() me: SessionUser, @Body() body: ProfileDto) {
+    await this.users.updateOwn(me, body);
+  }
+
+  @Get('users/:id/profile')
+  profile(@CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    return this.users.profile(me, id);
+  }
+
+  @Get('users/:id/activities')
+  activities(
+    @CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number,
+    @Query('before') before?: string, @Query('area') area?: string,
+  ) {
+    return this.users.activities(me, id, before, area);
+  }
+}

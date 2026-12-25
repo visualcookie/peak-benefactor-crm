@@ -76,7 +76,9 @@ it is today.
 ## Other places
 
 - **Meistgesucht and "N Interessenten" (Börse):** they count cars that are open or contacted.
-- **Selling a car to the client:** this marks that car as sold. Other cars of the entry are not affected.
+- **Selling a car to the client:** the car is fulfilled and leaves the entry (its contacts stay in the history); the
+  last car takes the entry with it. Other cars are not affected. Migration 0015 did the same once for existing data
+  (a non-rejected sale at or after the entry's creation). Changed 2026-12-25 at the user's request.
 - **Merging clients (project 2):**
   - When both clients have an entry, the cars are combined. The kept cars come first, with no
     duplicates.

@@ -11,6 +11,11 @@ import { Dialog, toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { input, label as labelClass } from '../ui/styles.ts';
 import { CustomerField, nameKey } from './CustomerField.tsx';
 
+/** A sale takes a car off the list, so "Verkauft" is not offered; an old sold row still shows its status. */
+const statusOptions = (current: WishStatus) => WISH_STATUSES
+  .filter((s) => s !== 'sold' || current === 'sold')
+  .map((s) => ({ value: s, label: STATUS_LABEL[s] }));
+
 interface CarOption { id: number; name: string; category: Category }
 
 /** One wished car: type to search the catalogue; empty = none (the row's ✕ removes the field). */
@@ -198,7 +203,7 @@ export function WishDialog({ wish, customer, onClose }: {
                 {pick && state && (
                   <div className="grid grid-cols-2 items-start gap-3">
                     <Select label="Status" value={state.status} onValueChange={(v) => setState(pick.id, { status: v })}
-                      options={WISH_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+                      options={statusOptions(state.status)} />
                     <TextField label="Rückruf am" type="date" value={state.callbackOn}
                       onChange={(e) => setState(pick.id, { callbackOn: e.target.value })} />
                   </div>

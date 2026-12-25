@@ -2,14 +2,15 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, inArray, isNotNull, isNull, like, notInArray, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import { ActivityService } from './activity/activity.service.js';
 import { SessionUser } from './auth/auth.service.js';
 import { CatalogService, listed } from './catalog.service.js';
 import { CustomersService } from './customers/customers.service.js';
 import { Database } from './db/database.js';
 import { cars, payouts, payoutShares, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
 import {
-  checkSale, computePool, countsForPool, holdsCar, listPrice as carListPrice, needsPlate, paidStatus, pickedUp, PLATE_MISSING,
-  RESERVATION_MS, reservationExpired, SaleStatus, unitOnly, weekStart,
+  checkSale, computePool, countsForPool, holdsCar, listPrice as carListPrice, moneyText, needsPlate, paidStatus, pickedUp, PLATE_MISSING,
+  RESERVATION_MS, reservationExpired, SALE_STATUS_LABEL, SaleStatus, unitOnly, weekStart,
 } from './domain/rules.js';
 import { WishesService } from './wishes/wishes.service.js';
 
@@ -37,7 +38,15 @@ export class SalesService {
     private readonly catalog: CatalogService,
     private readonly customers: CustomersService,
     private readonly wishes: WishesService,
+    private readonly activity: ActivityService,
   ) {}
+
+  private clientLink = (customerId: number | null) => (customerId === null ? null : `/kunden/${customerId}`);
+
+  private async carName(carId: number) {
+    const [car] = await this.db.select({ name: cars.name }).from(cars).where(eq(cars.id, carId));
+    return car?.name ?? '?';
+  }
 
   /** Runs money-relevant writes one after another (the app is a single instance). */
   private exclusive<T>(work: () => Promise<T>): Promise<T> {
@@ -94,33 +103,38 @@ export class SalesService {
       const status: SaleStatus = check.approval === 'pending' ? 'reserved' : requested;
       const now = Date.now();
 
-      const [row] = await this.db.insert(sales).values({
-        sellerId: user.id,
-        sellerName: user.name,
-        carId: car.id,
-        showroomUnitId: unit?.id,
-        customerId: customer.id,
-        customerName: customer.name,
-        phone: customer.phone,
-        plate,
-        note: input.note ?? '',
-        salePrice: input.salePrice,
-        costPrice,
-        listPrice,
-        status,
-        reservedUntil: status === 'reserved' ? new Date(now + RESERVATION_MS).toISOString() : null,
-        approval: check.approval,
-        approvalReason: check.reasons.join(', '),
-        weekStart: week,
-        fromQuota: check.fromQuota,
-        restock: check.restock,
-        // A Lagerfahrzeug order (free unit, unit not chosen) sells at VK Woche: no catalogue order.
-        catalogOrder: !unit && !car.inWeek && car.units.length === 0,
-        createdAt: new Date(now).toISOString(),
-      }).returning({ id: sales.id, approval: sales.approval });
-      // The client's Merkliste entry for this car is done (a later rejection doesn't reopen it).
-      await this.wishes.markSold(customer.id, car.id);
-      return row;
+      return this.db.transaction(async (tx) => {
+        const [row] = await tx.insert(sales).values({
+          sellerId: user.id,
+          sellerName: user.name,
+          carId: car.id,
+          showroomUnitId: unit?.id,
+          customerId: customer.id,
+          customerName: customer.name,
+          phone: customer.phone,
+          plate,
+          note: input.note ?? '',
+          salePrice: input.salePrice,
+          costPrice,
+          listPrice,
+          status,
+          reservedUntil: status === 'reserved' ? new Date(now + RESERVATION_MS).toISOString() : null,
+          approval: check.approval,
+          approvalReason: check.reasons.join(', '),
+          weekStart: week,
+          fromQuota: check.fromQuota,
+          restock: check.restock,
+          // A Lagerfahrzeug order (free unit, unit not chosen) sells at VK Woche: no catalogue order.
+          catalogOrder: !unit && !car.inWeek && car.units.length === 0,
+          createdAt: new Date(now).toISOString(),
+        }).returning({ id: sales.id, approval: sales.approval });
+        // The sale fulfils the car on the client's Merkliste (a later rejection doesn't bring it back).
+        await this.wishes.fulfil(customer.id, car.id, tx);
+        await this.activity.log(tx, user.id, 'sale.create',
+          `Verkauf #${row.id}: ${car.name} an ${customer.name}${status === 'reserved' ? ' (Reservierung)' : ''}`,
+          this.clientLink(customer.id));
+        return row;
+      });
     });
   }
 
@@ -173,21 +187,30 @@ export class SalesService {
         : !pickedUp(sale.status) && sale.showroomUnitId === null
           ? { pickedUpBy: user.id, pickedUpAt: new Date().toISOString() }
           : {};
-      await this.db.update(sales).set({ status, plate, ...pickup }).where(eq(sales.id, id));
+      const pickupText = pickup.pickedUpBy ? ' – am Hafen abgeholt' : '';
+      const text = `Verkauf #${id} ${await this.carName(sale.carId)}: ${SALE_STATUS_LABEL[status]}${pickupText}`;
+      await this.db.transaction(async (tx) => {
+        await tx.update(sales).set({ status, plate, ...pickup }).where(eq(sales.id, id));
+        await this.activity.log(tx, user.id, 'sale.status', text, this.clientLink(sale.customerId));
+      });
     });
   }
 
-  decide(id: number, approval: 'approved' | 'rejected') {
+  decide(user: SessionUser, id: number, approval: 'approved' | 'rejected') {
     return this.exclusive(async () => {
       const [sale] = await this.db.select().from(sales).where(and(eq(sales.id, id), eq(sales.approval, 'pending')));
       if (!sale) throw new NotFoundException('Keine offene Freigabe.');
       if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
-      await this.db.update(sales).set({ approval }).where(eq(sales.id, id));
+      await this.db.transaction(async (tx) => {
+        await tx.update(sales).set({ approval }).where(eq(sales.id, id));
+        await this.activity.log(tx, user.id, 'sale.approval',
+          `Verkauf #${id}: ${approval === 'approved' ? 'freigegeben' : 'abgelehnt'}`, this.clientLink(sale.customerId));
+      });
     });
   }
 
   /** Management: a reservation that still runs gets 48 h more. */
-  extend(id: number) {
+  extend(user: SessionUser, id: number) {
     return this.exclusive(async () => {
       const [sale] = await this.db.select().from(sales).where(eq(sales.id, id));
       if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
@@ -196,7 +219,10 @@ export class SalesService {
         throw new ConflictException('Keine laufende Reservierung.');
       }
       const reservedUntil = new Date(Date.parse(sale.reservedUntil) + RESERVATION_MS).toISOString();
-      await this.db.update(sales).set({ reservedUntil }).where(eq(sales.id, id));
+      await this.db.transaction(async (tx) => {
+        await tx.update(sales).set({ reservedUntil }).where(eq(sales.id, id));
+        await this.activity.log(tx, user.id, 'sale.extend', `Reservierung #${id} verlängert`, this.clientLink(sale.customerId));
+      });
     });
   }
 
@@ -240,19 +266,24 @@ export class SalesService {
       if (!check.ok) throw new BadRequestException(check.error);
       // The rejection ended the reservation; taking the car again is a new one of 48 h.
       const reservedUntil = new Date(Date.now() + RESERVATION_MS).toISOString();
-      await this.db.update(sales)
-        .set({ salePrice, listPrice, approval: check.approval, approvalReason: check.reasons.join(', '), reservedUntil })
-        .where(eq(sales.id, id));
+      await this.db.transaction(async (tx) => {
+        await tx.update(sales)
+          .set({ salePrice, listPrice, approval: check.approval, approvalReason: check.reasons.join(', '), reservedUntil })
+          .where(eq(sales.id, id));
+        await this.activity.log(tx, user.id, 'sale.price', `Verkauf #${id}: neuer Preis ${moneyText(salePrice)}`,
+          this.clientLink(sale.customerId));
+      });
     });
   }
 
-  remove(id: number) {
-    return this.exclusive(async () => {
-      const [row] = await this.db.delete(sales)
+  remove(user: SessionUser, id: number) {
+    return this.exclusive(() => this.db.transaction(async (tx) => {
+      const [row] = await tx.delete(sales)
         .where(and(eq(sales.id, id), isNull(sales.payoutId)))
         .returning({ id: sales.id });
       if (!row) throw new NotFoundException('Verkauf nicht gefunden.');
-    });
+      await this.activity.log(tx, user.id, 'sale.delete', `Verkauf #${id} gelöscht`);
+    }));
   }
 
   /**
@@ -260,9 +291,9 @@ export class SalesService {
    * and its showroom units that no sale refers to are deleted. Refused while a reservation still holds the car,
    * because a reservation can be paid later as if the car were still offered.
    */
-  removeCar(id: number) {
+  removeCar(user: SessionUser, id: number) {
     return this.exclusive(async () => {
-      const [car] = await this.db.select({ id: cars.id }).from(cars).where(and(eq(cars.id, id), listed));
+      const [car] = await this.db.select({ id: cars.id, name: cars.name }).from(cars).where(and(eq(cars.id, id), listed));
       if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
       const reserved = await this.db
         .select({ approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
@@ -277,6 +308,7 @@ export class SalesService {
         this.db.delete(weeklyCars).where(and(eq(weeklyCars.weekStart, weekStart()), eq(weeklyCars.carId, id))),
         this.db.delete(showroomUnits).where(and(eq(showroomUnits.carId, id), notInArray(showroomUnits.id, usedUnits))),
       ]);
+      await this.activity.log(this.db, user.id, 'car.delete', `Fahrzeug ${car.name} gelöscht`);
     });
   }
 
@@ -296,6 +328,7 @@ export class SalesService {
       return {
         userId: id,
         name: people.find((p) => p.id === id)?.name ?? '?',
+        iban: people.find((p) => p.id === id)?.iban ?? '',
         count: mine.length,
         revenue: mine.reduce((sum, s) => sum + s.salePrice, 0),
         profit: mine.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
@@ -338,6 +371,8 @@ export class SalesService {
         this.db.insert(payoutShares).values(shares.map((s) => ({ payoutId, userId: s.userId, amount: s.amount }))),
         this.db.update(sales).set({ payoutId }).where(inArray(sales.id, saleIds)),
       ]);
+      const total = shares.reduce((sum, s) => sum + s.amount, 0);
+      await this.activity.log(this.db, user.id, 'payout', `Auszahlung ${moneyText(total)} an ${shares.length} Verkäufer`, '/buchhaltung');
     });
   }
 }

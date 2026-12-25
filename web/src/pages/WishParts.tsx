@@ -25,13 +25,13 @@ export function LastContact({ wish, carId }: { wish: Wish; carId: number }) {
 
 /**
  * The actions on an open car: "Antwort erhalten" (only while an SMS answer is awaited), "Abgesagt" and
- * "Kontaktiert", which `onContact` opens the contact dialog for. A cancelled car can be taken off ("Entfernen").
+ * "Kontaktiert", which `onContact` opens the contact dialog for. A cancelled or sold car can be taken off ("Entfernen").
  */
 export function CarActions({ wish, car, onContact }: { wish: Wish; car: WishCar; onContact: () => void }) {
   const { act, busy } = useAct();
   const confirm = useConfirm();
   const path = `merkliste/${wish.id}/cars/${car.id}`;
-  if (car.status === 'cancelled') {
+  if (car.status === 'cancelled' || car.status === 'sold') {
     const last = wish.cars.length === 1;
     const remove = async () => {
       const text = last

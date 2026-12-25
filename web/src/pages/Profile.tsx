@@ -1,0 +1,259 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
+import { api, ApiError, refresh, useApi, type Activity, type Figures, type Profile as ProfileData, type Role } from '../lib/api.ts';
+import { money, ROLE } from '../lib/format.ts';
+import { activityTime, AREA_LABEL } from '../lib/profile.ts';
+import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { Select, TextField } from '../ui/fields.tsx';
+import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
+import { panel, table, td, th } from '../ui/styles.ts';
+import { NotFound } from './NotFound.tsx';
+
+const PAGE_SIZE = 50;
+const ROLE_OPTIONS: { value: Role; label: string }[] = [
+  { value: 'sales', label: ROLE.sales },
+  { value: 'management', label: ROLE.management },
+];
+const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
+
+/** "Mein Profil" (/profil) and a member's profile (/team/:id): contact, figures and timeline. */
+export function Profile() {
+  const { id: param } = useParams();
+  const { user: me } = useSession();
+  const id = param === undefined ? me.id : Number(param);
+  const valid = Number.isInteger(id) && id > 0;
+  const { data, error, loading } = useApi<ProfileData>(valid ? `users/${id}/profile` : null);
+
+  if (!valid) return <NotFound />;
+  if (error) return error === 'Mitarbeiter nicht gefunden.' ? <NotFound /> : <ErrorState text={error} />;
+  // useApi keeps the previous member's data while the next one loads.
+  if (loading || !data || data.user.id !== id) return <Loading />;
+
+  const own = data.user.id === me.id;
+  const management = isManagement(me);
+  const { user } = data;
+
+  return (
+    <>
+      {param !== undefined && <p className="mb-2 text-sm"><Link to="/team" className="text-white/50 hover:text-gold">← Team</Link></p>}
+      <PageHeader
+        title={user.name}
+        subtitle={<span className="flex flex-wrap items-center gap-2">
+          <Badge tone={user.role === 'management' ? 'gold' : 'neutral'}>{ROLE[user.role]}</Badge>
+          {!user.active && <Badge tone="red">Gesperrt</Badge>}
+          {own && <span>Mein Profil</span>}
+        </span>}
+      />
+
+      <div className="mb-8 grid gap-6 lg:grid-cols-2">
+        <section className={`${panel} p-4`}>
+          <h2 className="mb-4 font-display text-2xl">Angaben</h2>
+          {/* Keyed on the saved values, so the form starts over after a reload. */}
+          <Details key={`${user.name}|${user.role}|${user.phone}|${user.iban}|${user.active}`} data={data}
+            mode={management && !isStandIn(user.email) ? 'management' : own ? 'own' : 'read'} own={own} />
+        </section>
+        <section className={panel}>
+          <h2 className="px-4 pt-4 font-display text-2xl">Zahlen</h2>
+          <FigureTable week={data.figures.week} total={data.figures.total} pickups={management} />
+        </section>
+      </div>
+
+      <Timeline key={id} userId={id} first={data.activities} />
+    </>
+  );
+}
+
+type Mode = 'management' | 'own' | 'read';
+
+function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: boolean }) {
+  const { user } = data;
+  const { signedIn } = useSessionState();
+  const confirm = useConfirm();
+  const lock = useAct();
+  const [name, setName] = useState(user.name);
+  const [role, setRole] = useState<Role>(user.role);
+  const [phone, setPhone] = useState(user.phone);
+  const [iban, setIban] = useState(user.iban);
+  const [ibanError, setIbanError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (mode === 'read') {
+    return (
+      <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+        <dt className="text-white/45">Telefon</dt><dd>{user.phone || '–'}</dd>
+        <dt className="text-white/45">IBAN</dt><dd className="tabular-nums">{user.iban || '–'}</dd>
+      </dl>
+    );
+  }
+
+  const changed = phone !== user.phone || iban !== user.iban
+    || (mode === 'management' && (name.trim() !== user.name || role !== user.role));
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setIbanError('');
+    try {
+      if (mode === 'management') {
+        await api(`users/${user.id}`, 'PATCH', { name: name.trim(), phone, iban, ...(own ? {} : { role }) });
+      } else {
+        await api('profile', 'PATCH', { phone, iban });
+      }
+      toast.success('Gespeichert.');
+      refresh();
+      // The sidebar shows the session's name.
+      if (own && mode === 'management' && name.trim() !== user.name) void signedIn();
+    } catch (err) {
+      const message = (err as Error).message;
+      if (err instanceof ApiError && message.startsWith('IBAN')) setIbanError(message);
+      else toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = async () => {
+    if (user.active && !(await confirm(`${user.name} sperren?`, { danger: true, confirmLabel: 'Sperren' }))) return;
+    await lock.act(() => api(`users/${user.id}`, 'PATCH', { active: !user.active }),
+      user.active ? `${user.name} gesperrt.` : `${user.name} entsperrt.`);
+  };
+
+  return (
+    <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+      {mode === 'management' ? (
+        <>
+          <TextField label="Name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          <Select label="Rolle" value={role} onValueChange={setRole} options={ROLE_OPTIONS} disabled={own}
+            hint={own ? 'Die eigene Rolle kann nicht geändert werden.' : undefined} />
+        </>
+      ) : (
+        <>
+          <TextField label="Name" value={user.name} readOnly disabled />
+          <TextField label="Rolle" value={ROLE[user.role]} readOnly disabled />
+        </>
+      )}
+      {own && <TextField label="E-Mail" value={user.email} readOnly disabled className="sm:col-span-2" />}
+      <TextField label="Telefon" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" placeholder="015-433-6060" />
+      <TextField label="IBAN" inputMode="numeric" value={iban} error={ibanError} hint="5 oder 6 Ziffern"
+        onChange={(e) => { setIban(e.target.value); setIbanError(''); }} autoComplete="off" />
+      <div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
+        {mode === 'management' && !own && (
+          <Button type="button" variant={user.active ? 'danger' : 'outline'} disabled={lock.busy} onClick={toggle}>
+            {user.active ? 'Sperren' : 'Entsperren'}
+          </Button>
+        )}
+        <Button type="submit" disabled={busy || !changed || (mode === 'management' && !name.trim())}>Speichern</Button>
+      </div>
+    </form>
+  );
+}
+
+function FigureTable({ week, total, pickups }: { week: Figures; total: Figures; pickups: boolean }) {
+  const rows: [string, (f: Figures) => string | number][] = [
+    ['Verkäufe', (f) => f.sales],
+    ['Umsatz', (f) => money(f.revenue)],
+    ['Ausgezahlt', (f) => money(f.paidOut)],
+    ['Merkliste-Kontakte', (f) => f.contacts],
+    ['Merkliste-Einträge', (f) => f.wishes],
+    ...(pickups ? [['Abholungen am Hafen', (f: Figures) => f.pickups] as [string, (f: Figures) => number]] : []),
+  ];
+  return (
+    <table className={`${table} mt-2`}>
+      <thead>
+        <tr>
+          <th className={th}><span className="sr-only">Kennzahl</span></th>
+          <th className={`${th} text-right`}>Diese Woche</th>
+          <th className={`${th} text-right`}>Gesamt</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, value]) => (
+          <tr key={label}>
+            <td className={`${td} text-white/60`}>{label}</td>
+            <td className={`${td} text-right tabular-nums`}>{value(week)}</td>
+            <td className={`${td} text-right tabular-nums`}>{value(total)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+type AreaFilter = 'all' | ActivityArea;
+const AREA_OPTIONS = [
+  { value: 'all' as AreaFilter, label: 'Alle' },
+  ...ACTIVITY_AREAS.map((a) => ({ value: a as AreaFilter, label: AREA_LABEL[a] })),
+];
+
+/** "Aktivitäten": the first page comes with the profile; a filter loads its own first page. */
+function Timeline({ userId, first }: { userId: number; first: Activity[] }) {
+  const [area, setArea] = useState<AreaFilter>('all');
+  return (
+    <section>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <h2 className="font-display text-2xl">Aktivitäten</h2>
+        <Segmented label="Bereich" value={area} onValueChange={setArea} options={AREA_OPTIONS} />
+      </div>
+      {area === 'all'
+        ? <Pages key={`all|${first[0]?.id ?? 0}|${first.length}`} userId={userId} area="all" first={first} />
+        // Keyed on the area, so a filter never shows the previous area's data or cursor.
+        : <Filtered key={area} userId={userId} area={area} />}
+    </section>
+  );
+}
+
+function Filtered({ userId, area }: { userId: number; area: ActivityArea }) {
+  const { data, error } = useApi<Activity[]>(`users/${userId}/activities?area=${area}`);
+  if (error) return <ErrorState text={error} />;
+  if (!data) return <Loading />;
+  // Keyed on the first page, so loaded pages start over when it reloads.
+  return <Pages key={`${area}|${data[0]?.id ?? 0}|${data.length}`} userId={userId} area={area} first={data} />;
+}
+
+function Pages({ userId, area, first }: { userId: number; area: AreaFilter; first: Activity[] }) {
+  const [more, setMore] = useState<Activity[]>([]);
+  const [last, setLast] = useState(first.length);
+  const [busy, setBusy] = useState(false);
+  const entries = [...first, ...more];
+
+  const loadMore = async () => {
+    const before = entries[entries.length - 1]?.id;
+    if (busy || before === undefined) return;
+    setBusy(true);
+    try {
+      const page = await api<Activity[]>(`users/${userId}/activities?before=${before}${area === 'all' ? '' : `&area=${area}`}`);
+      setMore((m) => [...m, ...page]);
+      setLast(page.length);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (entries.length === 0) return <Empty text="Noch keine Aktivitäten." />;
+  return (
+    <>
+      <ul className={`${panel} divide-y divide-white/[0.06]`}>
+        {entries.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
+            <span className="w-24 shrink-0 tabular-nums text-white/45">{activityTime(a.at)}</span>
+            <span className="min-w-0 flex-1 text-white/80">
+              {a.link ? <Link to={a.link} className="hover:text-gold hover:underline underline-offset-4">{a.text}</Link> : a.text}
+            </span>
+            <span className="text-xs text-white/35">{AREA_LABEL[a.area]}</span>
+          </li>
+        ))}
+      </ul>
+      {last >= PAGE_SIZE && (
+        <div className="mt-3 flex justify-center">
+          <Button variant="outline" disabled={busy} onClick={loadMore}>Mehr laden</Button>
+        </div>
+      )}
+    </>
+  );
+}
