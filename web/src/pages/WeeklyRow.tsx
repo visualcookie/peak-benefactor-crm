@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { unitOnly } from '../../../src/domain/rules.ts';
+import { orderOnly, unitOnly } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar } from '../lib/api.ts';
 import { CATEGORY, money } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
@@ -18,7 +18,7 @@ const thumb = 'h-11 w-16 shrink-0 overflow-hidden rounded-[3px] border border-wh
  */
 export function AvailableRow({ car }: { car: CatalogCar }) {
   const { act, busy } = useAct();
-  const only = unitOnly(car.category);
+  const only = unitOnly(car.category, car.van);
   const noUnit = only && car.units.length === 0;
   const range = only ? unitPriceRange(car) : null;
   return (
@@ -54,7 +54,9 @@ export function AvailableRow({ car }: { car: CatalogCar }) {
  * A Sondermodell or Börse car has no quota and no restock: it shows its free units.
  */
 export function ChosenRow({ car }: { car: CatalogCar }) {
-  const only = unitOnly(car.category);
+  const only = unitOnly(car.category, car.van);
+  /** A van is ordered without quota, in the week or not. */
+  const order = orderOnly(car.category, car.van);
   const { act, busy } = useAct();
   const confirm = useConfirm();
   const [quota, setQuota] = useState<number | null>(car.quota);
@@ -103,7 +105,9 @@ export function ChosenRow({ car }: { car: CatalogCar }) {
         <p className="truncate text-sm text-white">{car.name}</p>
         <p className="truncate text-xs text-white/45">{car.maker}</p>
         <p className="mt-1">
-          {only ? (
+          {order ? (
+            <span className="text-xs text-white/60">Van · auf Bestellung, ohne Kontingent und Restock</span>
+          ) : only ? (
             car.units.length > 0 ? (
               <span className="text-xs text-white/60">{CATEGORY[car.category]} · ohne Kontingent und Restock</span>
             ) : (
@@ -118,7 +122,7 @@ export function ChosenRow({ car }: { car: CatalogCar }) {
           )}
         </p>
       </div>
-      {only ? (
+      {order ? null : only ? (
         <span className="w-24 text-right text-sm tabular-nums text-white/80">{car.units.length} frei</span>
       ) : (
         <div className="flex items-end gap-2">

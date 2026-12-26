@@ -10,6 +10,7 @@ import {
   discountedPrice,
   EXCEPTION_REASON_MAX,
   EXCEPTION_REASON_MISSING,
+  orderOnly,
   unitOnly,
 } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit, useApi } from '../lib/api.ts';
@@ -97,13 +98,17 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const { act, busy } = useAct();
 
   /** Sondermodell or Börse: only a unit can be sold, each at its own VK. */
-  const only = unitOnly(car.category);
+  const only = unitOnly(car.category, car.van);
+  /** A van: only ordered (never a unit), put on hold instead of reserved. */
+  const order = orderOnly(car.category, car.van);
   const range = only ? unitPriceRange(car) : null;
-  const picked = car.units.find((u) => u.id === unitId);
+  /** The units that can be sold here: none for a van. */
+  const units = order ? [] : car.units;
+  const picked = units.find((u) => u.id === unitId);
   const [unit, setUnit] = useState<string>(
-    picked ? String(picked.id) : only && car.units.length > 0 ? String(car.units[0].id) : NEW,
+    picked ? String(picked.id) : only && units.length > 0 ? String(units[0].id) : NEW,
   );
-  const unitById = (value: string) => car.units.find((u) => String(u.id) === value);
+  const unitById = (value: string) => units.find((u) => String(u.id) === value);
   /** The price the sale starts from, also the base of the discount rule. A unit sells at its own VK. */
   // A restock adds its share to the business price as well (the list price already has it).
   const basePrice = (b: boolean, u: ShowroomUnit | undefined) =>
@@ -114,9 +119,11 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
         : car.listPrice;
   /** A Gewerbepreis can be chosen (Börse cars have none). */
   const hasBusinessPrice = car.businessPrice !== null && car.category !== 'exchange';
-  /** Nur Gewerbe (the car, or a unit "mit Panel"): Gewerbe is preselected, Privat is an exception with a Grund. */
-  const onlyBusiness = (u: ShowroomUnit | undefined) => businessOnly(car, u);
-  const startsBusiness = hasBusinessPrice && onlyBusiness(unitById(unit));
+  /** A van ordered "mit Panel" (cars with panelOption): Nur Gewerbe. */
+  const [withPanel, setWithPanel] = useState(false);
+  /** Nur Gewerbe (the car, or a panel sale): Gewerbe is preselected, Privat is an exception with a Grund. */
+  const onlyBusiness = businessOnly(car, withPanel);
+  const startsBusiness = hasBusinessPrice && onlyBusiness;
   const [business, setBusiness] = useState(startsBusiness);
   /**
    * A van (or a Nur-Gewerbe car) has two prices: VK Woche for private customers, VK Gewerbe for a business.
@@ -155,16 +162,17 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const chooseUnit = (value: string) => {
     setUnit(value);
     setErrors((x) => ({ ...x, plate: undefined }));
-    // Moving to a Nur-Gewerbe unit ("mit Panel") preselects Gewerbe, also over an earlier Privat. Privat
-    // picked as the exception on a Nur-Gewerbe sale already stays.
-    const toBusiness =
-      hasBusinessPrice && !business && onlyBusiness(unitById(value)) && (!kindChosen || !onlyBusiness(chosen));
-    if (toBusiness) {
+    rebase(basePrice(business, unitById(value)));
+  };
+  const choosePanel = (on: boolean) => {
+    setWithPanel(on);
+    // Ticking "mit Panel" makes the sale Nur Gewerbe: Gewerbe is preselected, also over an earlier Privat.
+    // A car that is Nur Gewerbe anyway keeps what was picked.
+    if (on && hasBusinessPrice && !business && car.saleTo !== 'business') {
       setKindChosen(true);
-      setBusiness(true);
       setErrors((x) => ({ ...x, kind: undefined }));
+      chooseBusiness(true);
     }
-    rebase(basePrice(business || toBusiness, unitById(value)));
   };
   const chooseBusiness = (on: boolean) => {
     setBusiness(on);
@@ -180,25 +188,30 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   /** Units added before the Kennzeichen was asked for have none yet: then it is entered here, as before. */
   const asksPlate = sellsUnit && !chosen.plate;
   const discounted = price !== null && price <= base * (1 - DISCOUNT_APPROVAL_FROM);
-  /** Privat for a Nur-Gewerbe car (or panel unit): an exception that needs a Grund and the Leitung's approval. */
-  const exception = onlyBusiness(chosen) && !business && (kindChosen || !asksKind);
+  /** Privat for a Nur-Gewerbe car (or panel sale): an exception that needs a Grund and the Leitung's approval. */
+  const exception = onlyBusiness && !business && (kindChosen || !asksKind);
   // A unit sale needs no approval in the system (agreed in RP or the SMS group); only the discount rule
   // and the Privat exception ask.
   const needsApproval = !management && (discounted || exception);
-  /** Paid now, or reserved for 48 h. A sale that needs approval is always a reservation. */
-  const [payment, setPayment] = useState<'paid' | 'reserved'>('paid');
-  const reserved = needsApproval || payment === 'reserved';
+  /**
+   * Paid now, or reserved for 48 h. A sale that needs approval is always a reservation. A van is always paid at
+   * the sale: the API puts it on hold while the Freigabe is pending.
+   */
+  const [payment, setPayment] = useState<'paid' | 'later'>('paid');
+  const later = !order && (needsApproval || payment === 'later');
   /** A showroom unit is already in our garage; anything else still has to be ordered. */
-  const status: SaleStatus = reserved ? 'reserved' : sellsUnit ? 'dealer' : 'paid';
+  const status: SaleStatus = later ? 'reserved' : sellsUnit ? 'dealer' : 'paid';
   const newOrderHint = only
     ? ''
-    : !car.inWeek && car.units.length === 0
-      ? 'Auf Anfrage: Bestellung außerhalb des Wochensortiments.'
-      : car.restock
-        ? `Restock: Kontingent erschöpft · inkl. ${money(car.restockShare)} Restock-Anteil.`
-        : !orderable(car)
-          ? 'Lagerfahrzeug: Bestellung ohne Kontingent.'
-          : '';
+    : order
+      ? 'Van: Bestellung ohne Kontingent, die Leitung bestellt alle 2 Tage.'
+      : !car.inWeek && car.units.length === 0
+        ? 'Auf Anfrage: Bestellung außerhalb des Wochensortiments.'
+        : car.restock
+          ? `Restock: Kontingent erschöpft · inkl. ${money(car.restockShare)} Restock-Anteil.`
+          : !orderable(car)
+            ? 'Lagerfahrzeug: Bestellung ohne Kontingent.'
+            : '';
 
   const licenceField = () => (
     <>
@@ -244,6 +257,7 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
         businessPrice: business || undefined,
         licenceShown: business ? licenceShown : undefined,
         exceptionReason: exception ? exceptionReason.trim() : undefined,
+        panel: withPanel || undefined,
       });
       saleId = result.id;
       toast.success(
@@ -270,13 +284,13 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
       </div>
       {car.note && <p className={`${panel} whitespace-pre-line px-3.5 py-2.5 text-sm text-white/75`}>{car.note}</p>}
 
-      {only && car.units.length === 1 && (
+      {only && units.length === 1 && (
         <div className={`${panel} flex flex-col gap-1.5 px-3.5 py-3`}>
           <span className={labelClass}>Fahrzeug</span>
           <UnitDetail unit={car.units[0]} />
         </div>
       )}
-      {!only && car.units.length === 1 && (
+      {!only && units.length === 1 && (
         <div className={`${panel} flex flex-col gap-1.5 px-3.5 py-3`}>
           <Checkbox checked={sellsUnit} onCheckedChange={(c) => chooseUnit(c ? String(car.units[0].id) : NEW)}>
             Aussteller verkaufen
@@ -286,11 +300,19 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
           </div>
         </div>
       )}
-      {car.units.length > 1 && (
+      {units.length > 1 && (
         <UnitChoice car={car} value={unit} onValueChange={chooseUnit} newHint={newOrderHint} withNew={!only} />
       )}
       {errors.unit && <p className="text-xs text-red-300">{errors.unit}</p>}
-      {car.units.length <= 1 && newOrderHint && !sellsUnit && <p className="text-xs text-white/45">{newOrderHint}</p>}
+      {units.length <= 1 && newOrderHint && !sellsUnit && <p className="text-xs text-white/45">{newOrderHint}</p>}
+
+      {car.panelOption && order && (
+        <div className={`${panel} flex flex-col gap-1.5 px-3.5 py-3`}>
+          <Checkbox checked={withPanel} onCheckedChange={choosePanel} name="panel">
+            mit Panel <span className="text-white/45">(nur Gewerbe)</span>
+          </Checkbox>
+        </div>
+      )}
 
       {asksKind && car.businessPrice !== null ? (
         <div className="flex flex-col gap-2">
@@ -302,7 +324,7 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
             options={[
               {
                 value: 'private',
-                title: onlyBusiness(chosen) ? 'Privat (Ausnahme)' : 'Privat',
+                title: onlyBusiness ? 'Privat (Ausnahme)' : 'Privat',
                 detail: `VK Woche · ${money(basePrice(false, chosen))}`,
               },
               { value: 'business', title: 'Gewerbe', detail: `VK Gewerbe · ${money(basePrice(true, chosen))}` },
@@ -331,7 +353,7 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
       {exception && (
         <div className="flex flex-col gap-2 rounded-[4px] border border-gold/30 bg-gold/10 px-3.5 py-2.5">
           <p className="text-sm text-gold">
-            {chosen?.panel && car.saleTo !== 'business' ? 'Mit Panel: nur für Gewerbe.' : 'Nur für Gewerbe.'} Privat ist
+            {withPanel && car.saleTo !== 'business' ? 'Mit Panel: nur für Gewerbe.' : 'Nur für Gewerbe.'} Privat ist
             eine Ausnahme und braucht die Freigabe der Leitung.
           </p>
           <TextArea
@@ -399,14 +421,15 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
           />
         )}
       </div>
-      <PaymentChoice value={reserved ? 'reserved' : 'paid'} onValueChange={setPayment} forced={needsApproval} />
+      {!order && <PaymentChoice value={later ? 'later' : 'paid'} onValueChange={setPayment} forced={needsApproval} />}
       <TextArea label="Notiz" name="note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
 
       {needsApproval && (
         <p className="rounded-[4px] border border-gold/30 bg-gold/10 px-3.5 py-2.5 text-sm text-gold">
-          {[discounted && 'Rabatt ab 10 %', exception && 'Privat trotz „Nur Gewerbe“'].filter(Boolean).join(' und ')}:
-          das Fahrzeug wird reserviert und wartet auf Freigabe der Leitung. Danach den Kunden kontaktieren und die
-          Zahlung erhalten.
+          {[discounted && 'Rabatt ab 10 %', exception && 'Privat trotz „Nur Gewerbe“'].filter(Boolean).join(' und ')}:{' '}
+          {order
+            ? 'Wartet auf Freigabe: der Van ist so lange zurückgestellt. Wird sie abgelehnt, bekommt der Kunde sein Geld zurück.'
+            : 'das Fahrzeug wird reserviert und wartet auf Freigabe der Leitung. Danach den Kunden kontaktieren und die Zahlung erhalten.'}
         </p>
       )}
 
@@ -493,14 +516,14 @@ function UnitChoice({
   );
 }
 
-/** Paid now or reserved for 48 h. A sale that needs approval can only be reserved. */
+/** Paid now or reserved for 48 h (not for vans: they are paid at the sale). A sale that needs approval can only be reserved. */
 function PaymentChoice({
   value,
   onValueChange,
   forced,
 }: {
-  value: 'paid' | 'reserved';
-  onValueChange: (v: 'paid' | 'reserved') => void;
+  value: 'paid' | 'later';
+  onValueChange: (v: 'paid' | 'later') => void;
   forced: boolean;
 }) {
   return (
@@ -517,7 +540,7 @@ function PaymentChoice({
           disabled: forced,
         },
         {
-          value: 'reserved',
+          value: 'later',
           title: 'Reservieren · 48 h',
           detail: forced ? 'Wartet auf Freigabe, danach Zahlung' : 'Zahlung später · verlängern nur durch die Leitung',
         },

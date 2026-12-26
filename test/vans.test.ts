@@ -57,3 +57,52 @@ test('migration 0018 flags the Benefactor vans and nothing else', async () => {
     [8, 0],
   ]);
 });
+
+test('migrations 0021/0022: the Läufer can be ordered mit Panel, a panel unit moves to its sale', async () => {
+  const db = drizzle(`file:${join(dir, 'panel.db').replaceAll('\\', '/')}`);
+  clients.push(db.$client);
+  // Everything before 0021: showroom units still have their panel flag.
+  const upTo = join(dir, 'drizzle-0020');
+  cpSync(resolve('drizzle'), upTo, { recursive: true });
+  const path = join(upTo, 'meta', '_journal.json');
+  const j = JSON.parse(readFileSync(path, 'utf8'));
+  const dropped = j.entries.filter((e: { tag: string }) => e.tag >= '0021').map((e: { tag: string }) => e.tag);
+  j.entries = j.entries.filter((e: { tag: string }) => e.tag < '0021');
+  writeFileSync(path, JSON.stringify(j));
+  for (const tag of dropped) rmSync(join(upTo, `${tag}.sql`));
+  await migrate(db, { migrationsFolder: upTo });
+  await db.$client.executeMultiple(`
+    INSERT INTO users (id, email, name, role) VALUES (1, 'a@example.test', 'A', 'sales');
+    INSERT INTO cars (id, name, maker, klass, category, cost_price, van) VALUES
+      (1, 'Läufer', 'Benefactor', 'Van', 'special', 1, 1),
+      (2, 'Laufer Lang', 'benefactor', 'Van', 'special', 1, 1),
+      (3, 'Jogger Passenger', 'Benefactor', 'Van', 'special', 1, 1),
+      (4, 'Imperial', 'Benefactor', 'Van', 'special', 1, 1);
+    INSERT INTO showroom_units (id, car_id, cost_price, bought_at, panel) VALUES (1, 4, 1, '2026-01-01', 1), (2, 3, 1, '2026-01-01', 0);
+    INSERT INTO sales (id, seller_id, car_id, showroom_unit_id, customer_name, sale_price, cost_price, list_price, status,
+      approval, week_start, from_quota, created_at) VALUES
+      (1, 1, 4, 1, 'K', 1, 1, 1, 'paid', 'none', '2026-01-01', 0, '2026-01-01'),
+      (2, 1, 3, 2, 'K', 1, 1, 1, 'paid', 'none', '2026-01-01', 0, '2026-01-01');
+  `);
+  await migrate(db, { migrationsFolder: resolve('drizzle') });
+  const cars = (await db.$client.execute('SELECT id, panel_option FROM cars ORDER BY id')).rows;
+  assert.deepEqual(
+    cars.map((r) => [Number(r.id), Number(r.panel_option)]),
+    [
+      [1, 1],
+      [2, 1],
+      [3, 0],
+      [4, 1],
+    ],
+  );
+  const sales = (await db.$client.execute('SELECT id, panel FROM sales ORDER BY id')).rows;
+  assert.deepEqual(
+    sales.map((r) => [Number(r.id), Number(r.panel)]),
+    [
+      [1, 1],
+      [2, 0],
+    ],
+  );
+  const columns = (await db.$client.execute('PRAGMA table_info(showroom_units)')).rows.map((r) => r.name);
+  assert.ok(!columns.includes('panel'));
+});

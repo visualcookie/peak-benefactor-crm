@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { TUNINGS, unitOnly, weekPrice, type Tuning } from '../../../src/domain/rules.ts';
 import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { money, TUNING } from '../lib/format.ts';
-import { Checkbox } from '../ui/display.tsx';
 import { NumberField, Select, TextField } from '../ui/fields.tsx';
 
 /** A Sondermodell or Börse car without a free unit: it cannot be sold (no restock, no order). */
-export const soldOut = (car: CatalogCar) => unitOnly(car.category) && car.units.length === 0;
+export const soldOut = (car: CatalogCar) => unitOnly(car.category, car.van) && car.units.length === 0;
 
 /** The lowest VK of the car's free units, and whether the units differ in price ("ab"). */
 export function unitPriceRange(car: CatalogCar): { from: number; varies: boolean } | null {
@@ -39,7 +38,7 @@ export function AnkaufTag() {
   );
 }
 
-/** A van unit "mit Panel" (sold Nur Gewerbe); shaped like the Ankauf tag. */
+/** A van sale "mit Panel" (Nur Gewerbe); shaped like the Ankauf tag. */
 export function PanelTag() {
   return (
     <span className="rounded-full border border-gold/35 px-1.5 text-[10px] uppercase tracking-wider text-gold/85">
@@ -48,14 +47,13 @@ export function PanelTag() {
   );
 }
 
-/** Kennzeichen, Tuningstand and the Ankauf and Panel tags of a unit, in one line. */
+/** Kennzeichen, Tuningstand and the Ankauf tag of a unit, in one line. */
 export function UnitTags({ unit }: { unit: ShowroomUnit }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <PlateTag plate={unit.plate} />
       <span className="text-xs text-white/60">{TUNING[unit.tuning]}</span>
       {unit.usedPurchase && <AnkaufTag />}
-      {unit.panel && <PanelTag />}
     </span>
   );
 }
@@ -139,8 +137,6 @@ export interface UnitDraft {
   plate: string;
   tuning: Tuning;
   usedPurchase: boolean;
-  /** Vans only: the unit has the panel (sold Nur Gewerbe). */
-  panel: boolean;
   /** Börse only: the unit's own margin in percent as typed (22.5). */
   margin: number | null;
 }
@@ -169,12 +165,11 @@ export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
   tuning: d.tuning,
   margin: exchange ? Math.round(d.margin! * 10) : undefined,
   usedPurchase: d.usedPurchase,
-  panel: d.panel,
 });
 
 /**
  * EK (Börse: Startgebot), Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
- * other units show the VK `preview` the model's rules give. Vans add the "mit Panel" checkbox.
+ * other units show the VK `preview` the model's rules give.
  */
 export function UnitFields({
   draft,
@@ -185,7 +180,6 @@ export function UnitFields({
   previewHint,
   costLabel,
   costHint,
-  van = false,
 }: {
   draft: UnitDraft;
   set: <K extends keyof UnitDraft>(key: K, value: UnitDraft[K]) => void;
@@ -195,8 +189,6 @@ export function UnitFields({
   previewHint?: string;
   costLabel: string;
   costHint?: string;
-  /** The car is a van: the unit may come "mit Panel". */
-  van?: boolean;
 }) {
   return (
     <>
@@ -243,11 +235,6 @@ export function UnitFields({
           error={errors.margin}
           onMarginChange={(m) => set('margin', m)}
         />
-      )}
-      {van && (
-        <Checkbox checked={draft.panel} onCheckedChange={(c) => set('panel', c)} name="panel">
-          mit Panel <span className="text-white/45">(nur Gewerbe, Privat nur als Ausnahme)</span>
-        </Checkbox>
       )}
     </>
   );

@@ -30,8 +30,10 @@ class SaleDto {
   @IsIn(SALE_STATUSES) status: SaleStatus;
   @IsOptional() @IsBoolean() businessPrice?: boolean;
   @IsOptional() @IsBoolean() licenceShown?: boolean;
-  /** Required when a Nur-Gewerbe car (or panel unit) goes to a private customer: the sale then needs approval. */
+  /** Required when a Nur-Gewerbe car (or panel sale) goes to a private customer: the sale then needs approval. */
   @IsOptional() @IsString() @MaxLength(EXCEPTION_REASON_MAX) exceptionReason?: string;
+  /** A van ordered "mit Panel" (cars with panelOption only); Nur Gewerbe. */
+  @IsOptional() @IsBoolean() panel?: boolean;
 }
 class StatusDto {
   @IsIn(SALE_STATUSES) status: SaleStatus;

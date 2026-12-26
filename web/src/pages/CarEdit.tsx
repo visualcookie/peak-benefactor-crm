@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import {
   catalogPrice,
   DEFAULT_CATALOG_MARKUP,
+  orderOnly,
   SALE_TO,
   SALE_TO_LABEL,
   type SaleTo,
@@ -22,7 +23,7 @@ import {
 import { costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
-import { Badge, CarImage, ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
+import { Badge, CarImage, Checkbox, ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
 import { NumberField, Select, TextArea, TextField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { AddIcon, CheckIcon, DeleteIcon, ImageUploadIcon, ShowroomIcon } from '../ui/icons.ts';
@@ -41,6 +42,8 @@ interface Form {
   van: boolean;
   /** Verkauf an: stored for any car, edited for vans. */
   saleTo: SaleTo;
+  /** Vans only: can be ordered "mit Panel" (a panel sale is Nur Gewerbe). */
+  panelOption: boolean;
   /** The name to spawn the car with in the game. */
   spawnName: string;
   costPrice: number | null;
@@ -58,6 +61,7 @@ const EMPTY: Form = {
   category: 'core',
   van: false,
   saleTo: 'all',
+  panelOption: false,
   spawnName: '',
   costPrice: null,
   margin: 0,
@@ -77,6 +81,7 @@ const fromCar = (car: CatalogCar): Form => ({
   category: car.category,
   van: car.van,
   saleTo: car.saleTo,
+  panelOption: car.panelOption,
   spawnName: car.spawnName ?? '',
   costPrice: car.costPrice ?? null,
   margin: car.margin === undefined ? null : car.margin / 10,
@@ -152,6 +157,7 @@ export function CarEdit() {
       category: form.category,
       van: form.van,
       saleTo: form.saleTo,
+      panelOption: orderOnly(form.category, form.van) && form.panelOption,
       spawnName: form.spawnName.trim(),
       costPrice: Math.round(form.costPrice!),
       margin: Math.round(form.margin! * 10),
@@ -247,7 +253,9 @@ export function CarEdit() {
   const liveWeek =
     form.costPrice !== null && form.margin !== null ? weekPrice(Math.round(cost), Math.round(form.margin * 10)) : null;
   const liveCatalog = form.costPrice !== null ? catalogPrice(Math.round(cost), form.category, markup) : null;
-  const only = unitOnly(form.category);
+  const only = unitOnly(form.category, form.van);
+  /** A van: only ever ordered (no quota, no showroom units), at VK Woche. */
+  const order = orderOnly(form.category, form.van);
   const exchange = form.category === 'exchange';
   /** Verkauf an matters for the vans (a Börse car has no Gewerbepreis); a set value stays visible to change it back. */
   const showSaleTo = (form.van && !exchange) || form.saleTo !== 'all';
@@ -313,7 +321,9 @@ export function CarEdit() {
                     hint={
                       only
                         ? 'Nur als Aussteller verkaufbar: kein Kontingent, kein Restock, keine Bestellung.'
-                        : undefined
+                        : order
+                          ? 'Van: nur auf Bestellung, ohne Kontingent, auch außerhalb der Woche. Keine Aussteller.'
+                          : undefined
                     }
                   />
                   <Switch checked={form.van} onCheckedChange={(c) => set('van', c)}>
@@ -322,10 +332,24 @@ export function CarEdit() {
                       <span className="block text-[11px] text-white/40">
                         {exchange
                           ? 'Börsenfahrzeuge bleiben für Verkäufer „Börse“.'
-                          : 'Verkäufer sehen das Fahrzeug in der Gruppe „Van“.'}
+                          : 'Verkäufer sehen das Fahrzeug in der Gruppe „Van“. Nur auf Bestellung.'}
                       </span>
                     </span>
                   </Switch>
+                  {order && (
+                    <Checkbox
+                      checked={form.panelOption}
+                      onCheckedChange={(c) => set('panelOption', c)}
+                      name="panelOption"
+                    >
+                      <span>
+                        Mit Panel bestellbar
+                        <span className="block text-[11px] text-white/40">
+                          Ein Verkauf mit Panel ist nur für Gewerbe.
+                        </span>
+                      </span>
+                    </Checkbox>
+                  )}
                 </div>
                 <TextField
                   label="Spawnname"
@@ -404,14 +428,14 @@ export function CarEdit() {
                   <div className="text-[11px] text-white/40">
                     {form.category === 'exchange'
                       ? 'Richtwert. Jedes Börsenfahrzeug hat eigenes Startgebot und eigene Marge.'
-                      : form.category === 'special'
+                      : form.category === 'special' && !order
                         ? 'Richtwert. Jeder Aussteller: eigener EK + diese Marge.'
                         : 'EK + Marge, aufgerundet auf 1.000 $'}
                   </div>
                 </div>
-                {only ? (
+                {only || order ? (
                   <p className="rounded-[3px] border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/75">
-                    Nur als Aussteller verkaufbar
+                    {only ? 'Nur als Aussteller verkaufbar' : 'Nur auf Bestellung, zum VK Woche'}
                   </p>
                 ) : (
                   <div>
@@ -456,7 +480,8 @@ export function CarEdit() {
         {car && (
           <div className="flex flex-col gap-6">
             <PictureArea car={car} />
-            <ShowroomUnits car={car} />
+            {/* Vans are only ordered: no units to add (old ones can still be removed). */}
+            {(!orderOnly(car.category, car.van) || car.units.length > 0) && <ShowroomUnits car={car} />}
           </div>
         )}
       </div>

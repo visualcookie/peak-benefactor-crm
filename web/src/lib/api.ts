@@ -171,8 +171,6 @@ export interface ShowroomUnit {
   tuning: Tuning;
   margin: number | null;
   usedPurchase: boolean;
-  /** A van "mit Panel": sold Nur Gewerbe, like a car with saleTo 'business'. */
-  panel: boolean;
   listPrice: number;
   removable?: boolean;
 }
@@ -188,6 +186,8 @@ export interface CatalogCar {
   van: boolean;
   /** Verkauf an: 'all' Privat + Gewerbe, 'business' Nur Gewerbe (Privat only as an approved exception). */
   saleTo: SaleTo;
+  /** Vans: can be ordered "mit Panel" (a panel sale is Nur Gewerbe). */
+  panelOption: boolean;
   /** The name to spawn the car with in the game ('' when unknown). */
   spawnName: string;
   costPrice: number;
@@ -230,6 +230,10 @@ export interface Sale {
   fromQuota: boolean;
   restock: boolean;
   catalogOrder: boolean;
+  /** A van ordered "mit Panel" (Nur Gewerbe). */
+  panel: boolean;
+  /** The car is a van: put on hold (Zurückgestellt) instead of reserved, ordered by management. */
+  orderOnly: boolean;
   /** False for imported sales: their Rabatt is unknown and left out of the average Rabatt. */
   discountKnown: boolean;
   createdAt: string;
@@ -237,6 +241,8 @@ export interface Sale {
   /** Deadline of a reservation; reservationExpired once it has passed while still reserved. */
   reservedUntil: string | null;
   reservationExpired: boolean;
+  /** When the customer paid; null while unpaid and for older sales. A van's delivery date counts from it. */
+  paidAt: string | null;
   /** Management only: who brought the car from the port to the dealership. */
   pickedUpBy?: number | null;
   pickedUpByName?: string | null;
@@ -274,6 +280,8 @@ export interface Customer {
   createdAt: string;
   purchases: number;
   reserved: number;
+  /** Van sales on hold (Zurückgestellt), not rejected. */
+  onHold: number;
   revenue: number;
   profit: number;
   /** Average Rabatt in percent (one decimal) over purchases with a known Rabatt; null without any. */

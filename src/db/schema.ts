@@ -3,6 +3,7 @@ import {
   ACTIVITY_AREAS,
   CONTACT_CHANNELS,
   CONTACT_OUTCOMES,
+  SALE_STATUSES,
   SALE_TO,
   TUNINGS,
   WISH_STATUSES,
@@ -72,6 +73,8 @@ export const cars = sqliteTable('cars', {
   van: integer('van', { mode: 'boolean' }).notNull().default(false),
   /** Who may buy it: 'all' (Privat + Gewerbe) or 'business' (Nur Gewerbe; Privat only as an approved exception). */
   saleTo: text('sale_to', { enum: SALE_TO }).notNull().default('all'),
+  /** Vans: can be ordered "mit Panel"; a panel sale is Nur Gewerbe (sales.panel). */
+  panelOption: integer('panel_option', { mode: 'boolean' }).notNull().default(false),
   // File name in IMAGES_DIR/cars, null = no picture.
   image: text('image'),
   /** Removed from the list (ISO). The row stays so that sales keep their car; null = in the list. */
@@ -133,8 +136,6 @@ export const showroomUnits = sqliteTable('showroom_units', {
   margin: integer('margin'),
   // Bought second-hand (Ankauf).
   usedPurchase: integer('used_purchase', { mode: 'boolean' }).notNull().default(false),
-  /** A van "mit Panel": sold like a 'business' car (Nur Gewerbe). */
-  panel: integer('panel', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** A customer. The name identifies them (on the server a character name is unique); nameKey is it trimmed and lower-case. */
@@ -167,7 +168,7 @@ export const sales = sqliteTable('sales', {
   salePrice: integer('sale_price').notNull(),
   costPrice: integer('cost_price').notNull(),
   listPrice: integer('list_price').notNull(),
-  status: text('status', { enum: ['reserved', 'paid', 'ordered', 'port', 'dealer', 'delivered'] }).notNull(), // SALE_STATUSES in rules.ts
+  status: text('status', { enum: SALE_STATUSES }).notNull(),
   approval: text('approval', { enum: ['none', 'pending', 'approved', 'rejected'] }).notNull(),
   approvalReason: text('approval_reason').notNull().default(''),
   weekStart: text('week_start').notNull(),
@@ -176,6 +177,8 @@ export const sales = sqliteTable('sales', {
   restock: integer('restock', { mode: 'boolean' }).notNull().default(false),
   /** Ordered from the catalogue (car outside the week, no showroom unit): delivery takes 7 days. */
   catalogOrder: integer('catalog_order', { mode: 'boolean' }).notNull().default(false),
+  /** A van ordered "mit Panel" (only for cars with panelOption): Nur Gewerbe. */
+  panel: integer('panel', { mode: 'boolean' }).notNull().default(false),
   createdAt: text('created_at').notNull(),
   /** False for imported sales: the sheet has no list price, so their Rabatt is unknown (not 0 %). */
   discountKnown: integer('discount_known', { mode: 'boolean' }).notNull().default(true),
@@ -185,6 +188,9 @@ export const sales = sqliteTable('sales', {
   pickedUpAt: text('picked_up_at'),
   /** Deadline of a reservation (ISO). Kept after payment; only matters while status is reserved. */
   reservedUntil: text('reserved_until'),
+  /** When the customer paid (ISO): at the sale, or when a reservation / van on hold moved to paid. Null while unpaid
+   * and for sales from before it was recorded. A van's delivery date counts from it. */
+  paidAt: text('paid_at'),
 });
 
 /** A client's wish list entry (Merkliste), one per customer. Its cars are in wish_cars. */

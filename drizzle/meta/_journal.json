@@ -148,6 +148,34 @@
       "when": 1798234807664,
       "tag": "0020_sale_to",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798235892064,
+      "tag": "0021_van_panel",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1798235903421,
+      "tag": "0022_laeufer_panel",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1798236716144,
+      "tag": "0023_paid_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798237503742,
+      "tag": "0024_vans_no_catalog",
+      "breakpoints": true
     }
   ]
 }

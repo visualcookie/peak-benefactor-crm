@@ -5,7 +5,7 @@ import { ActivityService } from '../activity/activity.service.js';
 import { Database } from '../db/database.js';
 import { isUniqueViolation } from '../db/errors.js';
 import { customers, sales, wishCars, wishContacts, wishes } from '../db/schema.js';
-import { discountPercent, formatPhone, reservationExpired, wishOpen } from '../domain/rules.js';
+import { discountPercent, formatPhone, reservationExpired, unpaid, wishOpen } from '../domain/rules.js';
 
 /** How a name is compared: "  vera LOYAL " is Vera Loyal. */
 export const nameKey = (name: string) => name.trim().toLowerCase();
@@ -25,15 +25,17 @@ type SaleRow = Pick<
 >;
 
 /**
- * What a customer has bought. A purchase is a sale past "Reserviert" (paid); open reservations are
- * counted on their own, rejected or run-out ones not at all.
+ * What a customer has bought. A purchase is a sale past "Reserviert" or "Zurückgestellt" (paid); open
+ * reservations and vans on hold are counted on their own, rejected or run-out ones not at all.
  */
 export function customerStats(rows: SaleRow[]) {
-  const bought = rows.filter((s) => s.status !== 'reserved');
+  const bought = rows.filter((s) => !unpaid(s.status));
   const discounts = bought.filter((s) => s.discountKnown).map((s) => discountPercent(s.listPrice, s.salePrice));
   return {
     purchases: bought.length,
     reserved: rows.filter((s) => s.status === 'reserved' && s.approval !== 'rejected' && !reservationExpired(s)).length,
+    /** Van sales on hold (Zurückgestellt), not rejected: open like a reservation, but not one. */
+    onHold: rows.filter((s) => s.status === 'onHold' && s.approval !== 'rejected').length,
     revenue: bought.reduce((sum, s) => sum + s.salePrice, 0),
     profit: bought.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
     /** Average Rabatt in percent, one decimal, over purchases with a known Rabatt; null without any. */

@@ -1,4 +1,4 @@
-import { unitOnly } from '../../../src/domain/rules.ts';
+import { orderOnly, unitOnly } from '../../../src/domain/rules.ts';
 import type { CatalogCar } from '../lib/api.ts';
 import { CAR_GROUP, groupOf } from '../lib/carGroups.ts';
 import { money } from '../lib/format.ts';
@@ -12,12 +12,16 @@ export const orderable = (car: CatalogCar) => car.inWeek && car.quotaLeft > 0;
 
 /**
  * What a salesman sees: a week car (with quota left, as a restock, or a sold-out Sondermodell/Börse car),
- * or a car with a free showroom unit.
+ * a car with a free showroom unit, or a van (always ordered).
  */
-export const sellable = (car: CatalogCar) => car.inWeek || car.units.length > 0;
+export const sellable = (car: CatalogCar) => car.inWeek || car.units.length > 0 || orderOnly(car.category, car.van);
 
-/** Not in the week and no showroom unit: only management can order it. Never a Sondermodell or Börse car. */
-export const onRequest = (car: CatalogCar) => !car.inWeek && car.units.length === 0 && !unitOnly(car.category);
+/**
+ * Not in the week and no showroom unit: only management can order it. Never a Sondermodell or Börse car,
+ * never a van (anyone orders a van).
+ */
+export const onRequest = (car: CatalogCar) =>
+  !car.inWeek && car.units.length === 0 && !unitOnly(car.category, car.van) && !orderOnly(car.category, car.van);
 
 /** The car's display group (Sortiment, Van, Sondermodell, Börse) in its colour. Sellers never see the category. */
 export function GroupBadge({ car }: { car: Pick<CatalogCar, 'category' | 'van'> }) {
@@ -28,18 +32,20 @@ export function GroupBadge({ car }: { car: Pick<CatalogCar, 'category' | 'van'> 
 /** The group and availability badges of a car (week state and showroom units); `group={false}` leaves out the group. */
 export function CarBadges({ car, group = true }: { car: CatalogCar; group?: boolean }) {
   const units = car.units.length;
-  const only = unitOnly(car.category);
+  const only = unitOnly(car.category, car.van);
+  // A van has no quota: no week or quota badges.
+  const quota = !only && !orderOnly(car.category, car.van);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {group && <GroupBadge car={car} />}
       {only && car.inWeek && units > 0 && <Badge tone="gold">Woche</Badge>}
-      {!only && car.inWeek && car.quotaLeft > 0 && (
+      {quota && car.inWeek && car.quotaLeft > 0 && (
         <Badge tone="gold">
           Woche · noch {car.quotaLeft}/{car.quota}
         </Badge>
       )}
       {car.restock && <Badge tone="red">Kontingent erschöpft · Restock</Badge>}
-      {!only && car.inWeek && car.quotaLeft === 0 && !car.restock && <Badge>Kontingent erschöpft</Badge>}
+      {quota && car.inWeek && car.quotaLeft === 0 && !car.restock && <Badge>Kontingent erschöpft</Badge>}
       {soldOut(car) && <Badge>Ausverkauft</Badge>}
       {units > 0 && (
         <Badge tone="green">
@@ -55,7 +61,7 @@ export function CarBadges({ car, group = true }: { car: CatalogCar; group?: bool
 
 /** One card per car in Verkaufen. */
 export function CarCard({ car, selected, onSelect }: { car: CatalogCar; selected: boolean; onSelect: () => void }) {
-  const only = unitOnly(car.category);
+  const only = unitOnly(car.category, car.van);
   const gone = soldOut(car);
   const range = only ? unitPriceRange(car) : null;
   return (

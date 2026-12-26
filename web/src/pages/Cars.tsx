@@ -245,7 +245,7 @@ export function Cars() {
                   )}
                   <td className={`${td} ${nowrap} text-right tabular-nums text-white`}>
                     {/* Sondermodell/Börse: each unit has its own VK. */}
-                    {unitOnly(car.category) ? <UnitPrices car={car} /> : money(car.weekPrice)}
+                    {unitOnly(car.category, car.van) ? <UnitPrices car={car} /> : money(car.weekPrice)}
                   </td>
                   <td className={`${td} ${nowrap} hidden text-right tabular-nums lg:table-cell`}>
                     {car.catalogPrice == null ? '—' : money(car.catalogPrice)}

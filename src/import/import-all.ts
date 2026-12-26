@@ -5,9 +5,9 @@ import 'reflect-metadata';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { eq, inArray, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
-import { eq, inArray, isNull, sql } from 'drizzle-orm';
 import { CatalogService } from '../catalog.service.js';
 import { nameKey } from '../customers/customers.service.js';
 import type { Database } from '../db/database.js';
@@ -18,19 +18,20 @@ import {
   computePool,
   countsForPool,
   formatPhone,
+  orderOnly,
   WEEKLY_QUOTA,
   weekStart,
 } from '../domain/rules.js';
 import { SettingsService } from '../settings.service.js';
 import { fulfilWishes } from '../wishes/fulfil.js';
 import { parseBoerseCsv } from './boerse-sheet.js';
-import { parseCsv, readCars, type Problem } from './cars-sheet.js';
+import { type Problem, parseCsv, readCars } from './cars-sheet.js';
 import { isMain } from './cli.js';
 import { parseClientsCsv } from './clients-sheet.js';
 import { runBoerse } from './import-boerse.js';
 import { runCars } from './import-cars.js';
 import { runWishes } from './import-wishes.js';
-import { reconcile, type ReconcileInput } from './reconcile.js';
+import { type ReconcileInput, reconcile } from './reconcile.js';
 import { parseSalesCsv } from './sales-sheet.js';
 import { parseStaffCsv } from './staff-sheet.js';
 import { parseStockCsv, parseWeekCsv } from './stock-sheet.js';
@@ -250,6 +251,15 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
       });
       continue;
     }
+    if (orderOnly(car.category, car.van)) {
+      skipped.push({
+        file: FILES.stock,
+        line: u.line,
+        name: u.name,
+        reason: 'Vans werden nur bestellt, Aussteller übersprungen.',
+      });
+      continue;
+    }
     await db.insert(showroomUnits).values({
       carId: car.id,
       costPrice: u.costPrice ?? car.costPrice,
@@ -364,7 +374,12 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
           approval: 'none',
           weekStart: saleWeek,
           fromQuota: saleWeek === currentWeek && weekCarIds.has(car.id) && !row.showroomSale,
-          catalogOrder: !row.settled && saleWeek === currentWeek && !weekCarIds.has(car.id) && !row.showroomSale,
+          catalogOrder:
+            !row.settled &&
+            saleWeek === currentWeek &&
+            !weekCarIds.has(car.id) &&
+            !row.showroomSale &&
+            !orderOnly(car.category, car.van),
           createdAt,
           reservedUntil: null,
           discountKnown: false,

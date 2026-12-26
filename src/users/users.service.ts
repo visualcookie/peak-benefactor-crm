@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, gte, lt, ne, sql, SQL, sum } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, ne, notInArray, sql, SQL, sum } from 'drizzle-orm';
 import { ActivityService } from '../activity/activity.service.js';
 import { AuthService, SessionUser } from '../auth/auth.service.js';
 import { Database } from '../db/database.js';
@@ -268,7 +268,7 @@ export class UsersService {
         .where(
           and(
             eq(sales.sellerId, userId),
-            ne(sales.status, 'reserved'),
+            notInArray(sales.status, ['reserved', 'onHold']),
             ne(sales.approval, 'rejected'),
             ...from(sales.createdAt),
           ),

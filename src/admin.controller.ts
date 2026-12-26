@@ -38,6 +38,7 @@ import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
 import {
   type Category,
   moneyText,
+  orderOnly,
   percentText,
   SALE_TO,
   type SaleTo,
@@ -45,6 +46,7 @@ import {
   TUNINGS,
   type Tuning,
   unitOnly,
+  VAN_NO_UNIT,
   WEEKLY_QUOTA,
   weekStart,
 } from './domain/rules.js';
@@ -71,6 +73,8 @@ class CarDto {
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() van?: boolean;
   /** Verkauf an: Privat + Gewerbe ('all') or Nur Gewerbe ('business'); kept when not sent. */
   @ValidateIf((_, v) => v !== undefined) @IsIn(SALE_TO) saleTo?: SaleTo;
+  /** Vans: can be ordered "mit Panel" (a panel sale is Nur Gewerbe); kept when not sent, false for a non-van. */
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() panelOption?: boolean;
 }
 /** Only the margin, for editing it in the car list. */
 class MarginDto {
@@ -97,6 +101,9 @@ const carValues = (body: CarDto) => {
     note: body.note ?? '',
     // Kept when not sent (a new car gets the column default, false).
     ...(body.van !== undefined && { van: body.van }),
+    // Only a van comes "mit Panel".
+    ...(body.panelOption !== undefined && { panelOption: body.panelOption }),
+    ...((body.van === false || body.category === 'exchange') && { panelOption: false }),
     // A Börse car has no Gewerbepreis, so it is always Privat + Gewerbe ('business' is refused above).
     ...(body.category === 'exchange'
       ? { saleTo: 'all' as const }
@@ -115,8 +122,6 @@ class UnitDto {
   /** Tenths of a percent; the unit's own margin, required for Börse cars. */
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
-  /** A van "mit Panel" (sold Nur Gewerbe); false when not sent. */
-  @ValidateIf((_, v) => v !== undefined) @IsBoolean() panel?: boolean;
 }
 /** Changes to a free showroom unit; only the fields sent change. */
 class UnitEditDto {
@@ -126,7 +131,6 @@ class UnitEditDto {
   /** Tenths of a percent; Börse units only, where it cannot be null. */
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
-  @ValidateIf((_, v) => v !== undefined) @IsBoolean() panel?: boolean;
 }
 
 /** The Kennzeichen as stored: trimmed, upper case, 1 to 12 characters. */
@@ -273,7 +277,7 @@ export class AdminController {
       .where(and(eq(cars.id, carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
     // Sondermodelle and Börse cars are never ordered: in the week only while one of them is here.
-    if (unitOnly(car.category) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
+    if (unitOnly(car.category, car.van) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
       throw new BadRequestException('Kein freies Fahrzeug vorhanden.');
     }
     const values = { quota: body.quota ?? WEEKLY_QUOTA[car.category] };
@@ -315,10 +319,12 @@ export class AdminController {
   @HttpCode(204)
   async addUnit(@CurrentUser() user: SessionUser, @Body() body: UnitDto) {
     const [car] = await this.db
-      .select({ id: cars.id, name: cars.name, category: cars.category })
+      .select({ id: cars.id, name: cars.name, category: cars.category, van: cars.van })
       .from(cars)
       .where(and(eq(cars.id, body.carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
+    // Vans are only ever ordered.
+    if (orderOnly(car.category, car.van)) throw new BadRequestException(VAN_NO_UNIT);
     const plate = unitPlate(body.plate);
     const exchange = car.category === 'exchange';
     if (exchange && body.margin == null) throw new BadRequestException('Bitte eine Marge angeben.');
@@ -329,15 +335,14 @@ export class AdminController {
       tuning: body.tuning,
       margin: exchange ? body.margin : null,
       usedPurchase: body.usedPurchase ?? false,
-      panel: body.panel ?? false,
       boughtAt: new Date().toISOString(),
     });
-    const tag = (body.usedPurchase ? ' (Ankauf)' : exchange ? ' (Ersteigert)' : '') + (body.panel ? ' mit Panel' : '');
+    const tag = body.usedPurchase ? ' (Ankauf)' : exchange ? ' (Ersteigert)' : '';
     await this.activity.log(this.db, user.id, 'unit.add', `Aussteller ${car.name} ${plate}${tag}`, '/fahrzeuge');
   }
 
   /**
-   * Edits a free showroom unit (Kennzeichen, Tuningstand, EK, Börse margin, Ankauf, Panel), with the rules of
+   * Edits a free showroom unit (Kennzeichen, Tuningstand, EK, Börse margin, Ankauf), with the rules of
    * addUnit. A unit a sale refers to (also a rejected one) keeps what the sale was made with.
    */
   @Management()
@@ -364,7 +369,6 @@ export class AdminController {
       // Other units sell from the model's margin; theirs stays null.
       margin: exchange ? (body.margin ?? old.margin) : null,
       usedPurchase: body.usedPurchase ?? old.usedPurchase,
-      panel: body.panel ?? old.panel,
     };
     const changes = [
       next.plate !== old.plate && `Kennzeichen ${next.plate}`,
@@ -372,7 +376,6 @@ export class AdminController {
       next.costPrice !== old.costPrice && `EK ${moneyText(next.costPrice)}`,
       next.margin !== old.margin && next.margin !== null && `Marge ${percentText(next.margin)}`,
       next.usedPurchase !== old.usedPurchase && (next.usedPurchase ? 'Ankauf' : 'kein Ankauf'),
-      next.panel !== old.panel && (next.panel ? 'mit Panel' : 'ohne Panel'),
     ].filter((c): c is string => typeof c === 'string');
     // Nothing changed: nothing to save or log.
     if (changes.length === 0) return;

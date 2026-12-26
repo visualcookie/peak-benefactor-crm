@@ -7,6 +7,7 @@ import {
   carAvailable,
   CAR_GROUPS,
   carGroup,
+  benefactorPanel,
   benefactorVan,
   businessOnly,
   catalogPrice,
@@ -16,11 +17,17 @@ import {
   discountedPrice,
   discountPercent,
   floor100,
+  holdsCar,
   formatPhone,
   phoneLooksWrong,
   restockShare,
   listPrice,
+  orderOnly,
+  reservationExpired,
+  SALE_STATUS_LABEL,
   unitOnly,
+  unpaid,
+  waitingStatus,
   unitPrice,
   weekPrice,
   weekStart,
@@ -154,11 +161,62 @@ test('business price needs the licence', () => {
   assert.equal(checkSale({ ...base, businessPrice: true }).ok, false);
 });
 
-test('Nur Gewerbe: the car or a unit mit Panel', () => {
+test('Nur Gewerbe: the car or a sale mit Panel', () => {
   assert.equal(businessOnly({ saleTo: 'business' }), true);
   assert.equal(businessOnly({ saleTo: 'all' }), false);
-  assert.equal(businessOnly({ saleTo: 'all' }, { panel: true }), true);
-  assert.equal(businessOnly({ saleTo: 'all' }, { panel: false }), false);
+  assert.equal(businessOnly({ saleTo: 'all' }, true), true);
+  assert.equal(businessOnly({ saleTo: 'all' }, false), false);
+  assert.equal(businessOnly({ saleTo: 'business' }, false), true);
+});
+
+test('vans are order only: the van flag overrides the category, except Börse', () => {
+  assert.equal(orderOnly('special', true), true);
+  assert.equal(orderOnly('core', true), true);
+  assert.equal(orderOnly('exchange', true), false);
+  assert.equal(orderOnly('special', false), false);
+  assert.equal(unitOnly('special', true), false, 'a van Sondermodell is ordered');
+  assert.equal(unitOnly('exchange', true), true);
+  assert.equal(unitOnly('special', false), true);
+  assert.equal(carAvailable({ category: 'special', van: true, inWeek: false, freeUnits: 0 }), true);
+});
+
+test('a van is ordered without quota, in the week or not, and never as a unit', () => {
+  const van = { ...base, orderOnly: true, inStock: false };
+  assert.deepEqual(checkSale(van), { ok: true, fromQuota: false, restock: false, approval: 'none', reasons: [] });
+  const inWeek = checkSale({ ...van, inWeek: true, quotaLeft: 3 });
+  assert.ok(inWeek.ok && !inWeek.fromQuota && !inWeek.restock);
+  const usedUp = checkSale({ ...van, inWeek: true, quotaLeft: 0 });
+  assert.ok(usedUp.ok && !usedUp.fromQuota && !usedUp.restock);
+  assert.deepEqual(checkSale({ ...van, sellsShowroomUnit: true }), {
+    ok: false,
+    error: 'Vans werden nur bestellt, nicht als Aussteller verkauft.',
+  });
+  const discount = checkSale({ ...van, salePrice: 22_500 });
+  assert.ok(discount.ok && discount.approval === 'pending');
+  const panel = checkSale({ ...van, businessOnly: true, exceptionReason: 'Umzug' });
+  assert.ok(panel.ok && panel.approval === 'pending');
+});
+
+test('Zurückgestellt: a van waits on hold, never expires, holds nothing and is not paid', () => {
+  assert.equal(SALE_STATUS_LABEL.onHold, 'Zurückgestellt');
+  assert.equal(waitingStatus(true), 'onHold');
+  assert.equal(waitingStatus(false), 'reserved');
+  assert.equal(unpaid('onHold'), true);
+  assert.equal(unpaid('reserved'), true);
+  assert.equal(unpaid('paid'), false);
+  const past = '2020-01-01T00:00:00.000Z';
+  assert.equal(reservationExpired({ status: 'onHold', approval: 'none', reservedUntil: past }), false);
+  assert.equal(reservationExpired({ status: 'reserved', approval: 'none', reservedUntil: past }), true);
+  assert.equal(holdsCar({ status: 'onHold', approval: 'none', reservedUntil: null }), false);
+  assert.equal(computePool([sale({ status: 'onHold' })]).pool, 0);
+  assert.equal(computePool([sale({ status: 'onHold' }), sale({ status: 'paid' })]).pool, 500);
+});
+
+test('the Benefactor Läufer can be ordered mit Panel', () => {
+  assert.equal(benefactorPanel('Benefactor', 'Läufer'), true);
+  assert.equal(benefactorPanel('benefactor', 'Laufer'), true);
+  assert.equal(benefactorPanel('Benefactor', 'Jogger Passenger'), false);
+  assert.equal(benefactorPanel('Albany', 'Läufer'), false);
 });
 
 test('Nur Gewerbe sold privately needs a reason and approval; at the business price it does not', () => {

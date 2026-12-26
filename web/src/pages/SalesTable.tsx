@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Sale } from '../lib/api.ts';
 import { api } from '../lib/api.ts';
-import { APPROVAL, date, money } from '../lib/format.ts';
+import { APPROVAL, date, money, VAN_REFUND } from '../lib/format.ts';
 import { deliveryDue } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge } from '../ui/display.tsx';
@@ -121,18 +121,15 @@ export function SalesTable({
                       {s.plate}
                     </span>
                   )}
-                  {s.restock && (
-                    <span className="ml-2 rounded-full border border-red-400/30 px-1.5 text-[10px] uppercase tracking-wider text-red-200/80">
-                      Restock
-                    </span>
-                  )}
-                  {/* Ordered from the importer at VK Katalog: delivered within 7 days. */}
-                  {s.catalogOrder && (
-                    <span className="ml-2 rounded-full border border-gold/40 px-1.5 text-[10px] uppercase tracking-wider text-gold/90">
-                      Katalog
-                    </span>
-                  )}
-                  {due && <div className="text-xs tabular-nums text-white/45">Lieferung bis {dayText(due)}</div>}
+                  {/* The details as one quiet line: Restock (red), mit Panel, Katalog (VK Katalog, delivered within 7 days), the delivery date. */}
+                  <CarDetails
+                    parts={[
+                      s.restock && <span className="text-red-200/80">Restock</span>,
+                      s.panel && 'mit Panel',
+                      s.catalogOrder && 'Katalog',
+                      due && `Lieferung bis ${dayText(due)}`,
+                    ]}
+                  />
                 </td>
                 <td
                   className={`${cell} whitespace-nowrap text-right tabular-nums ${closed ? 'line-through decoration-white/40' : ''}`}
@@ -153,6 +150,9 @@ export function SalesTable({
                   {s.approval !== 'none' && <Badge tone={APPROVAL_TONE[s.approval]}>{APPROVAL[s.approval]}</Badge>}
                   {s.approvalReason && (
                     <div className="mt-1 max-w-[16rem] text-xs text-white/40">{s.approvalReason}</div>
+                  )}
+                  {s.status === 'onHold' && s.approval === 'rejected' && (
+                    <div className="mt-1 max-w-[16rem] text-xs text-red-200">{VAN_REFUND}</div>
                   )}
                 </td>
                 {management && (
@@ -187,6 +187,23 @@ export function SalesTable({
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Small facts under the car name, separated by dots; nothing when there are none. */
+function CarDetails({ parts }: { parts: (ReactNode | false | null | undefined)[] }) {
+  const shown = parts.filter(Boolean);
+  if (shown.length === 0) return null;
+  return (
+    <div className="text-xs tabular-nums text-white/45">
+      {shown.map((p, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed, ordered list
+        <Fragment key={i}>
+          {i > 0 && <span className="px-1 text-white/25">·</span>}
+          {p}
+        </Fragment>
+      ))}
     </div>
   );
 }

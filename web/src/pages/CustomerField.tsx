@@ -1,7 +1,7 @@
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { Link } from 'react-router';
 import type { Customer } from '../lib/api.ts';
-import { date, money } from '../lib/format.ts';
+import { date, money, openSalesText } from '../lib/format.ts';
 import { Wrapper } from '../ui/fields.tsx';
 import { input } from '../ui/styles.ts';
 
@@ -10,7 +10,7 @@ export const nameKey = (name: string) => name.trim().toLowerCase();
 
 /** One line about a known customer: how loyal they are, to judge a Rabatt. */
 export function loyalty(c: Customer) {
-  if (c.purchases === 0) return c.reserved ? `${c.reserved} offene Reservierung` : 'Noch kein Kauf';
+  if (c.purchases === 0) return openSalesText(c) || 'Noch kein Kauf';
   const parts = [`${c.purchases} ${c.purchases === 1 ? 'Kauf' : 'Käufe'}`, money(c.revenue)];
   if (c.avgDiscount) parts.push(`Ø ${c.avgDiscount.toLocaleString('de-DE')} % Rabatt`);
   if (c.lastPurchase) parts.push(`zuletzt ${date(c.lastPurchase)}`);

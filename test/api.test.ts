@@ -3012,29 +3012,19 @@ describe('Nur Gewerbe (Verkauf an, Panel)', () => {
     assert.equal((await entry(id)).saleTo, 'all');
   });
 
-  test('a Nur-Gewerbe car: Privat needs a Grund, a salesman then waits for approval', async () => {
+  test('a Nur-Gewerbe van: Privat needs a Grund, a salesman then waits on hold for approval', async () => {
     const carId = await addCar({ ...van, name: 'Nur Gewerbe Van', saleTo: 'business' });
-    assert.equal((await addUnit(carId, 40_000)).status, 204);
-    assert.equal((await addUnit(carId, 40_000)).status, 204);
-    assert.equal((await addUnit(carId, 40_000)).status, 204);
-    const units = (await entry(carId)).units;
-    const unit = (n: number) => ({ showroomUnitId: units[n].id, plate: '' });
 
-    const without = await call(anna, 'POST', '/api/sales', sale(carId, { ...unit(0), salePrice: 48_000 }));
+    const without = await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 48_000 }));
     assert.equal(without.status, 400);
     assert.equal(without.body.message, REASON);
-    const blank = await call(
-      anna,
-      'POST',
-      '/api/sales',
-      sale(carId, { ...unit(0), salePrice: 48_000, exceptionReason: '  ' }),
-    );
+    const blank = await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 48_000, exceptionReason: '  ' }));
     assert.equal(blank.status, 400);
     const tooLong = await call(
       anna,
       'POST',
       '/api/sales',
-      sale(carId, { ...unit(0), salePrice: 48_000, exceptionReason: 'x'.repeat(301) }),
+      sale(carId, { salePrice: 48_000, exceptionReason: 'x'.repeat(301) }),
     );
     assert.equal(tooLong.status, 400);
 
@@ -3042,90 +3032,96 @@ describe('Nur Gewerbe (Verkauf an, Panel)', () => {
       anna,
       'POST',
       '/api/sales',
-      sale(carId, { ...unit(0), salePrice: 48_000, status: 'paid', exceptionReason: 'Taxifahrer, privat' }),
+      sale(carId, { salePrice: 48_000, status: 'paid', exceptionReason: 'Taxifahrer, privat' }),
     );
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.approval, 'pending');
     const stored = await saleById(res.body.id);
-    assert.equal(stored.status, 'reserved', 'no payment before the Freigabe');
+    assert.equal(stored.status, 'onHold', 'no payment before the Freigabe; a van is not reserved');
+    assert.equal(stored.reservedUntil, null);
     assert.equal(stored.approvalReason, 'Privatverkauf trotz „Nur Gewerbe“: Taxifahrer, privat');
-    // No payment before the Freigabe, also not by management (a paid unit is at the dealer).
+    // No payment before the Freigabe, also not by management.
     for (const who of [anna, admin]) {
-      const moved = await call(who, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'dealer' });
+      const moved = await call(who, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'paid' });
       assert.equal(moved.status, 409, JSON.stringify(moved.body));
       assert.equal(moved.body.message, 'Wartet auf Freigabe der Leitung.');
     }
-    assert.equal((await saleById(res.body.id)).status, 'reserved');
+    assert.equal((await saleById(res.body.id)).status, 'onHold');
 
-    // Rejected and asked again with a new price: still the exception, still pending.
+    // Rejected and asked again with a new price: still the exception, still pending, still on hold.
     assert.equal(
       (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'rejected' })).status,
       204,
     );
+    const whileRejected = await call(anna, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'paid' });
+    assert.equal(whileRejected.status, 409);
+    assert.equal(whileRejected.body.message, 'Die Leitung hat abgelehnt.');
     assert.equal((await call(anna, 'PATCH', `/api/sales/${res.body.id}/price`, { salePrice: 47_000 })).status, 204);
     const repriced = await saleById(res.body.id);
     assert.equal(repriced.approval, 'pending');
+    assert.equal(repriced.status, 'onHold');
+    assert.equal(repriced.reservedUntil, null, 'asking again puts no time limit on a van');
     assert.equal(repriced.approvalReason, 'Privatverkauf trotz „Nur Gewerbe“: Taxifahrer, privat');
 
     // Management needs the Grund too, but no approval.
-    assert.equal(
-      (await call(admin, 'POST', '/api/sales', sale(carId, { ...unit(1), salePrice: 48_000 }))).body.message,
-      REASON,
-    );
+    assert.equal((await call(admin, 'POST', '/api/sales', sale(carId, { salePrice: 48_000 }))).body.message, REASON);
     const byManagement = await call(
       admin,
       'POST',
       '/api/sales',
-      sale(carId, { ...unit(1), salePrice: 48_000, exceptionReason: 'Absprache' }),
+      sale(carId, { salePrice: 48_000, exceptionReason: 'Absprache' }),
     );
     assert.equal(byManagement.status, 201, JSON.stringify(byManagement.body));
     assert.notEqual(byManagement.body.approval, 'pending');
-    assert.equal((await saleById(byManagement.body.id)).status, 'dealer');
+    assert.equal((await saleById(byManagement.body.id)).status, 'paid');
 
     // At the business price it is a normal sale.
     const business = await call(
       anna,
       'POST',
       '/api/sales',
-      sale(carId, { ...unit(2), salePrice: 48_000, businessPrice: true, licenceShown: true }),
+      sale(carId, { salePrice: 48_000, businessPrice: true, licenceShown: true }),
     );
     assert.equal(business.status, 201, JSON.stringify(business.body));
     assert.equal(business.body.approval, 'none');
     assert.equal((await saleById(business.body.id)).approvalReason, '');
   });
 
-  test('a unit mit Panel sells like a Nur-Gewerbe car', async () => {
-    const carId = await addCar({ ...van, name: 'Panel Van' });
-    assert.equal((await addUnit(carId, 40_000, { panel: true })).status, 204);
-    assert.equal((await addUnit(carId, 40_000)).status, 204);
-    assert.equal((await addUnit(carId, 40_000, { panel: 'ja' })).status, 400);
-    const units = (await entry(carId)).units;
-    const panel = units.find((u: any) => u.panel);
-    const plain = units.find((u: any) => !u.panel);
-    assert.ok(panel && plain);
+  test('a van sale mit Panel is Nur Gewerbe; panelOption is a car setting', async () => {
+    const carId = await addCar({ ...van, name: 'Panel Van', panelOption: true });
+    assert.equal((await entry(carId)).panelOption, true);
 
-    const without = await call(
+    const without = await call(anna, 'POST', '/api/sales', sale(carId, { panel: true, salePrice: 48_000 }));
+    assert.equal(without.status, 400);
+    assert.equal(without.body.message, REASON);
+    assert.equal((await call(anna, 'POST', '/api/sales', sale(carId, { panel: 'ja' }))).status, 400);
+    // Without the panel the same car is Privat + Gewerbe.
+    const plain = await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 48_000 }));
+    assert.equal(plain.status, 201, JSON.stringify(plain.body));
+    assert.equal(plain.body.approval, 'none');
+    assert.equal((await saleById(plain.body.id)).panel, false);
+    // At VK Gewerbe with the Gewerbeschein a panel sale needs nothing.
+    const business = await call(
       anna,
       'POST',
       '/api/sales',
-      sale(carId, { showroomUnitId: panel.id, salePrice: 48_000 }),
+      sale(carId, { panel: true, salePrice: 48_000, businessPrice: true, licenceShown: true }),
     );
-    assert.equal(without.status, 400);
-    assert.equal(without.body.message, REASON);
-    // The plain unit of the same car is Privat + Gewerbe.
-    const free = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: plain.id, salePrice: 48_000 }));
-    assert.equal(free.status, 201, JSON.stringify(free.body));
-    assert.equal(free.body.approval, 'none');
+    assert.equal(business.status, 201, JSON.stringify(business.body));
+    assert.equal(business.body.approval, 'none');
+    assert.equal((await saleById(business.body.id)).panel, true);
 
     const res = await call(
       anna,
       'POST',
       '/api/sales',
-      sale(carId, { showroomUnitId: panel.id, salePrice: 48_000, exceptionReason: 'Umzug' }),
+      sale(carId, { panel: true, salePrice: 48_000, exceptionReason: 'Umzug' }),
     );
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.approval, 'pending');
-    assert.equal((await saleById(res.body.id)).status, 'reserved');
+    const stored = await saleById(res.body.id);
+    assert.equal(stored.status, 'onHold');
+    assert.equal(stored.panel, true);
 
     // Rejected and asked again with a new price: the panel exception stays, back to pending.
     assert.equal(
@@ -3136,6 +3132,20 @@ describe('Nur Gewerbe (Verkauf an, Panel)', () => {
     const repriced = await saleById(res.body.id);
     assert.equal(repriced.approval, 'pending');
     assert.equal(repriced.approvalReason, 'Privatverkauf trotz „Nur Gewerbe“: Umzug');
+
+    // A car without the option has no panel sale.
+    const other = await addCar({ ...van, name: 'No Panel Van' });
+    assert.equal((await entry(other)).panelOption, false);
+    const refused = await call(anna, 'POST', '/api/sales', sale(other, { panel: true, salePrice: 48_000 }));
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.message, 'Dieses Fahrzeug gibt es nicht mit Panel.');
+
+    // Kept on a PUT without it; a car that is no van loses it.
+    const body = { ...van, name: 'Panel Van' };
+    assert.equal((await call(admin, 'PUT', `/api/cars/${carId}`, body)).status, 204);
+    assert.equal((await entry(carId)).panelOption, true);
+    assert.equal((await call(admin, 'PUT', `/api/cars/${carId}`, { ...body, van: false })).status, 204);
+    assert.equal((await entry(carId)).panelOption, false);
   });
 
   test('a Börse car cannot be Nur Gewerbe', async () => {
@@ -3160,21 +3170,237 @@ describe('Nur Gewerbe (Verkauf an, Panel)', () => {
     assert.equal((await call(admin, 'PUT', `/api/cars/${regular}`, { ...body, name: 'Sonder To Börse' })).status, 204);
     assert.equal((await entry(regular)).saleTo, 'all');
   });
+});
 
-  test('the panel flag is edited on a free unit and logged', async () => {
-    const carId = await addCar({ ...van, name: 'Panel Edit Van' });
-    assert.equal((await addUnit(carId, 40_000)).status, 204);
-    const [unit] = (await entry(carId)).units;
-    assert.equal(unit.panel, false);
-    assert.equal((await call(admin, 'PATCH', `/api/showroom/${unit.id}`, { panel: true })).status, 204);
-    assert.equal((await entry(carId)).units[0].panel, true);
-    assert.equal((await call(admin, 'PATCH', `/api/showroom/${unit.id}`, { tuning: 'stage1' })).status, 204);
-    assert.equal((await entry(carId)).units[0].panel, true, 'kept when not sent');
+describe('vans: order only, Zurückgestellt', () => {
+  const entryFor = async (cookie: string, id: number) =>
+    (await call(cookie, 'GET', '/api/catalog')).body.find((c: any) => c.id === id);
+  const saleById = async (id: number) => (await call(admin, 'GET', '/api/sales')).body.find((s: any) => s.id === id);
+  const provision = async () => (await call(admin, 'GET', '/api/provision')).body.pool as number;
+  let n = 0;
+  const newVan = (extra: Record<string, unknown> = {}) =>
+    addCar({
+      name: `Order Van ${++n}`,
+      maker: 'Benefactor',
+      klass: 'Van',
+      category: 'special',
+      costPrice: 40_000,
+      margin: 200,
+      businessPrice: 50_000,
+      van: true,
+      ...extra,
+    });
+
+  test('a van is listed for salesmen outside the week, at VK Woche, without quota or restock', async () => {
+    const id = await newVan();
+    const car = await entryFor(anna, id);
+    assert.ok(car, 'a salesman sees the van in Verkaufen');
+    assert.equal(car.inWeek, false);
+    assert.equal(car.quotaLeft, 0);
+    assert.equal(car.restock, false);
+    assert.equal(car.listPrice, 48_000, 'EK 40 000 + 20 %');
+    assert.equal(car.weekPrice, 48_000);
+  });
+
+  test('a showroom unit on a van is refused', async () => {
+    const id = await newVan();
+    const res = await addUnit(id, 40_000);
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Vans werden nur bestellt, nicht als Aussteller verkauft.');
+    assert.equal((await entryFor(admin, id)).units.length, 0);
+  });
+
+  test('a van is paid at the sale, ordered outside the week without quota', async () => {
+    const id = await newVan();
+    const t0 = Date.now();
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 48_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.approval, 'none');
+    const s = await saleById(res.body.id);
+    assert.equal(s.status, 'paid');
+    assert.equal(s.paidAt, s.createdAt);
+    assert.ok(Date.parse(s.paidAt) >= t0);
+    assert.equal(s.reservedUntil, null);
+    assert.equal(s.fromQuota, false);
+    assert.equal(s.restock, false);
+    assert.equal(s.catalogOrder, false, 'a van is no catalogue order, also outside the week');
+    assert.equal(s.orderOnly, true);
+    assert.equal(s.listPrice, 48_000);
+    // Management too: no approval, paid.
+    const byManagement = await call(admin, 'POST', '/api/sales', sale(id, { salePrice: 40_000 }));
+    assert.equal(byManagement.status, 201, JSON.stringify(byManagement.body));
+    assert.equal((await saleById(byManagement.body.id)).status, 'paid');
+  });
+
+  test('a van in the week never counts towards the quota', async () => {
+    const id = await newVan();
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${id}`, { quota: 2 })).status, 204);
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 48_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const s = await saleById(res.body.id);
+    assert.equal(s.status, 'paid');
+    assert.equal(s.fromQuota, false);
+    assert.equal(s.catalogOrder, false);
+    const car = await entryFor(anna, id);
+    assert.equal(car.inWeek, true);
+    assert.equal(car.quotaLeft, 0);
+    assert.equal(car.soldInWeek, 0);
+    assert.equal(car.restock, false);
+    assert.equal(car.listPrice, 48_000);
+  });
+
+  test('a van cannot be sold unpaid; only vans go on hold', async () => {
+    const id = await newVan();
+    for (const status of ['reserved', 'onHold', 'ordered']) {
+      for (const who of [anna, admin]) {
+        const res = await call(who, 'POST', '/api/sales', sale(id, { salePrice: 48_000, status }));
+        assert.equal(res.status, 400, status);
+        assert.equal(res.body.message, 'Vans werden bei Verkauf bezahlt.');
+      }
+    }
+    const regular = await addCar({ name: 'Not A Van', category: 'core', costPrice: 10_000, margin: 300 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${regular}`, { quota: 5 })).status, 204);
+    const notVan = await call(anna, 'POST', '/api/sales', sale(regular, { salePrice: 13_000, status: 'onHold' }));
+    assert.equal(notVan.status, 400);
+    assert.equal(notVan.body.message, 'Zurückstellen gibt es nur bei Vans.');
+  });
+
+  test('paid → ordered → port, all by anyone; nothing goes back to Zurückgestellt', async () => {
+    const id = await newVan();
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 48_000 }));
+    const path = `/api/sales/${res.body.id}/status`;
+    const back = await call(admin, 'PATCH', path, { status: 'onHold' });
+    assert.equal(back.status, 400);
+    assert.equal(back.body.message, 'Zurück auf „Zurückgestellt“ geht nicht.');
+    // Anyone sets "Bestellt" (management places the real order with the server support).
+    assert.equal((await call(ben, 'PATCH', path, { status: 'ordered' })).status, 204);
+    assert.equal((await call(anna, 'PATCH', path, { status: 'port' })).status, 204);
+    assert.equal((await saleById(res.body.id)).status, 'port');
+  });
+
+  test('a van with a discount from 10 % is on hold until the Freigabe, which makes it paid', async () => {
+    const id = await newVan();
+    const before = await provision();
+    // 43 200 is 10 % off VK 48 000: Freigabe needed. Profit 3 200, a quarter is exactly 800.
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 43_200 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.approval, 'pending');
+    const s = await saleById(res.body.id);
+    assert.equal(s.status, 'onHold');
+    assert.equal(s.paidAt, null);
+    assert.equal(s.reservedUntil, null);
+    assert.equal(await provision(), before, 'on hold: not in the pool');
+    const moved = await call(anna, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'paid' });
+    assert.equal(moved.status, 409);
+    assert.equal(moved.body.message, 'Wartet auf Freigabe der Leitung.');
+    assert.equal((await call(admin, 'POST', `/api/sales/${res.body.id}/extend`)).status, 409, 'nothing to extend');
+
+    const t0 = Date.now();
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'approved' })).status,
+      204,
+    );
+    const approved = await saleById(res.body.id);
+    assert.equal(approved.status, 'paid', 'the Freigabe makes it paid');
+    assert.equal(approved.approval, 'approved');
+    assert.ok(approved.paidAt && Date.parse(approved.paidAt) >= t0);
+    assert.equal(await provision(), before + 800, 'paid: in the pool');
+
     const db = createClient({ url: process.env.DATABASE_URL! });
     const { rows } = await db.execute(
-      "select text from activities where kind = 'unit.update' order by id desc limit 2",
+      "select text from activities where kind = 'sale.approval' order by id desc limit 1",
     );
     db.close();
-    assert.ok(rows.some((r) => String(r.text).includes('mit Panel')));
+    assert.equal(String(rows[0].text), `Verkauf #${res.body.id}: freigegeben, bezahlt`);
+  });
+
+  test('a rejected van stays on hold (money back), can be asked again and is then paid', async () => {
+    const id = await newVan();
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 40_000 }));
+    assert.equal(res.body.approval, 'pending');
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'rejected' })).status,
+      204,
+    );
+    const rejected = await saleById(res.body.id);
+    assert.equal(rejected.status, 'onHold');
+    assert.equal(rejected.approval, 'rejected');
+    assert.equal(rejected.paidAt, null);
+    const pay = await call(anna, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'paid' });
+    assert.equal(pay.status, 409);
+    assert.equal(pay.body.message, 'Die Leitung hat abgelehnt.');
+    // Only its seller asks again.
+    assert.equal((await call(ben, 'PATCH', `/api/sales/${res.body.id}/price`, { salePrice: 41_000 })).status, 404);
+    assert.equal((await call(anna, 'PATCH', `/api/sales/${res.body.id}/price`, { salePrice: 41_000 })).status, 204);
+    const asked = await saleById(res.body.id);
+    assert.equal(asked.status, 'onHold');
+    assert.equal(asked.approval, 'pending');
+    assert.equal(asked.reservedUntil, null);
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'approved' })).status,
+      204,
+    );
+    const paid = await saleById(res.body.id);
+    assert.equal(paid.status, 'paid');
+    assert.equal(paid.salePrice, 41_000);
+    assert.ok(paid.paidAt);
+  });
+
+  test('a van on hold never expires', async () => {
+    const id = await newVan();
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 40_000 }));
+    // Even with a deadline in the past (it never gets one), nothing runs out.
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    await db.execute({
+      sql: 'update sales set reserved_until = ?, created_at = ? where id = ?',
+      args: ['2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z', res.body.id],
+    });
+    db.close();
+    const s = await saleById(res.body.id);
+    assert.equal(s.status, 'onHold');
+    assert.equal(s.reservationExpired, false);
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'approved' })).status,
+      204,
+    );
+    assert.equal((await saleById(res.body.id)).status, 'paid');
+  });
+
+  test('a van on hold is not a purchase or a sale in the figures, and is counted as zurückgestellt', async () => {
+    const gina = await invite('gina@example.test', 'Gina');
+    const ginaId = (await call(gina, 'GET', '/api/auth/me')).body.id;
+    const id = await newVan();
+    const res = await call(gina, 'POST', '/api/sales', sale(id, { customerName: 'Hold Kunde', salePrice: 40_000 }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.approval, 'pending');
+    const { figures } = (await call(gina, 'GET', `/api/users/${ginaId}/profile`)).body;
+    assert.equal(figures.total.sales, 0);
+    assert.equal(figures.total.revenue, 0);
+    const customer = (await call(admin, 'GET', '/api/customers')).body.find((c: any) => c.name === 'Hold Kunde');
+    assert.equal(customer.purchases, 0);
+    assert.equal(customer.reserved, 0, 'not a reservation');
+    assert.equal(customer.onHold, 1);
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'approved' })).status,
+      204,
+    );
+    assert.equal((await call(gina, 'GET', `/api/users/${ginaId}/profile`)).body.figures.total.sales, 1);
+    const after = (await call(admin, 'GET', '/api/customers')).body.find((c: any) => c.name === 'Hold Kunde');
+    assert.equal(after.purchases, 1);
+    assert.equal(after.onHold, 0);
+  });
+
+  test('a van with a sale on hold cannot be removed until it is decided', async () => {
+    const id = await newVan();
+    const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 40_000 }));
+    assert.equal(res.body.approval, 'pending');
+    const refused = await call(admin, 'DELETE', `/api/cars/${id}`);
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.message, /zurückgestellte Verkäufe/);
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/sales/${res.body.id}/approval`, { approval: 'rejected' })).status,
+      204,
+    );
+    assert.equal((await call(admin, 'DELETE', `/api/cars/${id}`)).status, 204);
   });
 });

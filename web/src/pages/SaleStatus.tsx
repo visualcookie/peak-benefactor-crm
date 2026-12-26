@@ -1,16 +1,15 @@
 import { Popover } from '@base-ui/react/popover';
-import { useState, type FormEvent } from 'react';
-import { paidStatus, SALE_STATUSES } from '../../../src/domain/rules.ts';
+import { type FormEvent, useState } from 'react';
+import { discountPercent, paidStatus, SALE_STATUSES, unpaid } from '../../../src/domain/rules.ts';
 import { api, type Sale, type SaleStatus } from '../lib/api.ts';
-import { dateTime, money, STATUS, STEP, timeLeft } from '../lib/format.ts';
+import { dateTime, money, STATUS, STEP, timeLeft, VAN_REFUND } from '../lib/format.ts';
 import { useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { TextField } from '../ui/fields.tsx';
-import { PriceFields } from './PriceFields.tsx';
-import { discountPercent } from '../../../src/domain/rules.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { CheckIcon, ExtendIcon, ForwardIcon } from '../ui/icons.ts';
 import { Dialog, useAct, useConfirm } from '../ui/overlays.tsx';
+import { PriceFields } from './PriceFields.tsx';
 
 /** The action that moves a sale on: what just happened, not where the car goes. */
 const ACTION: Partial<Record<SaleStatus, string>> = {
@@ -24,6 +23,7 @@ const ACTION: Partial<Record<SaleStatus, string>> = {
 /** One colour per step, so the column can be scanned. */
 const TONE: Record<SaleStatus, string> = {
   reserved: 'bg-violet-300',
+  onHold: 'bg-indigo-300',
   paid: 'bg-white/45',
   ordered: 'bg-sky-300',
   port: 'bg-amber-300',
@@ -31,8 +31,8 @@ const TONE: Record<SaleStatus, string> = {
   delivered: 'bg-emerald-300',
 };
 
-/** A reservation that is over: rejected by the Leitung or run out. The car is free again. */
-export const isClosed = (s: Sale) => s.status === 'reserved' && (s.approval === 'rejected' || s.reservationExpired);
+/** A reservation (or van on hold) that is over: rejected by the Leitung or run out. The car is free again. */
+export const isClosed = (s: Sale) => unpaid(s.status) && (s.approval === 'rejected' || s.reservationExpired);
 
 /**
  * The delivery status of a sale as one chip. It opens a timeline with the next step as the main
@@ -43,12 +43,19 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<'pickup' | 'price' | null>(null);
-  // Sales that started paid never were reserved: their timeline leaves that step out.
-  const steps = SALE_STATUSES.filter((s) => s !== 'reserved' || sale.reservedUntil !== null);
+  // Sales that started paid never were reserved: their timeline leaves that step out. A van shows
+  // "Zurückgestellt" while it is on hold (its sale keeps no trace of it once paid).
+  const steps = SALE_STATUSES.filter(
+    (s) => (s !== 'reserved' || sale.reservedUntil !== null) && (s !== 'onHold' || sale.status === 'onHold'),
+  );
   const current = steps.indexOf(sale.status);
   const reserved = sale.status === 'reserved';
+  /** Not paid yet: reserved, or a van on hold (paid at the sale, waiting for the Freigabe). */
+  const waiting = unpaid(sale.status);
+  /** A van on hold moves on only by the Freigabe (it then is paid): nothing to click here. */
+  const onHold = sale.status === 'onHold';
   const expired = sale.reservationExpired;
-  const rejected = reserved && sale.approval === 'rejected';
+  const rejected = waiting && sale.approval === 'rejected';
   // Everyone sees every sale; only its seller (or management) asks again with a new price.
   const { user } = useSession();
   const mayReprice = management || sale.sellerId === user.id;
@@ -56,23 +63,30 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
   // A rejection ends the reservation: no countdown, only the time left to ask again.
   const left = reserved && !rejected && sale.reservedUntil ? timeLeft(sale.reservedUntil) : null;
   const urgent = left !== null && Date.parse(sale.reservedUntil!) - Date.now() < 6 * 3_600_000;
-  const next = reserved ? paidStatus(sale.showroomUnitId !== null) : steps[current + 1];
+  const next = onHold ? undefined : waiting ? paidStatus(sale.showroomUnitId !== null) : steps[current + 1];
+  /** A paid van: a reminder (not a block) that the actual order goes through the server support. */
+  const orderHint = sale.orderOnly && sale.status === 'paid';
   /** Why the next step cannot be taken yet, if so. */
-  const blocked = !reserved
+  const blocked = !waiting
     ? null
     : expired
       ? 'Reservierung abgelaufen – das Fahrzeug ist wieder frei. Dafür ist ein neuer Verkauf nötig.'
       : sale.approval === 'pending'
-        ? 'Wartet auf Freigabe der Leitung. Danach den Kunden kontaktieren.'
+        ? onHold
+          ? 'Wartet auf Freigabe der Leitung. Der Van ist bezahlt und so lange zurückgestellt; mit der Freigabe ist er „Bezahlt“.'
+          : 'Wartet auf Freigabe der Leitung. Danach den Kunden kontaktieren.'
         : rejected
-          ? 'Von der Leitung abgelehnt. Die Reservierung ist aufgehoben, das Fahrzeug wieder frei.'
+          ? reserved
+            ? 'Von der Leitung abgelehnt. Die Reservierung ist aufgehoben, das Fahrzeug wieder frei.'
+            : VAN_REFUND
           : null;
 
   const save = (status: SaleStatus, plate?: string) =>
     act(() => api(`sales/${sale.id}/status`, 'PATCH', { status, plate }), `Status: ${STATUS[status]}`);
   const forward = () => {
     setOpen(false);
-    if (next === 'dealer' && !reserved) setDialog('pickup');
+    if (!next) return;
+    if (next === 'dealer' && !waiting) setDialog('pickup');
     else void save(next);
   };
   const back = async (status: SaleStatus) => {
@@ -88,7 +102,10 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
       ? 'Abgelehnt'
       : left
         ? `Reserviert · noch ${left}`
-        : STEP[sale.status];
+        : // A paid van waits for management's order with the server support.
+          sale.orderOnly && sale.status === 'paid'
+          ? `${STEP.paid} · zu bestellen`
+          : STEP[sale.status];
   return (
     <>
       <Popover.Root open={open} onOpenChange={setOpen}>
@@ -131,10 +148,10 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
                     step={step}
                     last={i === steps.length - 1}
                     state={i < current ? 'done' : i === current ? 'current' : 'todo'}
-                    // Nothing goes back to Reserviert; a reservation itself has nothing before it.
-                    onReset={step === 'reserved' ? undefined : () => void back(step)}
+                    // Nothing goes back to Reserviert or Zurückgestellt; they have nothing before them.
+                    onReset={unpaid(step) ? undefined : () => void back(step)}
                     note={
-                      step === 'reserved' && i === current
+                      unpaid(step) && i === current
                         ? expired
                           ? 'abgelaufen'
                           : rejected
@@ -154,7 +171,14 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
                 </p>
               )}
               {sale.payoutId && <p className="mt-2 text-xs text-white/40">Provision bereits abgerechnet.</p>}
-              {blocked && <p className={`mt-3 text-xs ${expired ? 'text-red-200' : 'text-white/60'}`}>{blocked}</p>}
+              {blocked && (
+                <p className={`mt-3 text-xs ${expired || (rejected && onHold) ? 'text-red-200' : 'text-white/60'}`}>
+                  {blocked}
+                </p>
+              )}
+              {orderHint && (
+                <p className="mt-3 text-xs text-white/60">Vans bestellt die Leitung manuell beim Server-Support.</p>
+              )}
               {rejected && !expired && mayReprice && (
                 <>
                   <Button
@@ -179,7 +203,9 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
                   {ACTION[sale.status]}
                 </Button>
               )}
-              {!next && <p className="mt-4 text-center text-xs text-emerald-300/80">Beim Kunden – abgeschlossen.</p>}
+              {!next && !onHold && (
+                <p className="mt-4 text-center text-xs text-emerald-300/80">Beim Kunden – abgeschlossen.</p>
+              )}
               {management && reserved && !closed && sale.reservedUntil && (
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs text-white/50">
                   <span>Bis {dateTime(sale.reservedUntil)}</span>
@@ -223,8 +249,11 @@ function RepriceDialog({ sale, management, onClose }: { sale: Sale; management: 
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`Neuer Preis – ${sale.carName}`}>
       <form onSubmit={submit} noValidate>
         <p className="mb-4 text-sm text-white/60">
-          Für {sale.customerName}. Abgelehnt wurden {money(sale.salePrice)}. Das Fahrzeug wird wieder für 48 h
-          reserviert; ab 10 % Rabatt geht die Anfrage erneut an die Leitung.
+          Für {sale.customerName}. Abgelehnt wurden {money(sale.salePrice)}.{' '}
+          {sale.status === 'onHold'
+            ? 'Der Verkauf bleibt zurückgestellt'
+            : 'Das Fahrzeug wird wieder für 48 h reserviert'}
+          ; ab 10 % Rabatt geht die Anfrage erneut an die Leitung.
         </p>
         <PriceFields
           base={sale.listPrice}

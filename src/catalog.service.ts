@@ -7,6 +7,7 @@ import {
   catalogPrice,
   holdsCar,
   listPrice,
+  orderOnly,
   restockShare,
   unitOnly,
   unitPrice,
@@ -47,10 +48,11 @@ export const imageUrl = (file: string | null) => (file ? `/media/cars/${file}` :
 export const listed = isNull(cars.removedAt);
 
 /**
- * A salesman sees it: in this week (with quota left or as a restock), or a free showroom unit (Lagerfahrzeug).
- * A sold-out Sondermodell or Börse car stays in the week (shown as "Ausverkauft"); the sale itself is refused.
+ * A salesman sees it: in this week (with quota left or as a restock), a free showroom unit (Lagerfahrzeug),
+ * or a van (always ordered). A sold-out Sondermodell or Börse car stays in the week (shown as "Ausverkauft");
+ * the sale itself is refused.
  */
-export const sellableBySalesman = (e: CatalogEntry) => e.inWeek || e.units.length > 0;
+export const sellableBySalesman = (e: CatalogEntry) => e.inWeek || e.units.length > 0 || orderOnly(e.category, e.van);
 
 @Injectable()
 export class CatalogService {
@@ -95,7 +97,9 @@ export class CatalogService {
     ]);
     return all.map(({ image, removedAt: _removed, ...car }) => {
       const w = weekly.find((x) => x.carId === car.id);
-      const only = unitOnly(car.category);
+      const only = unitOnly(car.category, car.van);
+      // A van is ordered without quota: it has neither quota left nor a restock.
+      const order = orderOnly(car.category, car.van);
       const prices = {
         weekPrice: weekPrice(car.costPrice, car.margin),
         catalogPrice: catalogPrice(car.costPrice, car.category, markup),
@@ -105,8 +109,8 @@ export class CatalogService {
         .map((u) => ({ ...u, listPrice: only ? unitPrice(u, car) : prices.weekPrice }));
       const sold = used.filter((u) => u.carId === car.id).length;
       // A unit-only car is never ordered: what is left in the week is its free units.
-      const quotaLeft = !w ? 0 : only ? own.length : Math.max(0, w.quota - sold);
-      const restock = Boolean(w) && !only && quotaLeft === 0 && own.length === 0;
+      const quotaLeft = !w || order ? 0 : only ? own.length : Math.max(0, w.quota - sold);
+      const restock = Boolean(w) && !only && !order && quotaLeft === 0 && own.length === 0;
       const share = restockShare(car.category, w?.quota ?? 0);
       return {
         ...car,

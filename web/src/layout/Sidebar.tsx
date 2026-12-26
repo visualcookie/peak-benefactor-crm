@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router';
+import { unpaid } from '../../../src/domain/rules.ts';
 import { useApi, type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
@@ -152,9 +153,10 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
   const { user, logout } = useSession();
   const { act, busy } = useAct();
   const management = isManagement(user);
-  // Management: requests to decide. Everyone: their own approved reservations, to call the customer about.
+  // Management: requests to decide. Everyone: their own approved reservations (and vans on hold), to call the
+  // customer about.
   const sales = useApi<Sale[]>('sales');
-  const open = (s: Sale) => s.status === 'reserved' && !s.reservationExpired;
+  const open = (s: Sale) => unpaid(s.status) && !s.reservationExpired;
   const pending = sales.data?.filter((s) => open(s) && s.approval === 'pending').length ?? 0;
   const approved =
     sales.data?.filter((s) => open(s) && s.approval === 'approved' && s.sellerId === user.id).length ?? 0;

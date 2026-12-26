@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { unitOnly, unitPrice } from '../../../src/domain/rules.ts';
+import { orderOnly, unitOnly, unitPrice } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar, type ShowroomUnit } from '../lib/api.ts';
 import { costLabel } from '../lib/carGroups.ts';
 import { date, money } from '../lib/format.ts';
@@ -17,7 +17,7 @@ import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type Unit
 const previewPrice = (car: CatalogCar, draft: UnitDraft) =>
   draft.cost === null
     ? null
-    : unitOnly(car.category)
+    : unitOnly(car.category, car.van)
       ? unitPrice({ costPrice: Math.round(draft.cost), margin: null }, car)
       : car.weekPrice;
 
@@ -25,14 +25,15 @@ const previewPrice = (car: CatalogCar, draft: UnitDraft) =>
 export function ShowroomUnits({ car }: { car: CatalogCar }) {
   const { act, busy } = useAct();
   const confirm = useConfirm();
-  const only = unitOnly(car.category);
+  const only = unitOnly(car.category, car.van);
+  /** A van is only ordered: its old units can be removed, no new ones added. */
+  const order = orderOnly(car.category, car.van);
   const exchange = car.category === 'exchange';
   const fresh = (): UnitDraft => ({
     cost: car.costPrice ?? null,
     plate: '',
     tuning: 'stock',
     usedPurchase: false,
-    panel: false,
     margin: car.margin / 10,
   });
   const [adding, setAdding] = useState(false);
@@ -82,7 +83,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
                 : 'Freie Fahrzeuge im Showroom, ohne Kontingent bestellbar.'}
           </p>
         </div>
-        {!adding && (
+        {!adding && !order && (
           <Button variant="outline" size="sm" icon={AddIcon} onClick={startAdding}>
             Aussteller hinzufügen
           </Button>
@@ -107,7 +108,6 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
             previewHint={only ? 'EK + Marge des Modells' : 'VK Woche des Modells'}
             costLabel={costLabel(car.category)}
             costHint={draft.usedPurchase ? 'Bei Ankauf: der Ankaufspreis.' : undefined}
-            van={car.van}
           />
           <Checkbox checked={draft.usedPurchase} onCheckedChange={(c) => set('usedPurchase', c)} name="usedPurchase">
             Ankauf (gebraucht)
@@ -205,7 +205,6 @@ function UnitEditDialog({
     plate: unit.plate,
     tuning: unit.tuning,
     usedPurchase: unit.usedPurchase,
-    panel: unit.panel,
     margin: (unit.margin ?? car.margin) / 10,
   }));
   const [errors, setErrors] = useState<UnitErrors>({});
@@ -255,10 +254,9 @@ function UnitEditDialog({
           errors={errors}
           exchange={exchange}
           preview={previewPrice(car, draft)}
-          previewHint={unitOnly(car.category) ? 'EK + Marge des Modells' : 'VK Woche des Modells'}
+          previewHint={unitOnly(car.category, car.van) ? 'EK + Marge des Modells' : 'VK Woche des Modells'}
           costLabel={costLabel(car.category)}
           costHint={draft.usedPurchase ? 'Bei Ankauf: der Ankaufspreis.' : undefined}
-          van={car.van}
         />
         <Checkbox checked={draft.usedPurchase} onCheckedChange={(c) => set('usedPurchase', c)} name="usedPurchase">
           Ankauf (gebraucht)

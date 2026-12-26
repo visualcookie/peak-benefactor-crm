@@ -21,7 +21,6 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
     plate: '',
     tuning: 'stock',
     usedPurchase: false,
-    panel: false,
     margin: car.margin > 0 ? car.margin / 10 : null,
   });
   const [errors, setErrors] = useState<UnitErrors>({});
