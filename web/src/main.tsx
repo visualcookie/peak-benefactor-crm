@@ -17,12 +17,6 @@ const page = (load: () => Promise<Record<string, ComponentType>>, name: string) 
   return <Page />;
 };
 
-// The emailed link is APP_URL/#token=… and lands on "/". Move it to the login page before the
-// router starts, so the redirect for signed-out users cannot drop the token.
-if (/[#&]token=/.test(location.hash) && location.pathname !== '/anmelden') {
-  history.replaceState(null, '', `/anmelden${location.hash}`);
-}
-
 // Errors: a page's error shows inside the layout (the pathless route below), so the sidebar stays; the
 // layout's own and the login page's errors fill the screen; the root catches anything else.
 const router = createBrowserRouter([

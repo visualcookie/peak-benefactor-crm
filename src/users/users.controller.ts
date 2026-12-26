@@ -1,7 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
-import { SessionUser } from '../auth/auth.service.js';
-import { CurrentUser, Management } from '../auth/guard.js';
+import type { SessionUser } from '../auth/session-user.js';
+import { CurrentUser } from '@nestjs/authentication';
+import { Management } from '../auth/management.js';
 import { UsersService, type Role } from './users.service.js';
 
 const given = (_: unknown, v: unknown) => v !== undefined;

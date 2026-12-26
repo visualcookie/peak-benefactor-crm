@@ -23,6 +23,9 @@ In Dokploy only two mail variables are needed (the compose file presets the rest
 | `MAIL_FROM` | `Benefactor CRM <noreply@example.de>` (any address on the verified domain) |
 
 At startup the log says `SMTP ready (smtp.resend.com)` or `SMTP check failed (…)` with the reason.
+The app sends at most 80 mails a day (`MAIL_DAILY_LIMIT`, preset in the compose file), so abuse of the login form
+cannot use up Resend's daily quota; past it, the log says `Daily mail limit … reached`. Login links are also
+limited per address (5 an hour, 10 a day) and per IP address.
 Resend's dashboard (**Emails**) shows every sent mail and whether it was delivered.
 
 ## 2. DNS
@@ -37,6 +40,10 @@ An `A` record for the CRM, e.g. `crm.example.de` → the server's IP.
    - `APP_URL=https://crm.example.de` (the address people open; links in mails point here)
    - `ADMIN_EMAIL` (first management account; it gets a login link on first sign-in), `ADMIN_NAME`
    - `SMTP_PASS` (Resend API key) and `MAIL_FROM` from step 1
+   - `APP_URL` must be `https://…`: in production the app refuses to start otherwise (the session cookie is
+     only Secure on https)
+   - `TRUST_PROXY=1` is preset in the compose file (Traefik is one proxy hop, so the rate limits see the
+     client's IP). Never set it when the app is reachable without the proxy.
 3. **Domains**: add `crm.example.de`, service `app`, port `3000`, HTTPS on (Let's Encrypt).
 4. **Deploy**. The container is healthy once `GET /api/health` answers (Dokploy shows it).
 5. Open the domain and sign in with `ADMIN_EMAIL`.

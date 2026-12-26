@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createClient } from '@libsql/client';
+import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
 
 const APP_URL = 'http://localhost:5173';
 const ADMIN = 'leitung@example.test';
@@ -14,7 +15,8 @@ const dir = mkdtempSync(join(tmpdir(), 'benefactor-api-'));
 
 let app: any;
 let base = '';
-const links = new Map<string, string>();
+/** Every mail the app sends (the app's transport is redirected here). */
+const mailbox = new InMemoryMailTransport();
 
 interface Res {
   status: number;
@@ -22,14 +24,20 @@ interface Res {
   headers: Headers;
 }
 
+// The app trusts one proxy hop (X-Forwarded-For), as behind Traefik. Each call comes from its own address unless
+// one is given, so the per-IP rate limits only bite in the tests about them.
+let ipNo = 0;
+const nextIp = () => `10.${(++ipNo >> 16) & 255}.${(ipNo >> 8) & 255}.${ipNo & 255}`;
+
 async function call(
   cookie: string | null,
   method: string,
   path: string,
   body?: unknown,
   origin = APP_URL,
+  ip = nextIp(),
 ): Promise<Res> {
-  const headers: Record<string, string> = { origin };
+  const headers: Record<string, string> = { origin, 'x-forwarded-for': ip };
   if (cookie) headers.cookie = cookie;
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(base + path, {
@@ -41,23 +49,48 @@ async function call(
   return { status: res.status, body: text ? JSON.parse(text) : undefined, headers: res.headers };
 }
 
-const tokenOf = (email: string) => {
-  const link = links.get(email);
-  assert.ok(link, `no login link sent to ${email}`);
-  return link.split('#token=')[1];
-};
+/** `name=value` of a cookie the response sets, or undefined. */
+const cookieOf = (res: Res, name: string) =>
+  res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .find((c) => c.startsWith(`${name}=`));
 
-async function redeem(email: string): Promise<string> {
-  const res = await call(null, 'POST', '/api/auth/redeem', { token: tokenOf(email) });
-  assert.equal(res.status, 204);
-  const cookie = res.headers.get('set-cookie')?.split(';')[0];
-  assert.ok(cookie?.startsWith('session='));
-  return cookie;
+/** The login mails sent to an address so far. */
+const loginMails = (email: string) => mailbox.filter({ to: email, subject: 'Dein Anmeldelink' });
+
+/** The app sends the mail in the background; wait for the `n`th one. */
+async function waitForLoginMail(email: string, n: number) {
+  for (let i = 0; i < 100 && loginMails(email).length < n; i++) await new Promise((r) => setTimeout(r, 10));
+  const mails = loginMails(email);
+  assert.ok(mails.length >= n, `no login mail sent to ${email}`);
+  return mails[n - 1];
 }
 
-/** requestLink sends the mail in the background; wait for it. */
-async function waitForLink(email: string) {
-  for (let i = 0; i < 50 && !links.has(email); i++) await new Promise((r) => setTimeout(r, 20));
+/** Requests a link in a fresh browser: the browser's transaction cookie and the token from the mail. */
+async function requestLink(email: string, ip?: string) {
+  const sent = loginMails(email).length;
+  const res = await call(null, 'POST', '/api/auth/magic-link', { email }, APP_URL, ip);
+  assert.equal(res.status, 202, JSON.stringify(res.body));
+  const browser = cookieOf(res, 'magic_link_tx');
+  assert.ok(browser, 'no transaction cookie');
+  const mail = await waitForLoginMail(email, sent + 1);
+  const token = mail.link('/anmelden?token=').searchParams.get('token');
+  assert.ok(token);
+  return { browser, token };
+}
+
+const consume = (browser: string | null, token: string) =>
+  call(browser, 'POST', '/api/auth/magic-link/consume', { token });
+
+/** Signs in through the real routes: request → mail → consume. Returns the session cookie. */
+async function signIn(email: string): Promise<string> {
+  const { browser, token } = await requestLink(email);
+  const res = await consume(browser, token);
+  assert.equal(res.status, 204, JSON.stringify(res.body));
+  const cookie = cookieOf(res, 'sid');
+  assert.ok(cookie, 'no session cookie');
+  return cookie;
 }
 
 let admin = '';
@@ -66,10 +99,11 @@ let ben = ''; // salesman
 let annaId = 0;
 let benId = 0;
 
+/** Management adds a member, who then signs in. */
 async function invite(email: string, name: string, role = 'sales') {
   const res = await call(admin, 'POST', '/api/users', { email, name, role });
   assert.equal(res.status, 204);
-  return redeem(email);
+  return signIn(email);
 }
 
 async function addCar(car: Record<string, unknown>): Promise<number> {
@@ -102,24 +136,23 @@ before(async () => {
     SMTP_HOST: '',
     NODE_ENV: 'test',
     IMAGES_DIR: join(dir, 'images'),
+    TRUST_PROXY: '1',
+    MAIL_DAILY_LIMIT: '100000',
   });
   await import('reflect-metadata');
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../dist/app.module.js');
   const { configureApp } = await import('../dist/setup.js');
-  const { MailService } = await import('../dist/auth/mail.service.js');
 
   app = await NestFactory.create(AppModule, { logger: false });
-  app.get(MailService).sendLoginLink = async (to: string, link: string) => {
-    links.set(to, link);
-  };
+  // The Mailer keeps the transport it was given: send through the in-memory mailbox instead.
+  const transport = app.get(MailTransport);
+  transport.send = (message: any) => mailbox.send(message);
   await configureApp(app, APP_URL);
   await app.listen(0, '127.0.0.1');
   base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
 
-  assert.equal((await call(null, 'POST', '/api/auth/link', { email: ADMIN.toUpperCase() })).status, 204);
-  await waitForLink(ADMIN);
-  admin = await redeem(ADMIN);
+  admin = await signIn(ADMIN);
   anna = await invite('anna@example.test', 'Anna');
   ben = await invite('ben@example.test', 'Ben');
   annaId = (await call(anna, 'GET', '/api/auth/me')).body.id;
@@ -143,19 +176,222 @@ describe('health', () => {
 });
 
 describe('login', () => {
-  test('a login link works once', async () => {
-    const res = await call(admin, 'POST', '/api/users', { email: 'once@example.test', name: 'Once', role: 'sales' });
+  const add = async (email: string, role = 'sales') => {
+    const res = await call(admin, 'POST', '/api/users', { email, name: email.split('@')[0], role });
     assert.equal(res.status, 204);
-    const token = tokenOf('once@example.test');
-    assert.equal((await call(null, 'POST', '/api/auth/redeem', { token })).status, 204);
-    assert.equal((await call(null, 'POST', '/api/auth/redeem', { token })).status, 401);
+    const me = await call(admin, 'GET', '/api/users');
+    return me.body.find((u: any) => u.email === email).id as number;
+  };
+
+  test('signs in through the real routes: request, mail, consume, /api/auth/me', async () => {
+    await add('real@example.test');
+    const { browser, token } = await requestLink('REAL@example.test');
+    const res = await consume(browser, token);
+    assert.equal(res.status, 204);
+    const cookie = cookieOf(res, 'sid');
+    assert.ok(cookie);
+    assert.match(res.headers.getSetCookie().find((c) => c.startsWith('sid='))!, /HttpOnly/i);
+    const me = await call(cookie, 'GET', '/api/auth/me');
+    assert.equal(me.status, 200);
+    assert.deepEqual(Object.keys(me.body).sort(), ['email', 'id', 'name', 'role']);
+    assert.equal(me.body.email, 'real@example.test');
+  });
+
+  test('the login mail is German and links to /anmelden?token=', async () => {
+    await add('mail@example.test');
+    await requestLink('mail@example.test');
+    const mail = loginMails('mail@example.test').at(-1)!;
+    assert.equal(mail.subject, 'Dein Anmeldelink');
+    assert.match(mail.text ?? '', /15 Minuten und einmal gültig/);
+    const link = mail.link('/anmelden');
+    assert.equal(link.origin + link.pathname, `${APP_URL}/anmelden`);
+  });
+
+  test('the invite mail has no link, only where to sign in', async () => {
+    await add('invited@example.test');
+    for (let i = 0; i < 100 && !mailbox.find({ to: 'invited@example.test' }); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const mail = mailbox.assertSent({ to: 'invited@example.test', subject: 'Einladung zum Benefactor CRM' });
+    assert.match(mail.text ?? '', /Du wurdest zum Benefactor CRM eingeladen/);
+    assert.match(mail.text ?? '', /http:\/\/localhost:5173\/anmelden mit dieser Adresse an/);
+    assert.equal(
+      mail.links.some((l) => l.includes('token')),
+      false,
+    );
+    assert.equal(loginMails('invited@example.test').length, 0);
+  });
+
+  test('a login link works once', async () => {
+    await add('once@example.test');
+    const { browser, token } = await requestLink('once@example.test');
+    assert.equal((await consume(browser, token)).status, 204);
+    const again = await consume(browser, token);
+    assert.equal(again.status, 401);
+    assert.match(again.body.message, /ungültig oder abgelaufen/);
+  });
+
+  test('a link opened in another browser (no transaction cookie) is refused, and stays usable where requested', async () => {
+    await add('other@example.test');
+    const { browser, token } = await requestLink('other@example.test');
+    const elsewhere = await consume(null, token);
+    assert.equal(elsewhere.status, 401);
+    assert.equal(elsewhere.body.message, 'Bitte öffne den Link im selben Browser, in dem du ihn angefordert hast.');
+    assert.equal(elsewhere.body.error, 'not_this_browser');
+    assert.equal((await consume(browser, token)).status, 204);
   });
 
   test('unknown addresses get the same answer and no mail', async () => {
-    const res = await call(null, 'POST', '/api/auth/link', { email: 'nobody@example.test' });
+    const res = await call(null, 'POST', '/api/auth/magic-link', { email: 'nobody@example.test' });
+    assert.equal(res.status, 202);
+    assert.equal(res.body, undefined);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(mailbox.find({ to: 'nobody@example.test' }), undefined);
+  });
+
+  test('a locked user gets no mail, and a link from before the lock no longer works', async () => {
+    const id = await add('locked@example.test');
+    const { browser, token } = await requestLink('locked@example.test');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+    assert.equal((await consume(browser, token)).status, 401);
+    const res = await call(null, 'POST', '/api/auth/magic-link', { email: 'locked@example.test' });
+    assert.equal(res.status, 202);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(loginMails('locked@example.test').length, 1);
+  });
+
+  test('locking a user ends their sessions', async () => {
+    const id = await add('lockme@example.test');
+    const cookie = await signIn('lockme@example.test');
+    assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 200);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+    assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 401);
+    // Unlocked again, the old session stays gone.
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: true })).status, 204);
+    assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 401);
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    const rows = await db.execute({ sql: 'SELECT count(*) AS n FROM sessions WHERE user_id = ?', args: [String(id)] });
+    db.close();
+    assert.equal(Number(rows.rows[0].n), 0);
+  });
+
+  test('a role change takes effect on the next request', async () => {
+    const id = await add('promote@example.test');
+    const cookie = await signIn('promote@example.test');
+    assert.equal((await call(cookie, 'GET', '/api/settings')).status, 403);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { role: 'management' })).status, 204);
+    assert.equal((await call(cookie, 'GET', '/api/auth/me')).body.role, 'management');
+    assert.equal((await call(cookie, 'GET', '/api/settings')).status, 200);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { role: 'sales' })).status, 204);
+    assert.equal((await call(cookie, 'GET', '/api/settings')).status, 403);
+  });
+
+  test('signing in again replaces the browser session', async () => {
+    await add('again@example.test');
+    const first = await signIn('again@example.test');
+    const { browser, token } = await requestLink('again@example.test');
+    const res = await consume(`${browser}; ${first}`, token);
     assert.equal(res.status, 204);
-    await waitForLink('nobody@example.test');
-    assert.equal(links.has('nobody@example.test'), false);
+    const second = cookieOf(res, 'sid');
+    assert.ok(second && second !== first);
+    assert.equal((await call(first, 'GET', '/api/auth/me')).status, 401);
+    assert.equal((await call(second, 'GET', '/api/auth/me')).status, 200);
+  });
+
+  test('a 4th link request for one address from one IP within 15 minutes gets 429', async () => {
+    await add('limit@example.test');
+    const ip = '192.0.2.10';
+    for (let i = 0; i < 3; i++) {
+      const res = await call(null, 'POST', '/api/auth/magic-link', { email: 'limit@example.test' }, APP_URL, ip);
+      assert.equal(res.status, 202, `request ${i + 1}`);
+    }
+    const res = await call(null, 'POST', '/api/auth/magic-link', { email: 'limit@example.test' }, APP_URL, ip);
+    assert.equal(res.status, 429);
+    assert.match(res.body.message, /Zu viele Anfragen/);
+    // From other IPs the address gets two more (5 accepted an hour per address, from any IP; the refused 4th
+    // does not count), then 429 there too.
+    for (let i = 0; i < 2; i++) {
+      const other = await call(
+        null,
+        'POST',
+        '/api/auth/magic-link',
+        { email: 'limit@example.test' },
+        APP_URL,
+        nextIp(),
+      );
+      assert.equal(other.status, 202);
+    }
+    const sixth = await call(null, 'POST', '/api/auth/magic-link', { email: 'limit@example.test' }, APP_URL, nextIp());
+    assert.equal(sixth.status, 429);
+    assert.match(sixth.body.message, /Zu viele Anfragen/);
+  });
+
+  test('one address gets at most 5 link requests an hour, from any IP', async () => {
+    await add('spread@example.test');
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      statuses.push((await call(null, 'POST', '/api/auth/magic-link', { email: 'spread@example.test' })).status);
+    }
+    assert.deepEqual(statuses, [202, 202, 202, 202, 202, 429]);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(loginMails('spread@example.test').length, 5);
+  });
+
+  test('link requests from one IP are limited across addresses too', async () => {
+    const ip = '192.0.2.20';
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      statuses.push(
+        (await call(null, 'POST', '/api/auth/magic-link', { email: `n${i}@example.test` }, APP_URL, ip)).status,
+      );
+    }
+    assert.deepEqual(statuses, [...Array(10).fill(202), 429]);
+  });
+
+  test('a link requested from another site is refused', async () => {
+    await add('csrf@example.test');
+    const res = await call(
+      null,
+      'POST',
+      '/api/auth/magic-link',
+      { email: 'csrf@example.test' },
+      'https://evil.example',
+    );
+    assert.equal(res.status, 403);
+  });
+
+  test('a link consumed from another site is refused, and stays usable', async () => {
+    await add('foreign@example.test');
+    const { browser, token } = await requestLink('foreign@example.test');
+    const res = await call(browser, 'POST', '/api/auth/magic-link/consume', { token }, 'https://evil.example');
+    assert.equal(res.status, 403);
+    assert.equal(cookieOf(res, 'sid'), undefined);
+    assert.equal((await consume(browser, token)).status, 204);
+  });
+
+  test('an expired link gets the German message', async () => {
+    await add('expired@example.test');
+    const { browser, token } = await requestLink('expired@example.test');
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    await db.execute({
+      sql: 'UPDATE magic_links SET expires_at = ? WHERE email = ?',
+      args: [Date.now() - 1000, 'expired@example.test'],
+    });
+    db.close();
+    const res = await consume(browser, token);
+    assert.equal(res.status, 401);
+    assert.equal(res.body.message, 'Der Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.');
+  });
+
+  test('a session idle for more than 3 days is over', async () => {
+    const id = await add('idle@example.test');
+    const cookie = await signIn('idle@example.test');
+    assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 200);
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    const idle = Date.now() - 3 * 24 * 3_600_000 - 60_000;
+    await db.execute({ sql: 'UPDATE sessions SET last_active_at = ? WHERE user_id = ?', args: [idle, String(id)] });
+    db.close();
+    assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 401);
   });
 
   test('inviting an existing address is a conflict', async () => {
@@ -164,25 +400,80 @@ describe('login', () => {
   });
 
   test('logout ends the session', async () => {
-    await call(admin, 'POST', '/api/users', { email: 'bye@example.test', name: 'Bye', role: 'sales' });
-    const cookie = await redeem('bye@example.test');
-    assert.equal((await call(cookie, 'POST', '/api/auth/logout')).status, 204);
+    await add('bye@example.test');
+    const cookie = await signIn('bye@example.test');
+    const res = await call(cookie, 'POST', '/api/auth/logout');
+    assert.equal(res.status, 204);
+    assert.match(res.headers.getSetCookie().join('\n'), /^sid=;/m);
     assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 401);
   });
 
   test('logout clears the cookie, also when the session is already gone', async () => {
-    const res = await call('session=gone', 'POST', '/api/auth/logout');
+    // A well-formed token of a session that no longer exists (a malformed cookie is ignored as no cookie).
+    const res = await call(`sid=${'A'.repeat(43)}`, 'POST', '/api/auth/logout');
     assert.equal(res.status, 204);
-    assert.match(res.headers.get('set-cookie') ?? '', /^session=;/);
+    assert.match(res.headers.getSetCookie().join('\n'), /^sid=;/m);
   });
 });
+
+const MANAGEMENT_ROUTES: [string, string][] = [
+  ['POST', '/api/sales/:id/extend'],
+  ['PATCH', '/api/sales/:id/approval'],
+  ['DELETE', '/api/sales/:id'],
+  ['POST', '/api/payouts'],
+  ['POST', '/api/cars'],
+  ['PUT', '/api/cars/:id'],
+  ['PATCH', '/api/cars/:id'],
+  ['DELETE', '/api/cars/:id'],
+  ['GET', '/api/settings'],
+  ['PUT', '/api/settings'],
+  ['PUT', '/api/weekly/:carId'],
+  ['DELETE', '/api/weekly/:carId'],
+  ['POST', '/api/showroom'],
+  ['PATCH', '/api/showroom/:id'],
+  ['DELETE', '/api/showroom/:id'],
+  ['PUT', '/api/cars/:id/image'],
+  ['DELETE', '/api/cars/:id/image'],
+  ['DELETE', '/api/customers/:id'],
+  ['POST', '/api/customers/:id/merge'],
+  ['DELETE', '/api/merkliste/:id'],
+  ['POST', '/api/users'],
+  ['PATCH', '/api/users/:id'],
+];
 
 describe('permissions', () => {
   test('everything but login needs a session', async () => {
     for (const path of ['/api/auth/me', '/api/sales', '/api/catalog', '/api/provision', '/api/customers?q=Max']) {
       assert.equal((await call(null, 'GET', path)).status, 401, path);
     }
-    assert.equal((await call('session=forged', 'GET', '/api/sales')).status, 401);
+    assert.equal((await call('sid=forged', 'GET', '/api/sales')).status, 401);
+  });
+
+  test('every @Management() route refuses salesmen with 403', async () => {
+    const { AppModule } = await import('../dist/app.module.js');
+    const { ManagementGuard } = await import('../dist/auth/management.js');
+    const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
+    const guarded = (target: object) => (Reflect.getMetadata('__guards__', target) ?? []).includes(ManagementGuard);
+    const routes: [string, string][] = [];
+    for (const controller of Reflect.getMetadata('controllers', AppModule) as any[]) {
+      const prefix = Reflect.getMetadata('path', controller) as string;
+      for (const name of Object.getOwnPropertyNames(controller.prototype)) {
+        const handler = controller.prototype[name];
+        const path = Reflect.getMetadata('path', handler);
+        if (name === 'constructor' || path === undefined) continue;
+        if (!guarded(handler) && !guarded(controller)) continue;
+        const full = `/${prefix}/${path}`.replace(/\/+/g, '/').replace(/\/$/, '');
+        routes.push([METHODS[Reflect.getMetadata('method', handler)], full]);
+      }
+    }
+    // The exact list: a route that loses (or gains) @Management() fails here.
+    const key = ([method, path]: [string, string]) => `${method} ${path}`;
+    assert.deepEqual(routes.map(key).sort(), MANAGEMENT_ROUTES.map(key).sort());
+    for (const [method, route] of routes) {
+      const path = route.replace(/:\w+\??/g, '1');
+      const res = await call(anna, method, path, method === 'GET' || method === 'DELETE' ? undefined : {});
+      assert.equal(res.status, 403, `${method} ${path}`);
+    }
   });
 
   test('salesmen cannot use management routes', async () => {
@@ -225,7 +516,7 @@ describe('permissions', () => {
 
   test('a deactivated user loses access at once and can be reactivated', async () => {
     await call(admin, 'POST', '/api/users', { email: 'gone@example.test', name: 'Gone', role: 'sales' });
-    const cookie = await redeem('gone@example.test');
+    const cookie = await signIn('gone@example.test');
     const id = (await call(cookie, 'GET', '/api/auth/me')).body.id;
     assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
     assert.equal((await call(cookie, 'GET', '/api/auth/me')).status, 401);

@@ -12,6 +12,12 @@ Drizzle stays on the stable 0.x line (the design rules out the 1.0 release candi
 Front end (`web/`): React Router 8, Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
 `web/src/ui/` and `web/src/lib/`. Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
 `src/users/` holds the user and profile routes, `src/activity/` the activity log.
+Auth is `@nestjs/authentication` (global guard; `@Public()`, `@CurrentUser()` from the package; our `@Management()`
+in `src/auth/management.ts`): magic links to `/anmelden?token=` (15 min, once, only in the requesting browser),
+cookie sessions (14 d, 3 d idle), stores for sessions and magic links in `src/auth/drizzle-authentication.store.ts`
+(contract tests in `test/auth-store.test.ts`). Mail is `@nestjs/mail` (`src/mail/`; templates are copied to
+`dist/mail/templates` by `npm run build:api`). Rate limits: `@nestjs/throttler` in `app.module.ts` (in memory,
+`trust proxy` 1 hop in `src/setup.ts`); CSRF: `app.enableCsrfProtection()` in `src/setup.ts`.
 Formatting: Biome (`npm run format`, config `biome.json`; 2 spaces, single quotes, width 120). No ESLint or Prettier.
 `npm run lint` runs Biome's linter (`useImportType` is off: Nest DI needs real class imports).
 Prices are calculated from EK and margin (tenths of a percent) in `src/domain/rules.ts`, also used by the web.
@@ -54,6 +60,9 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 - Börse page `/boerse` (`GET /api/boerse`, everyone); management adds a won unit there ("Ersteigert").
 - ESM: relative imports in `src/` end in `.js`.
 - No Prisma.
+- Sign-in: only existing, unlocked accounts get and can use a login link; unknown addresses get the same answer
+  and no mail. An invite mail carries no link (the member requests one at /anmelden). Locking ends all sessions;
+  the user and role are read from `users` on every request.
 
 ## Tasks, in order
 1. Done: install, typecheck, build, startup.
@@ -73,6 +82,7 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
    plus `sales.sellerName`. The single CLIs export `runCars`, `runBoerse`, `runWishes` for it.
    Still open: the real cut-over into the live database (import:all only fills a trial database).
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
-6. Rate-limit `POST /api/auth/link`; clean up expired tokens and sessions.
+6. Done: rate limit on the login link (`POST /api/auth/magic-link`: 3 per 15 min per address and IP, 10 per IP);
+   expired sessions and links are deleted as new ones are saved (the store).
 7. Split `AppModule` into feature modules.
 8. Done: car edit screen and removing a showroom unit, changing a user's role.

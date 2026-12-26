@@ -176,6 +176,20 @@
       "when": 1798237503742,
       "tag": "0024_vans_no_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798305370298,
+      "tag": "0025_drop_own_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798305381816,
+      "tag": "0026_auth_store",
+      "breakpoints": true
     }
   ]
 }
