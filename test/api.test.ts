@@ -134,6 +134,14 @@ after(async () => {
   } catch {}
 });
 
+describe('health', () => {
+  test('GET /api/health answers without a session', async () => {
+    const res = await call(null, 'GET', '/api/health');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { ok: true });
+  });
+});
+
 describe('login', () => {
   test('a login link works once', async () => {
     const res = await call(admin, 'POST', '/api/users', { email: 'once@example.test', name: 'Once', role: 'sales' });

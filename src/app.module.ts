@@ -17,6 +17,7 @@ import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
 import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
+import { HealthController } from './health.controller.js';
 import { WishesController } from './wishes/wishes.controller.js';
 import { WishesService } from './wishes/wishes.service.js';
 
@@ -30,6 +31,7 @@ import { WishesService } from './wishes/wishes.service.js';
     CustomersController,
     WishesController,
     UsersController,
+    HealthController,
   ],
   providers: [
     AuthService,

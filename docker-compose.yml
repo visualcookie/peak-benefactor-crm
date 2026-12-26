@@ -1,0 +1,25 @@
+# Dokploy: create a "Compose" service from this repository, set the variables in its Environment tab
+# and add a domain for service "app", port 3000 (Dokploy's Traefik does HTTPS). See docs/deploy.md.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      APP_URL: ${APP_URL:?set APP_URL, e.g. https://crm.example.de}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL (first management account)}
+      ADMIN_NAME: ${ADMIN_NAME:-Leitung}
+      # Login mails go out through Resend (SMTP). Only the API key and the sender are needed.
+      SMTP_HOST: ${SMTP_HOST:-smtp.resend.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-resend}
+      SMTP_PASS: ${SMTP_PASS:?set SMTP_PASS to the Resend API key (re_...)}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM, e.g. "Benefactor CRM <noreply@example.de>" (a verified Resend domain)}
+    # Database (data/benefactor.db) and car pictures (data/images). Back this volume up.
+    volumes:
+      - crm-data:/app/data
+    stop_grace_period: 20s
+
+volumes:
+  crm-data:
