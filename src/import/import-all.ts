@@ -159,7 +159,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   problemsOf(FILES.sales, sheet.sales.problems);
   problemsOf(FILES.wishes, sheet.wishes.problems);
 
-  // 2. Admin, as AuthService does at startup.
+  // 2. Admin, as AdminAccount (src/auth/admin-account.ts) does at startup.
   const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
   let adminId: number | null = null;
   if (adminEmail) {

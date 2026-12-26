@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { IsInt, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
-import { SessionUser } from '../auth/auth.service.js';
-import { CurrentUser, Management } from '../auth/guard.js';
+import type { SessionUser } from '../auth/session-user.js';
+import { CurrentUser } from '@nestjs/authentication';
+import { Management } from '../auth/management.js';
 import { SalesService } from '../sales.service.js';
 import { WishesService } from '../wishes/wishes.service.js';
 import { CustomersService } from './customers.service.js';

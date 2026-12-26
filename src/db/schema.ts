@@ -39,22 +39,36 @@ export const activities = sqliteTable(
   (t) => [index('activities_user_id_idx').on(t.userId, t.id)],
 );
 
-export const loginTokens = sqliteTable('login_tokens', {
-  tokenHash: text('token_hash').primaryKey(),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id),
-  createdAt: integer('created_at').notNull(),
-  expiresAt: integer('expires_at').notNull(),
-});
+// Sign-in state of @nestjs/authentication (src/auth/drizzle-authentication.store.ts). Ids are the
+// SHA-256 of the token; user ids are the package's strings (our integer ids as text). Times in epoch ms.
+const ms = (name: string) => integer(name, { mode: 'timestamp_ms' });
 
-export const sessions = sqliteTable('sessions', {
-  tokenHash: text('token_hash').primaryKey(),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id),
-  expiresAt: integer('expires_at').notNull(),
-});
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    createdAt: ms('created_at').notNull(),
+    expiresAt: ms('expires_at').notNull(),
+    lastActiveAt: ms('last_active_at').notNull(),
+    mfa: text('mfa', { enum: ['pending', 'verified'] }),
+    metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>(),
+  },
+  (t) => [index('sessions_user_id_idx').on(t.userId), index('sessions_expires_at_idx').on(t.expiresAt)],
+);
+
+/** Pending magic links, by the hash of token and browser secret. */
+export const magicLinks = sqliteTable(
+  'magic_links',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull(),
+    createdAt: ms('created_at').notNull(),
+    expiresAt: ms('expires_at').notNull(),
+    redirectTo: text('redirect_to'),
+  },
+  (t) => [index('magic_links_expires_at_idx').on(t.expiresAt)],
+);
 
 export const cars = sqliteTable('cars', {
   id: integer('id').primaryKey({ autoIncrement: true }),

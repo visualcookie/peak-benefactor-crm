@@ -3,15 +3,19 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { Mailer } from '@nestjs/mail';
 import { and, desc, eq, gte, lt, ne, notInArray, sql, SQL, sum } from 'drizzle-orm';
 import { ActivityService } from '../activity/activity.service.js';
-import { AuthService, SessionUser } from '../auth/auth.service.js';
+import type { SessionUser } from '../auth/session-user.js';
 import { Database } from '../db/database.js';
 import { activities, payouts, payoutShares, sales, sessions, users, wishContacts, wishes } from '../db/schema.js';
 import { ACTIVITY_AREAS, formatPhone, normalizeIban, weekStart, type ActivityArea } from '../domain/rules.js';
+import { MailQuota } from '../mail/mail-quota.js';
+import { InviteMail } from './invite.mail.js';
 
 export type Role = 'sales' | 'management';
 
@@ -65,9 +69,12 @@ export function weekStartInstant(now: Date = new Date()): string {
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
-    private readonly auth: AuthService,
+    private readonly mailer: Mailer,
+    private readonly quota: MailQuota,
     private readonly activity: ActivityService,
   ) {}
 
@@ -89,7 +96,11 @@ export class UsersService {
       .returning();
     if (!row) throw new ConflictException('E-Mail ist schon eingeladen.');
     await this.activity.log(this.db, me.id, 'user.invite', `Eingeladen: ${row.name}`, `/team/${row.id}`);
-    await this.auth.sendLink(row.id, email, true);
+    // In the background: the member exists now, and can request a login link on the login page anyway.
+    if (!this.quota.take('invite mail')) return;
+    this.mailer
+      .send(InviteMail, { to: email })
+      .catch((e: Error) => this.logger.error(`Invite mail to ${email} failed: ${e.message}`));
   }
 
   /** Management changes a member. See the lock rules below. */
@@ -149,8 +160,9 @@ export class UsersService {
           `/team/${id}`,
         );
       }
-      // As before: locking always ends the sessions, also when the account was locked already.
-      if (body.active === false) await tx.delete(sessions).where(eq(sessions.userId, id));
+      // Locking always ends the sessions (the store's table), also when the account was locked already.
+      // SessionAuth refuses locked users on every request anyway.
+      if (body.active === false) await tx.delete(sessions).where(eq(sessions.userId, String(id)));
     });
   }
 

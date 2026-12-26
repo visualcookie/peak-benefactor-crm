@@ -7,14 +7,17 @@ import { ErrorState } from '../ui/display.tsx';
 import { TextField } from '../ui/fields.tsx';
 import { LoginIcon, SendLinkIcon } from '../ui/icons.ts';
 
-/** The emailed link is APP_URL/#token=… . A click is required, so mail scanners cannot use it up. */
-const tokenFromHash = () => new URLSearchParams(location.hash.slice(1)).get('token');
+/**
+ * The emailed link is APP_URL/anmelden?token=… . A click is required, so mail scanners cannot use it up. It works
+ * only in the browser that requested it (the server checks a cookie set with the request).
+ */
+const tokenFromUrl = () => new URLSearchParams(location.search).get('token');
 
 export function Login() {
   const { user, signedIn } = useSessionState();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
-  const [token, setToken] = useState(tokenFromHash);
+  const [token, setToken] = useState(tokenFromUrl);
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
@@ -25,7 +28,7 @@ export function Login() {
   const redeem = async () => {
     setBusy(true);
     try {
-      await api('auth/redeem', 'POST', { token });
+      await api('auth/magic-link/consume', 'POST', { token });
       history.replaceState(null, '', '/anmelden');
       setToken(null);
       await signedIn();
@@ -44,7 +47,7 @@ export function Login() {
     setBusy(true);
     setError('');
     try {
-      await api('auth/link', 'POST', { email });
+      await api('auth/magic-link', 'POST', { email });
       setSent(true);
     } catch (err) {
       setError((err as Error).message);
@@ -75,7 +78,8 @@ export function Login() {
             </>
           ) : sent ? (
             <p className="text-sm text-white/75">
-              Wenn die Adresse eingeladen ist, kommt gleich eine E-Mail mit dem Anmeldelink.
+              Wenn die Adresse eingeladen ist, kommt gleich eine E-Mail mit dem Anmeldelink. Öffne ihn in diesem
+              Browser.
             </p>
           ) : (
             <form className="space-y-4" onSubmit={requestLink}>

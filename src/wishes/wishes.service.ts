@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, inArray, lte, SQL } from 'drizzle-orm';
 import { ActivityService } from '../activity/activity.service.js';
-import { SessionUser } from '../auth/auth.service.js';
+import type { SessionUser } from '../auth/session-user.js';
 import { CatalogService, listed } from '../catalog.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { Database, Tx } from '../db/database.js';

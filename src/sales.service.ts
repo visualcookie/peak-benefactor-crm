@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ActivityService } from './activity/activity.service.js';
-import { SessionUser } from './auth/auth.service.js';
+import type { SessionUser } from './auth/session-user.js';
 import { CatalogService, listed } from './catalog.service.js';
 import { CustomersService } from './customers/customers.service.js';
 import { Database } from './db/database.js';

@@ -10,6 +10,10 @@ services:
       APP_URL: ${APP_URL:?set APP_URL, e.g. https://crm.example.de}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL (first management account)}
       ADMIN_NAME: ${ADMIN_NAME:-Leitung}
+      # Dokploy's Traefik is one proxy hop: the rate limits see the client's IP (X-Forwarded-For).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # Login and invite mails per day at most, below Resend's free 100 a day.
+      MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-80}
       # Login mails go out through Resend (SMTP). Only the API key and the sender are needed.
       SMTP_HOST: ${SMTP_HOST:-smtp.resend.com}
       SMTP_PORT: ${SMTP_PORT:-465}

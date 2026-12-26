@@ -1,38 +1,48 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
+import { CurrentUser, MagicLinkError, MagicLinkService, Public, SignInService } from '@nestjs/authentication';
+import { minutes, Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString } from 'class-validator';
-import type { Request, Response } from 'express';
-import { AuthService, SESSION_MS, SessionUser } from './auth.service.js';
-import { CurrentUser, Public, readCookie, SESSION_COOKIE } from './guard.js';
+import type { SessionUser } from './session-user.js';
 
-class LinkDto {
+class EmailDto {
   @IsEmail() email: string;
 }
-class RedeemDto {
+class TokenDto {
   @IsString() token: string;
 }
 
+export const NOT_THIS_BROWSER = 'Bitte öffne den Link im selben Browser, in dem du ihn angefordert hast.';
+export const INVALID_LINK = 'Der Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.';
+
 @Controller('api/auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly magicLinks: MagicLinkService,
+    private readonly signIn: SignInService,
+  ) {}
 
+  /** Same answer for unknown or locked addresses. Per IP and per address and IP (see app.module.ts). */
   @Public()
-  @Post('link')
-  @HttpCode(204)
-  async link(@Body() body: LinkDto) {
-    await this.auth.requestLink(body.email);
+  @Throttle({ default: { limit: 10, ttl: minutes(15) }, account: { limit: 3, ttl: minutes(15) } })
+  @Post('magic-link')
+  @HttpCode(202)
+  async requestLink(@Body() body: EmailDto) {
+    await this.magicLinks.create(body.email);
   }
 
+  /** The login page POSTs the token from its URL after a click, so mail scanners cannot use it up. */
   @Public()
-  @Post('redeem')
+  @Post('magic-link/consume')
   @HttpCode(204)
-  async redeem(@Body() body: RedeemDto, @Res({ passthrough: true }) res: Response) {
-    const session = await this.auth.redeem(body.token);
-    res.cookie(SESSION_COOKIE, session, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: SESSION_MS,
-    });
+  async consume(@Body() body: TokenDto) {
+    let result: Awaited<ReturnType<MagicLinkService['consume']>>;
+    try {
+      result = await this.magicLinks.consume(body.token);
+    } catch (e) {
+      if (e instanceof MagicLinkError) throw new UnauthorizedException({ message: NOT_THIS_BROWSER, error: e.code });
+      throw e;
+    }
+    if (!result) throw new UnauthorizedException(INVALID_LINK);
   }
 
   @Get('me')
@@ -40,12 +50,11 @@ export class AuthController {
     return user;
   }
 
-  /** Public, so a stale cookie is cleared too. */
+  /** Public, so a stale cookie is cleared too (signOut() clears any session cookie it is sent). */
   @Public()
   @Post('logout')
   @HttpCode(204)
-  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    await this.auth.logout(readCookie(req.headers.cookie, SESSION_COOKIE));
-    res.clearCookie(SESSION_COOKIE);
+  async logout() {
+    await this.signIn.signOut();
   }
 }

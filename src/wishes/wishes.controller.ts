@@ -14,8 +14,9 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { SessionUser } from '../auth/auth.service.js';
-import { CurrentUser, Management } from '../auth/guard.js';
+import type { SessionUser } from '../auth/session-user.js';
+import { CurrentUser } from '@nestjs/authentication';
+import { Management } from '../auth/management.js';
 import {
   CONTACT_CHANNELS,
   CONTACT_OUTCOMES,

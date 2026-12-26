@@ -29,8 +29,9 @@ import {
 } from 'class-validator';
 import { and, eq, notExists } from 'drizzle-orm';
 import { ActivityService } from './activity/activity.service.js';
-import { SessionUser } from './auth/auth.service.js';
-import { CurrentUser, Management } from './auth/guard.js';
+import type { SessionUser } from './auth/session-user.js';
+import { CurrentUser } from '@nestjs/authentication';
+import { Management } from './auth/management.js';
 import { isUniqueViolation } from './db/errors.js';
 import { CatalogService, listed, sellableBySalesman } from './catalog.service.js';
 import { Database } from './db/database.js';
