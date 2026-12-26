@@ -84,12 +84,29 @@ const consume = (browser: string | null, token: string) =>
   call(browser, 'POST', '/api/auth/magic-link/consume', { token });
 
 /** Signs in through the real routes: request → mail → consume. Returns the session cookie. */
-async function signIn(email: string): Promise<string> {
+async function signInOnly(email: string): Promise<string> {
   const { browser, token } = await requestLink(email);
   const res = await consume(browser, token);
   assert.equal(res.status, 204, JSON.stringify(res.body));
   const cookie = cookieOf(res, 'sid');
   assert.ok(cookie, 'no session cookie');
+  return cookie;
+}
+
+/** Approves every document that waits for the member (the seeded NDA), so the approval gate lets them through. */
+async function approveOpen(cookie: string) {
+  const open = await call(cookie, 'GET', '/api/documents/open');
+  assert.equal(open.status, 200, JSON.stringify(open.body));
+  for (const d of open.body) {
+    const res = await call(cookie, 'POST', `/api/documents/${d.id}/approve`, { version: d.version });
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+  }
+}
+
+/** Signs in and approves the open documents (see the documents tests for the gate itself). */
+async function signIn(email: string): Promise<string> {
+  const cookie = await signInOnly(email);
+  await approveOpen(cookie);
   return cookie;
 }
 
@@ -3701,5 +3718,307 @@ describe('vans: order only, Zurückgestellt', () => {
       204,
     );
     assert.equal((await call(admin, 'DELETE', `/api/cars/${id}`)).status, 204);
+  });
+});
+
+describe('documents', () => {
+  const NDA_TITLE = 'Geheimhaltungsvereinbarung (NDA)';
+  /** Timeline texts of a member, newest first. */
+  const timeline = async (id: number) =>
+    ((await call(admin, 'GET', `/api/users/${id}/activities`)).body as any[]).map((a) => `${a.kind}|${a.text}`);
+  const create = async (doc: Record<string, unknown>) => {
+    const res = await call(admin, 'POST', '/api/documents', { requiresApproval: false, ...doc });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+  const remove = async (id: number) => assert.equal((await call(admin, 'DELETE', `/api/documents/${id}`)).status, 204);
+  const approve = (cookie: string, id: number, version: number) =>
+    call(cookie, 'POST', `/api/documents/${id}/approve`, { version });
+
+  test('the seeded NDA gates a new member until they approve it; sign-in routes and the documents still work', async () => {
+    assert.equal(
+      (await call(admin, 'POST', '/api/users', { email: 'nda@example.test', name: 'Nora', role: 'sales' })).status,
+      204,
+    );
+    const nora = await signInOnly('nda@example.test');
+
+    const me = await call(nora, 'GET', '/api/auth/me');
+    assert.equal(me.status, 200);
+    for (const path of ['/api/sales', '/api/catalog', '/api/documents', '/api/users', '/api/profile']) {
+      const res = await call(nora, 'GET', path);
+      assert.equal(res.status, 403, path);
+      assert.equal(res.body.code, 'approval_required');
+      assert.equal(res.body.message, 'Bitte stimme zuerst den offenen Dokumenten zu.');
+    }
+    // Writes too, e.g. a change of the own profile.
+    assert.equal((await call(nora, 'PATCH', '/api/profile', { phone: '555-0101' })).body.code, 'approval_required');
+
+    const open = await call(nora, 'GET', '/api/documents/open');
+    assert.equal(open.status, 200);
+    assert.equal(open.body.length, 1);
+    const nda = open.body[0];
+    assert.equal(nda.title, NDA_TITLE);
+    assert.equal(nda.version, 1);
+    // The placeholder is the reader's name.
+    assert.match(nda.body, /\*\*Nora\*\*, Staatsbürger:in von San Andreas/);
+    assert.doesNotMatch(nda.body, /\{\{name\}\}/);
+    assert.doesNotMatch(nda.body, /^# /);
+    const read = await call(nora, 'GET', `/api/documents/${nda.id}`);
+    assert.equal(read.status, 200);
+    assert.equal(read.body.open, true);
+    assert.equal(read.body.source, undefined);
+
+    const stale = await approve(nora, nda.id, 2);
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.message, 'Das Dokument wurde inzwischen geändert. Bitte lies die neue Fassung.');
+    assert.equal((await approve(nora, nda.id, 1)).status, 204);
+    // Approving again is no new approval.
+    assert.equal((await approve(nora, nda.id, 1)).status, 204);
+    assert.equal((await call(nora, 'GET', '/api/sales')).status, 200);
+    assert.deepEqual((await call(nora, 'GET', '/api/documents/open')).body, []);
+    const noraId = me.body.id;
+    const lines = await timeline(noraId);
+    assert.deepEqual(
+      lines.filter((l) => l.startsWith('document.')),
+      [`document.approve|${NDA_TITLE} zugestimmt (Fassung 1)`],
+    );
+    const profile = (await call(nora, 'GET', `/api/users/${noraId}/profile`)).body;
+    assert.equal(profile.approvals.length, 1);
+    assert.equal(profile.approvals[0].title, NDA_TITLE);
+    assert.equal(profile.approvals[0].version, 1);
+    assert.equal(profile.approvals[0].current, true);
+    assert.ok(Date.parse(profile.approvals[0].approvedAt) > Date.now() - 60_000);
+    // Sign-out works while gated too.
+    const ina = await signInOnly('nda@example.test');
+    assert.equal((await call(ina, 'POST', '/api/auth/logout')).status, 204);
+  });
+
+  test('salesmen read documents but cannot create, edit, delete them or see the approvals', async () => {
+    const id = await create({ title: 'Code of Conduct', body: 'Sei freundlich.' });
+    assert.equal((await call(anna, 'GET', `/api/documents/${id}`)).status, 200);
+    assert.ok((await call(anna, 'GET', '/api/documents')).body.some((d: any) => d.id === id));
+    const doc = { title: 'X', body: 'Y', requiresApproval: false };
+    assert.equal((await call(anna, 'POST', '/api/documents', doc)).status, 403);
+    assert.equal((await call(anna, 'PUT', `/api/documents/${id}`, doc)).status, 403);
+    assert.equal((await call(anna, 'DELETE', `/api/documents/${id}`)).status, 403);
+    assert.equal((await call(anna, 'GET', `/api/documents/${id}/approvals`)).status, 403);
+    assert.equal((await call(admin, 'GET', `/api/documents/${id}`)).body.title, 'Code of Conduct');
+    // A document without the switch needs no approval.
+    assert.equal((await approve(anna, id, 1)).status, 409);
+    assert.equal((await call(admin, 'POST', '/api/documents', { ...doc, title: '  ' })).status, 400);
+    assert.equal((await call(admin, 'POST', '/api/documents', { ...doc, body: '' })).status, 400);
+    assert.equal((await call(admin, 'GET', '/api/documents/99999')).status, 404);
+    await remove(id);
+    assert.equal((await call(anna, 'GET', `/api/documents/${id}`)).status, 404);
+  });
+
+  test('{{name}} is the reader name; nothing else is replaced; management gets the source', async () => {
+    const id = await create({ title: 'Hallo', body: 'Hallo **{{name}}**, {{ name }} {{other}} {{name}}.' });
+    const asAnna = (await call(anna, 'GET', `/api/documents/${id}`)).body;
+    assert.equal(asAnna.body, 'Hallo **Anna**, {{ name }} {{other}} Anna.');
+    assert.equal(asAnna.source, undefined);
+    const asAdmin = (await call(admin, 'GET', `/api/documents/${id}`)).body;
+    assert.equal(asAdmin.body, 'Hallo **Leitung**, {{ name }} {{other}} Leitung.');
+    assert.equal(asAdmin.source, 'Hallo **{{name}}**, {{ name }} {{other}} {{name}}.');
+    await remove(id);
+  });
+
+  /** The document's updatedAt now (the editor's base for a save). GET is allowed while gated. */
+  const base = async (id: number) => (await call(admin, 'GET', `/api/documents/${id}`)).body.updatedAt as string;
+  /** Saves like the editor: from the current state unless a base is given. */
+  const edit = async (id: number, doc: Record<string, unknown>, baseUpdatedAt?: string) =>
+    call(admin, 'PUT', `/api/documents/${id}`, { baseUpdatedAt: baseUpdatedAt ?? (await base(id)), ...doc });
+
+  // The document.* lines of the activity log since the last check, oldest first: exactly one per write.
+  const activityDb = () => createClient({ url: process.env.DATABASE_URL! });
+  let logMark = 0;
+  const markLog = async () => {
+    const db = activityDb();
+    logMark = Number((await db.execute('SELECT coalesce(max(id), 0) AS n FROM activities')).rows[0].n);
+    db.close();
+  };
+  const expectLogged = async (expected: string[]) => {
+    const db = activityDb();
+    const rows = await db.execute({
+      sql: "SELECT kind, text FROM activities WHERE id > ? AND kind LIKE 'document.%' ORDER BY id",
+      args: [logMark],
+    });
+    db.close();
+    assert.deepEqual(
+      rows.rows.map((r) => `${r.kind}|${r.text}`),
+      expected,
+    );
+    await markLog();
+  };
+
+  test('a new version reopens the gate, a Korrektur does not; stale approvals are refused; the overview', async () => {
+    await markLog();
+    const id = await create({ title: 'Hausordnung', body: 'Fassung eins.', requiresApproval: true });
+    await expectLogged(['document.create|Dokument angelegt: Hausordnung']);
+    assert.equal((await call(anna, 'GET', '/api/sales')).body.code, 'approval_required');
+    assert.equal((await call(admin, 'GET', '/api/sales')).body.code, 'approval_required');
+    for (const c of [admin, anna, ben]) assert.equal((await approve(c, id, 1)).status, 204);
+    await expectLogged(Array(3).fill('document.approve|Hausordnung zugestimmt (Fassung 1)'));
+    assert.equal((await call(anna, 'GET', '/api/sales')).status, 200);
+
+    const put = (doc: Record<string, unknown>) => edit(id, { title: 'Hausordnung', requiresApproval: true, ...doc });
+    // A changed text needs the choice; nothing is written without it.
+    const missing = await put({ body: 'Fassung eins, korrigiert.' });
+    assert.equal(missing.status, 400);
+    assert.equal(missing.body.message, 'Bitte „Korrektur“ oder „Neue Fassung“ wählen.');
+    await expectLogged([]);
+    const fix = await put({ body: 'Fassung eins, korrigiert.', newVersion: false });
+    assert.equal(fix.status, 200);
+    assert.equal(fix.body.version, 1);
+    await expectLogged(['document.update|Dokument geändert: Hausordnung']);
+    assert.equal((await call(anna, 'GET', '/api/sales')).status, 200);
+    // Only the title: no choice needed, the version stays.
+    const retitled = await edit(id, {
+      title: 'Hausordnung 2027',
+      body: 'Fassung eins, korrigiert.',
+      requiresApproval: true,
+    });
+    assert.equal(retitled.status, 200, JSON.stringify(retitled.body));
+    assert.equal(retitled.body.version, 1);
+    await expectLogged(['document.update|Dokument geändert: Hausordnung 2027']);
+    // A save without changes logs nothing and keeps the version.
+    const noop = await edit(id, {
+      title: 'Hausordnung 2027',
+      body: 'Fassung eins, korrigiert.',
+      requiresApproval: true,
+    });
+    assert.deepEqual([noop.status, noop.body.version], [200, 1]);
+    await expectLogged([]);
+    const back = await put({ body: 'Fassung eins, korrigiert.' });
+    assert.equal(back.status, 200);
+    await expectLogged(['document.update|Dokument geändert: Hausordnung']);
+
+    const next = await put({ body: 'Fassung zwei.', newVersion: true });
+    assert.equal(next.body.version, 2);
+    await expectLogged(['document.update|Dokument geändert: Hausordnung (neue Fassung 2)']);
+    const gated = await call(anna, 'GET', '/api/sales');
+    assert.equal(gated.status, 403);
+    assert.equal(gated.body.code, 'approval_required');
+    const open = (await call(anna, 'GET', '/api/documents/open')).body;
+    assert.deepEqual(
+      open.map((d: any) => [d.id, d.version, d.body]),
+      [[id, 2, 'Fassung zwei.']],
+    );
+    assert.equal((await approve(anna, id, 1)).status, 409);
+    assert.equal((await approve(anna, id, 2)).status, 204);
+    assert.equal((await approve(anna, id, 2)).status, 204);
+    await expectLogged(['document.approve|Hausordnung zugestimmt (Fassung 2)']);
+    assert.equal((await call(anna, 'GET', '/api/sales')).status, 200);
+    const listed = (await call(anna, 'GET', '/api/documents')).body.find((d: any) => d.id === id);
+    assert.equal(listed.open, false);
+    assert.equal(listed.myApproval.version, 2);
+
+    // Management sees who approved which version (after approving it themselves); the open ones come first.
+    assert.equal((await call(admin, 'GET', `/api/documents/${id}/approvals`)).body.code, 'approval_required');
+    assert.equal((await approve(admin, id, 2)).status, 204);
+    await expectLogged(['document.approve|Hausordnung zugestimmt (Fassung 2)']);
+    const overview = await call(admin, 'GET', `/api/documents/${id}/approvals`);
+    assert.equal(overview.status, 200);
+    assert.equal(overview.body.document.version, 2);
+    const members = overview.body.members as any[];
+    const ben_ = members.find((m) => m.userId === benId);
+    const anna_ = members.find((m) => m.userId === annaId);
+    assert.deepEqual([ben_.version, ben_.current], [1, false]);
+    assert.deepEqual([anna_.version, anna_.current], [2, true]);
+    assert.ok(anna_.approvedAt);
+    assert.ok(members.findIndex((m) => !m.current) < members.findIndex((m) => m.current));
+    assert.ok(!members.some((m) => m.name === 'Ehemalige'));
+
+    // History: both approvals of Anna stay.
+    const annaApprovals = async () =>
+      (await call(anna, 'GET', `/api/users/${annaId}/profile`)).body.approvals
+        .filter((a: any) => a.documentId === id)
+        .map((a: any) => [a.version, a.current]);
+    assert.deepEqual(await annaApprovals(), [
+      [2, true],
+      [1, false],
+    ]);
+    // The other member's profile is not Anna's to see.
+    assert.equal((await call(anna, 'GET', `/api/users/${benId}/profile`)).status, 403);
+
+    // With the switch off, approvals are history only.
+    const off = await edit(id, { title: 'Hausordnung', body: 'Fassung zwei.', requiresApproval: false });
+    assert.equal(off.status, 200);
+    await expectLogged(['document.update|Dokument geändert: Hausordnung (Zustimmung nicht mehr erforderlich)']);
+    assert.deepEqual(await annaApprovals(), [
+      [2, false],
+      [1, false],
+    ]);
+    const after = (await call(admin, 'GET', `/api/documents/${id}/approvals`)).body.members as any[];
+    assert.ok(after.every((m) => !m.current));
+
+    await remove(id);
+    await expectLogged(['document.delete|Dokument gelöscht: Hausordnung']);
+    assert.equal((await call(ben, 'GET', '/api/sales')).status, 200);
+  });
+
+  test('a save on top of another one is refused (409), also a Korrektur on top of a Korrektur', async () => {
+    const id = await create({ title: 'Regeln', body: 'Eins.\nZwei.', requiresApproval: true });
+    for (const c of [admin, anna, ben]) assert.equal((await approve(c, id, 1)).status, 204);
+    // The same text with Windows line ends (as a textarea may send it) is no change: no choice needed.
+    await markLog();
+    const crlf = await edit(id, { title: 'Regeln', body: 'Eins.\r\nZwei.', requiresApproval: true });
+    assert.deepEqual([crlf.status, crlf.body.version], [200, 1]);
+    await expectLogged([]);
+    const opened = await base(id);
+    // Another manager saves a Korrektur meanwhile: same version, new updatedAt.
+    const other = await edit(id, { title: 'Regeln', body: 'Eins!', requiresApproval: true, newVersion: false });
+    assert.deepEqual([other.status, other.body.version], [200, 1]);
+    await markLog();
+    for (const doc of [
+      { title: 'Regeln', body: 'Eins?', requiresApproval: true, newVersion: false },
+      { title: 'Neuer Titel', body: 'Eins.', requiresApproval: true },
+    ]) {
+      const stale = await edit(id, doc, opened);
+      assert.equal(stale.status, 409);
+      assert.equal(stale.body.message, 'Das Dokument wurde inzwischen geändert. Bitte neu laden.');
+    }
+    await expectLogged([]);
+    const current = (await call(admin, 'GET', `/api/documents/${id}`)).body;
+    assert.deepEqual([current.title, current.source, current.version], ['Regeln', 'Eins!', 1]);
+    assert.equal(
+      (await call(admin, 'PUT', `/api/documents/${id}`, { title: 'X', body: 'Y', requiresApproval: true })).status,
+      400,
+    );
+    await remove(id);
+  });
+
+  test('turning approval on asks everyone to approve the current version', async () => {
+    const id = await create({ title: 'Leitfaden', body: 'Text.' });
+    await markLog();
+    const on = await edit(id, { title: 'Leitfaden', body: 'Text.', requiresApproval: true });
+    assert.equal(on.body.version, 1);
+    await expectLogged(['document.update|Dokument geändert: Leitfaden (Zustimmung erforderlich)']);
+    assert.equal((await call(ben, 'GET', '/api/sales')).body.code, 'approval_required');
+    for (const c of [admin, anna, ben]) assert.equal((await approve(c, id, 1)).status, 204);
+    // Off and on again: the earlier approvals of version 1 do not count, the version rises.
+    await edit(id, { title: 'Leitfaden', body: 'Text.', requiresApproval: false });
+    await markLog();
+    const again = await edit(id, { title: 'Leitfaden', body: 'Text.', requiresApproval: true });
+    assert.equal(again.body.version, 2);
+    await expectLogged(['document.update|Dokument geändert: Leitfaden (neue Fassung 2, Zustimmung erforderlich)']);
+    assert.equal((await call(ben, 'GET', '/api/sales')).body.code, 'approval_required');
+    // Management too, even to delete it: they approve first.
+    assert.equal((await call(admin, 'DELETE', `/api/documents/${id}`)).body.code, 'approval_required');
+    for (const c of [admin, anna, ben]) assert.equal((await approve(c, id, 2)).status, 204);
+    // Off, then on with a new text: no choice needed (everyone approves anyway), one line.
+    await edit(id, { title: 'Leitfaden', body: 'Text.', requiresApproval: false });
+    await markLog();
+    const changed = await edit(id, { title: 'Leitfaden', body: 'Neuer Text.', requiresApproval: true });
+    assert.deepEqual([changed.status, changed.body.version], [200, 3]);
+    await expectLogged(['document.update|Dokument geändert: Leitfaden (neue Fassung 3, Zustimmung erforderlich)']);
+    const open = (await call(anna, 'GET', '/api/documents/open')).body;
+    assert.deepEqual(
+      open.map((d: any) => [d.id, d.version, d.body]),
+      [[id, 3, 'Neuer Text.']],
+    );
+    assert.equal((await approve(admin, id, 3)).status, 204);
+    await remove(id);
+    assert.equal((await call(ben, 'GET', '/api/sales')).status, 200);
   });
 });

@@ -11,7 +11,12 @@ stripping cannot run decorators). App setup shared by `main.ts` and the tests is
 Drizzle stays on the stable 0.x line (the design rules out the 1.0 release candidate).
 Front end (`web/`): React Router 8, Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
 `web/src/ui/` and `web/src/lib/`. Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
-`src/users/` holds the user and profile routes, `src/activity/` the activity log.
+`src/users/` holds the user and profile routes, `src/activity/` the activity log (`ActivityModule`).
+Documents: `src/documents/` (`DocumentsModule`, imported after `AuthenticationModule`: its global `ApprovalGateGuard`
+needs the signed-in user), tables `documents` and `document_approvals`, the NDA seeded by migration `0028_nda.sql`.
+Web: `web/src/pages/Documents.tsx`, `DocumentView.tsx`, `DocumentEdit.tsx`, `ApprovalGate.tsx` (shown by `AppLayout`),
+`web/src/ui/Markdown.tsx` (react-markdown), helpers in `web/src/lib/documents.ts`. API tests sign in with `signIn`,
+which approves the open documents; `signInOnly` does not (the gate tests).
 Auth is `@nestjs/authentication` (global guard; `@Public()`, `@CurrentUser()` from the package; our `@Management()`
 in `src/auth/management.ts`): magic links to `/anmelden?token=` (15 min, once, only in the requesting browser),
 cookie sessions (14 d, 3 d idle), stores for sessions and magic links in `src/auth/drizzle-authentication.store.ts`
@@ -58,6 +63,15 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 - Ankauf (second-hand purchase): management only, added as a unit with the purchase price as EK and
   `usedPurchase` (tag "Ankauf"). No special EK on the sale form.
 - Börse page `/boerse` (`GET /api/boerse`, everyone); management adds a won unit there ("Ersteigert").
+- Dokumente (`/dokumente`): Markdown texts everyone reads; only management creates, edits and deletes them. `{{name}}`
+  is replaced with the reader's name (as plain text), nothing else. Rendered without raw HTML; links open in a new tab.
+- "Zustimmung erforderlich" (per document): every active member, management too, must approve the current version.
+  Until then the web shows only the approval screen, and the API answers 403 `{ code: 'approval_required' }` on every
+  route but sign-in (`@Public()`), `GET /api/auth/me` and the routes marked `@AllowedBeforeApproval()` (open list, reading
+  a document, approving). Approvals are rows per user, document and version with the time; history stays.
+  Saving a changed text: "Korrektur" keeps the version, "Neue Fassung" raises it (everyone approves again). Turning the
+  switch on asks everyone to approve (the version rises if the current one was approved before). Approving a version
+  that is not the current one is refused (409). Deleting a document deletes its approvals. Approval in the app only.
 - ESM: relative imports in `src/` end in `.js`.
 - No Prisma.
 - Sign-in: only existing, unlocked accounts get and can use a login link; unknown addresses get the same answer

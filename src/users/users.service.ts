@@ -12,7 +12,18 @@ import { and, desc, eq, gte, lt, ne, notInArray, sql, SQL, sum } from 'drizzle-o
 import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
 import { Database } from '../db/database.js';
-import { activities, payouts, payoutShares, sales, sessions, users, wishContacts, wishes } from '../db/schema.js';
+import {
+  activities,
+  documentApprovals,
+  documents,
+  payouts,
+  payoutShares,
+  sales,
+  sessions,
+  users,
+  wishContacts,
+  wishes,
+} from '../db/schema.js';
 import { ACTIVITY_AREAS, formatPhone, normalizeIban, weekStart, type ActivityArea } from '../domain/rules.js';
 import { MailQuota } from '../mail/mail-quota.js';
 import { InviteMail } from './invite.mail.js';
@@ -232,8 +243,35 @@ export class UsersService {
   async profile(me: SessionUser, id: number) {
     const user = await this.access(me, id);
     const since = weekStartInstant();
-    const [week, total, page] = await Promise.all([this.figures(id, since), this.figures(id), this.page(id)]);
-    return { user, figures: { week, total }, activities: page };
+    const [week, total, page, approvals] = await Promise.all([
+      this.figures(id, since),
+      this.figures(id),
+      this.page(id),
+      this.approvals(id),
+    ]);
+    return { user, figures: { week, total }, activities: page, approvals };
+  }
+
+  /** The member's document approvals, newest first; `current` while the document is still at that version. */
+  private async approvals(id: number) {
+    const rows = await this.db
+      .select({
+        documentId: documentApprovals.documentId,
+        title: documents.title,
+        version: documentApprovals.version,
+        approvedAt: documentApprovals.approvedAt,
+        documentVersion: documents.version,
+        requiresApproval: documents.requiresApproval,
+      })
+      .from(documentApprovals)
+      .innerJoin(documents, eq(documents.id, documentApprovals.documentId))
+      .where(eq(documentApprovals.userId, id))
+      .orderBy(desc(documentApprovals.approvedAt), desc(documentApprovals.id));
+    // With the switch off, approvals are history only.
+    return rows.map(({ documentVersion, requiresApproval, ...r }) => ({
+      ...r,
+      current: requiresApproval && r.version === documentVersion,
+    }));
   }
 
   async activities(me: SessionUser, id: number, before?: string, area?: string) {

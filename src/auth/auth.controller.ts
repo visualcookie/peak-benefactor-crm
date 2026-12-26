@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@n
 import { CurrentUser, MagicLinkError, MagicLinkService, Public, SignInService } from '@nestjs/authentication';
 import { minutes, Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString } from 'class-validator';
+import { AllowedBeforeApproval } from '../documents/approval-gate.guard.js';
 import type { SessionUser } from './session-user.js';
 
 class EmailDto {
@@ -45,6 +46,8 @@ export class AuthController {
     if (!result) throw new UnauthorizedException(INVALID_LINK);
   }
 
+  /** Also while documents wait for approval: the web needs the user to show the approval screen. */
+  @AllowedBeforeApproval()
   @Get('me')
   me(@CurrentUser() user: SessionUser) {
     return user;

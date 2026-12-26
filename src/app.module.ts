@@ -5,7 +5,7 @@ import { DrizzleModule } from '@nestjs/drizzle';
 import { MailModule } from '@nestjs/mail';
 import { hours, minutes, normalizeIp, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { drizzle } from 'drizzle-orm/libsql';
-import { ActivityService } from './activity/activity.service.js';
+import { ActivityModule } from './activity/activity.module.js';
 import { AdminController } from './admin.controller.js';
 import { accountEmail } from './auth/account-email.js';
 import { AdminAccount } from './auth/admin-account.js';
@@ -18,6 +18,7 @@ import { CatalogService } from './catalog.service.js';
 import { ImagesController } from './images/images.controller.js';
 import { CustomersController } from './customers/customers.controller.js';
 import { CustomersService } from './customers/customers.service.js';
+import { DocumentsModule } from './documents/documents.module.js';
 import { SalesController } from './sales.controller.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
@@ -73,6 +74,9 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
       },
     }),
     MailModule.forRootAsync({ useFactory: () => mailOptions() }),
+    ActivityModule,
+    // After AuthenticationModule: its global guard (the approval gate) runs after sign-in, with the user.
+    DocumentsModule,
   ],
   controllers: [
     AuthController,
@@ -96,7 +100,6 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
     SettingsService,
     CustomersService,
     WishesService,
-    ActivityService,
     UsersService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],

@@ -1,0 +1,171 @@
+/* Milkdown Crepe in the app's dark gold look. Only the parts of Crepe's common theme that the document editor uses
+   (no code highlighting, LaTeX, pictures, footnotes, AI, MDX or frontmatter). The variables start from Crepe's
+   "frame-dark" theme and are set to the app's colours (styles.css). Loaded with the editor's chunk only. */
+@import "@milkdown/crepe/theme/common/prosemirror.css";
+@import "@milkdown/crepe/theme/common/reset.css";
+@import "@milkdown/crepe/theme/common/block-edit.css";
+@import "@milkdown/crepe/theme/common/cursor.css";
+@import "@milkdown/crepe/theme/common/link-tooltip.css";
+@import "@milkdown/crepe/theme/common/list-item.css";
+@import "@milkdown/crepe/theme/common/placeholder.css";
+@import "@milkdown/crepe/theme/common/toolbar.css";
+@import "@milkdown/crepe/theme/common/table.css";
+@import "@milkdown/crepe/theme/common/top-bar.css";
+
+.document-editor .milkdown {
+  --crepe-color-background: transparent;
+  --crepe-color-on-background: rgb(255 255 255 / 0.85);
+  --crepe-color-surface: var(--color-panel);
+  --crepe-color-surface-low: #1a1a1d;
+  --crepe-color-on-surface: rgb(255 255 255 / 0.85);
+  --crepe-color-on-surface-variant: rgb(255 255 255 / 0.55);
+  --crepe-color-outline: rgb(255 255 255 / 0.55);
+  --crepe-color-primary: var(--color-gold);
+  --crepe-color-secondary: rgb(196 165 116 / 0.2);
+  --crepe-color-on-secondary: #fff;
+  --crepe-color-inverse: rgb(255 255 255 / 0.9);
+  --crepe-color-on-inverse: var(--color-ink);
+  --crepe-color-inline-code: var(--color-gold-strong);
+  --crepe-color-error: #f87171;
+  --crepe-color-hover: rgb(255 255 255 / 0.06);
+  --crepe-color-selected: rgb(196 165 116 / 0.28);
+  --crepe-color-inline-area: rgb(255 255 255 / 0.08);
+  --crepe-color-scheme: dark;
+
+  --crepe-base-font-size: 15px;
+  --crepe-font-title: var(--font-display);
+  --crepe-font-default: var(--font-body);
+  --crepe-font-code: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  --crepe-shadow-1: 0 1px 2px 0 rgb(0 0 0 / 0.6), 0 2px 8px 1px rgb(0 0 0 / 0.45);
+  --crepe-shadow-2: 0 2px 4px 0 rgb(0 0 0 / 0.6), 0 6px 16px 2px rgb(0 0 0 / 0.5);
+  /* Menus and the link tooltip above the page, below the app's dialogs (z-40 and up). */
+  --crepe-z-index-floating: 35;
+
+  color-scheme: dark;
+}
+
+/* The text area: as tall as the textarea it replaces; room on the left for the block handle. */
+.document-editor .milkdown .ProseMirror {
+  min-height: 24rem;
+  padding: 16px 20px 24px 52px;
+  line-height: 1.6;
+}
+@media (min-width: 1024px) {
+  .document-editor .milkdown .ProseMirror {
+    min-height: 32rem;
+  }
+}
+@media (max-width: 720px) {
+  .document-editor .milkdown .ProseMirror {
+    padding: 12px 14px 20px 40px;
+  }
+}
+
+/* The top bar stays in view while scrolling, below the mobile header (AppLayout, under lg). */
+.document-editor .milkdown .milkdown-top-bar {
+  top: 0;
+  border-radius: 3px 3px 0 0;
+}
+@media (max-width: 1023.98px) {
+  .document-editor .milkdown .milkdown-top-bar {
+    top: 58px;
+  }
+}
+
+/* Headings as the reading view shows them (Markdown.tsx). */
+.document-editor .milkdown .ProseMirror h1,
+.document-editor .milkdown .ProseMirror h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: #fff;
+}
+.document-editor .milkdown .ProseMirror h3,
+.document-editor .milkdown .ProseMirror h4 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: #fff;
+}
+.document-editor .milkdown .ProseMirror h1 {
+  font-size: 1.875rem;
+  line-height: 1.2;
+  margin-top: 28px;
+}
+.document-editor .milkdown .ProseMirror h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  margin-top: 24px;
+}
+.document-editor .milkdown .ProseMirror h3 {
+  font-size: 1.125rem;
+  margin-top: 20px;
+}
+.document-editor .milkdown .ProseMirror h4 {
+  font-size: 1rem;
+  margin-top: 16px;
+}
+.document-editor .milkdown .ProseMirror strong {
+  font-weight: 600;
+  color: #fff;
+}
+.document-editor .milkdown .ProseMirror a {
+  text-underline-offset: 4px;
+}
+.document-editor .milkdown .ProseMirror del {
+  color: rgb(255 255 255 / 0.45);
+}
+.document-editor .milkdown .ProseMirror blockquote::before {
+  background: rgb(196 165 116 / 0.5);
+  width: 2px;
+}
+.document-editor .milkdown .ProseMirror blockquote {
+  padding-left: 16px;
+  color: rgb(255 255 255 / 0.7);
+}
+.document-editor .milkdown .milkdown-table-block th,
+.document-editor .milkdown .milkdown-table-block td {
+  border-color: rgb(255 255 255 / 0.1);
+}
+.document-editor .milkdown .milkdown-table-block th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgb(255 255 255 / 0.55);
+}
+
+/* The menus and tooltips: like the app's popups (border, square corners). */
+.document-editor .milkdown .milkdown-toolbar,
+.document-editor .milkdown .milkdown-slash-menu,
+.document-editor .milkdown .milkdown-link-preview,
+.document-editor .milkdown .milkdown-link-edit,
+.document-editor .milkdown .top-bar-heading-dropdown {
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 4px;
+}
+
+/* Keyboard focus on the buttons and in the table controls: the app's gold ring. */
+.document-editor .milkdown button:focus-visible,
+.document-editor .milkdown [role="button"]:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: -2px;
+}
+
+/* The frame: like the app's text fields (styles.ts `input`), gold while the editor has the focus. As tall as the
+   top bar and text area from the start, so the page does not jump while the editor starts. */
+.document-editor {
+  min-height: calc(24rem + 46px);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.3);
+  transition: border-color 150ms;
+}
+.document-editor:hover {
+  border-color: rgb(255 255 255 / 0.25);
+}
+.document-editor:focus-within {
+  border-color: rgb(196 165 116 / 0.7);
+}
+@media (min-width: 1024px) {
+  .document-editor {
+    min-height: calc(32rem + 46px);
+  }
+}

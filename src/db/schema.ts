@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import {
   ACTIVITY_AREAS,
   CONTACT_CHANNELS,
@@ -258,3 +258,38 @@ export const wishContacts = sqliteTable('wish_contacts', {
   channel: text('channel', { enum: CONTACT_CHANNELS }).notNull(),
   outcome: text('outcome', { enum: CONTACT_OUTCOMES }).notNull(),
 });
+
+/** Texts for everyone (NDA, Code of Conduct, …) in Markdown. `{{name}}` stands for the reader's name. */
+export const documents = sqliteTable('documents', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  /** Every active member must approve the current version before using the app. */
+  requiresApproval: integer('requires_approval', { mode: 'boolean' }).notNull().default(false),
+  /** Rises with every "Neue Fassung"; approvals are for one version. */
+  version: integer('version').notNull().default(1),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  /** null for the seeded NDA. */
+  updatedBy: integer('updated_by').references(() => users.id),
+});
+
+/** One approval of one version by one member. A new version gets a new row; old ones stay as history. */
+export const documentApprovals = sqliteTable(
+  'document_approvals',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    documentId: integer('document_id')
+      .notNull()
+      .references(() => documents.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    version: integer('version').notNull(),
+    approvedAt: text('approved_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('document_approvals_document_user_version_idx').on(t.documentId, t.userId, t.version),
+    index('document_approvals_user_id_idx').on(t.userId),
+  ],
+);

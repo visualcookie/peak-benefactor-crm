@@ -9,8 +9,10 @@ import {
   type Activity,
   type Figures,
   type Profile as ProfileData,
+  type ProfileApproval,
   type Role,
 } from '../lib/api.ts';
+import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { activityTime, AREA_LABEL } from '../lib/profile.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
@@ -83,6 +85,8 @@ export function Profile() {
           <FigureTable week={data.figures.week} total={data.figures.total} pickups={management} />
         </section>
       </div>
+
+      <Approvals approvals={data.approvals} />
 
       <Timeline key={id} userId={id} first={data.activities} />
     </>
@@ -222,6 +226,54 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The member's document approvals (also older versions), newest first. Not current: an older version, or the
+ * document needs no approval any more. */
+function Approvals({ approvals }: { approvals: ProfileApproval[] }) {
+  return (
+    <section className={`${panel} mb-8`}>
+      <h2 className="px-4 pt-4 font-display text-2xl">Zustimmungen</h2>
+      {approvals.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-white/45">Noch keinem Dokument zugestimmt.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={th}>Dokument</th>
+                <th className={th}>Fassung</th>
+                <th className={th}>Zugestimmt am</th>
+              </tr>
+            </thead>
+            <tbody>
+              {approvals.map((a) => (
+                <tr key={`${a.documentId}|${a.version}`}>
+                  <td className={td}>
+                    <Link
+                      to={`/dokumente/${a.documentId}`}
+                      className="underline-offset-4 hover:text-gold hover:underline"
+                    >
+                      {a.title}
+                    </Link>
+                  </td>
+                  <td className={`${td} tabular-nums`}>
+                    {a.version}{' '}
+                    {!a.current && (
+                      <Badge tone="neutral" className="ml-1">
+                        nicht mehr aktuell
+                      </Badge>
+                    )}
+                  </td>
+                  <td className={`${td} tabular-nums text-white/70`}>{approvalDate(a.approvedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

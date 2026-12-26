@@ -44,6 +44,8 @@ const router = createBrowserRouter([
               // The list is for everyone (read-only for salesmen); editing a car is for management.
               { path: 'fahrzeuge', element: page(() => import('./pages/Cars.tsx'), 'Cars') },
               // Team is a phone list for salesmen; a profile is open to its member and to management.
+              { path: 'dokumente', element: page(() => import('./pages/Documents.tsx'), 'Documents') },
+              { path: 'dokumente/:id', element: page(() => import('./pages/DocumentView.tsx'), 'DocumentView') },
               { path: 'team', element: page(() => import('./pages/Team.tsx'), 'Team') },
               { path: 'team/:id', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
               { path: 'profil', element: page(() => import('./pages/Profile.tsx'), 'Profile') },
@@ -54,6 +56,11 @@ const router = createBrowserRouter([
                   { path: 'buchhaltung', element: page(() => import('./pages/Accounting.tsx'), 'Accounting') },
                   { path: 'fahrzeuge/neu', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
                   { path: 'fahrzeuge/:id', element: page(() => import('./pages/CarEdit.tsx'), 'CarEdit') },
+                  { path: 'dokumente/neu', element: page(() => import('./pages/DocumentEdit.tsx'), 'DocumentEdit') },
+                  {
+                    path: 'dokumente/:id/bearbeiten',
+                    element: page(() => import('./pages/DocumentEdit.tsx'), 'DocumentEdit'),
+                  },
                   { path: 'wochensortiment', element: page(() => import('./pages/Weekly.tsx'), 'Weekly') },
                 ],
               },

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { isApprovalRequired } from './documents.ts';
 
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The API's machine-readable reason, e.g. 'approval_required'. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -11,15 +14,19 @@ export class ApiError extends Error {
 
 /** Fired on any 401, so the session can send the user back to sign-in. */
 export const SESSION_EXPIRED = 'benefactor:session-expired';
+/** Fired when the API refuses because documents wait for approval (a new version came out): show the gate. */
+export const APPROVAL_REQUIRED = 'benefactor:approval-required';
 
 async function handle<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const error = await res.json().catch(() => null);
     if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
+    const code = typeof error?.code === 'string' ? error.code : undefined;
+    if (isApprovalRequired(res.status, code)) window.dispatchEvent(new Event(APPROVAL_REQUIRED));
     const message = [error?.message ?? (res.status === 413 ? 'Datei ist zu groß (max. 8 MB).' : res.statusText)]
       .flat()
       .join(', ');
-    throw new ApiError(message || 'Unbekannter Fehler', res.status);
+    throw new ApiError(message || 'Unbekannter Fehler', res.status, code);
   }
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
@@ -156,6 +163,62 @@ export interface Profile {
   user: { id: number; name: string; email: string; role: Role; active: boolean; phone: string; iban: string };
   figures: { week: Figures; total: Figures };
   activities: Activity[];
+  /** Document approvals, newest first; current while the document is still at that version. */
+  approvals: ProfileApproval[];
+}
+
+export interface ProfileApproval {
+  documentId: number;
+  title: string;
+  version: number;
+  approvedAt: string;
+  current: boolean;
+}
+
+/** The member's latest approval of a document. */
+export interface MyApproval {
+  version: number;
+  approvedAt: string;
+}
+
+/** GET /api/documents. open: requires approval and the member has not approved the current version. */
+export interface DocumentSummary {
+  id: number;
+  title: string;
+  requiresApproval: boolean;
+  version: number;
+  updatedAt: string;
+  myApproval: MyApproval | null;
+  open: boolean;
+}
+
+/** GET /api/documents/:id. body has {{name}} filled in; source (the raw Markdown) for management only. */
+export interface DocumentDetail extends DocumentSummary {
+  body: string;
+  source?: string;
+  createdAt: string;
+  updatedByName: string | null;
+}
+
+/** GET /api/documents/open: what the approval screen shows. */
+export interface OpenDocument {
+  id: number;
+  title: string;
+  body: string;
+  version: number;
+}
+
+/** GET /api/documents/:id/approvals (management): every active member, the open ones first. */
+export interface DocumentApprovals {
+  document: { id: number; title: string; version: number };
+  members: {
+    userId: number;
+    name: string;
+    role: Role;
+    version: number | null;
+    approvedAt: string | null;
+    current: boolean;
+  }[];
 }
 
 /**
