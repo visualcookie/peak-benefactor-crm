@@ -1,6 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { APPROVAL_REQUIRED, useApi, type OpenDocument } from '../lib/api.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Loading } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -8,6 +9,8 @@ import { MenuIcon } from '../ui/icons.ts';
 import { Sidebar, SidebarToggle } from './Sidebar.tsx';
 
 const SIDEBAR_KEY = 'sidebar';
+// Loaded only when needed, with the Markdown renderer.
+const ApprovalGate = lazy(async () => ({ default: (await import('../pages/ApprovalGate.tsx')).ApprovalGate }));
 
 /** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right. */
 export function AppLayout() {
@@ -21,8 +24,26 @@ export function AppLayout() {
     else localStorage.removeItem(SIDEBAR_KEY);
   }, [collapsed]);
 
+  // Documents waiting for the member's approval: until they are approved, only the approval screen. Loaded again
+  // when the API refuses with approval_required (a new version came out while the app was open).
+  const open = useApi<OpenDocument[]>(user ? 'documents/open' : null);
+  const reloadOpen = open.reload;
+  useEffect(() => {
+    window.addEventListener(APPROVAL_REQUIRED, reloadOpen);
+    return () => window.removeEventListener(APPROVAL_REQUIRED, reloadOpen);
+  }, [reloadOpen]);
+
   if (user === undefined) return <Loading />;
   if (user === null) return <Navigate to="/anmelden" replace state={{ from: location.pathname + location.search }} />;
+  // On an error the app shows: the API still refuses everything else, and its refusal loads the list again.
+  if (open.data === undefined && !open.error) return <Loading />;
+  if (open.data?.length) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <ApprovalGate docs={open.data} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? 'lg:pl-14' : 'lg:pl-64'}`}>

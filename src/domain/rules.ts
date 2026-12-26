@@ -348,6 +348,7 @@ const AREA_OF_PREFIX: Record<string, ActivityArea> = {
   unit: 'cars',
   user: 'team',
   profile: 'team',
+  document: 'team',
 };
 /** The area of an activity kind is the part before the dot. */
 export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split('.')[0]] ?? 'team';
@@ -388,3 +389,10 @@ export const moneyText = (n: number) => `${n.toLocaleString('de-DE')} $`;
 /** Tenths of a percent → "22,5 %", as on the web. */
 export const percentText = (tenths: number) =>
   `${(tenths / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
+
+/** The one placeholder of a document, replaced with the reader's name when shown. */
+export const NAME_PLACEHOLDER = '{{name}}';
+/** Backslash before every ASCII punctuation character: CommonMark shows it literally, so a name stays plain text. */
+export const escapeMarkdown = (text: string) => text.replace(/[!-/:-@[-`{-~]/g, '\\$&');
+/** A document's Markdown with `{{name}}` replaced by the reader's name (as text). Nothing else is replaced. */
+export const fillPlaceholders = (body: string, name: string) => body.replaceAll(NAME_PLACEHOLDER, escapeMarkdown(name));

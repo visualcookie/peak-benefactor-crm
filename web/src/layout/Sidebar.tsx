@@ -12,6 +12,7 @@ import {
   CollapseIcon,
   CustomersIcon,
   DashboardIcon,
+  DocumentIcon,
   ExchangeIcon,
   LogoutIcon,
   ProfileIcon,
@@ -39,6 +40,7 @@ const SALES: Item[] = [
   { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
   { to: '/merkliste', label: 'Merkliste', icon: WishIcon },
   { to: '/boerse', label: 'Börse', icon: ExchangeIcon },
+  { to: '/dokumente', label: 'Dokumente', icon: DocumentIcon },
   { to: '/team', label: 'Team', icon: TeamIcon },
 ];
 const MANAGEMENT: Item[] = [

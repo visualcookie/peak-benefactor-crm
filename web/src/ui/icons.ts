@@ -1,6 +1,7 @@
 // One icon per concept, so the same thing always looks the same. Free Hugeicons only.
 export {
   Add01Icon as AddIcon,
+  Agreement01Icon as AgreeIcon,
   Alert02Icon as ErrorIcon,
   ArrowDown01Icon as ChevronDownIcon,
   ArrowLeft01Icon as CollapseIcon,
@@ -29,6 +30,7 @@ export {
   ImageUpload01Icon as ImageUploadIcon,
   InboxIcon as EmptyIcon,
   Invoice01Icon as AccountingIcon,
+  LegalDocument01Icon as DocumentIcon,
   LockIcon,
   LockOpenIcon as UnlockIcon,
   Login03Icon as LoginIcon,
