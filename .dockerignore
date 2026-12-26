@@ -4,3 +4,9 @@ web/dist
 data
 .env
 .git
+.agents
+.claude
+.superpowers
+docs
+test
+*.md
