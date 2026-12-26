@@ -64,7 +64,7 @@ export function DocumentView() {
           )
         }
       />
-      <article className={`${panel} max-w-4xl px-5 py-6 sm:px-8`}>
+      <article className={`${panel} px-5 py-6 sm:px-8`}>
         <Markdown>{data.body}</Markdown>
       </article>
       {management && data.requiresApproval && <ApprovalOverview id={id} />}
@@ -80,7 +80,7 @@ function ApprovalOverview({ id }: { id: number }) {
   const open = data.members.filter((m) => !m.current).length;
 
   return (
-    <section className={`${panel} mt-8 max-w-4xl`}>
+    <section className={`${panel} mt-8`}>
       <h2 className="px-4 pt-4 font-display text-2xl">Zustimmungen</h2>
       <p className="px-4 pb-3 text-sm text-white/50">
         Fassung {data.document.version}:{' '}
