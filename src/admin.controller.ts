@@ -33,7 +33,7 @@ import type { SessionUser } from './auth/session-user.js';
 import { CurrentUser } from '@nestjs/authentication';
 import { Management } from './auth/management.js';
 import { isUniqueViolation } from './db/errors.js';
-import { CatalogService, listed, sellableBySalesman } from './catalog.service.js';
+import { CatalogService, listed, sellableBySalesman, unsoldUnit } from './catalog.service.js';
 import { Database } from './db/database.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
 import {
@@ -53,6 +53,7 @@ import {
 } from './domain/rules.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
+import { MaxMoney } from './validation.js';
 
 /** The categories a car can be given; `none` is only for old placeholder cars from the import. */
 const CAR_CATEGORIES: Exclude<Category, 'none'>[] = ['core', 'upscale', 'top', 'special', 'exchange'];
@@ -63,10 +64,10 @@ class CarDto {
   @IsString() klass: string;
   /** `none` stays in the database for removed placeholder cars, but is no longer a choice. */
   @IsIn(CAR_CATEGORIES, { message: 'Bitte eine Kategorie wählen.' }) category: Exclude<Category, 'none'>;
-  @IsInt() @Min(0) costPrice: number;
+  @IsInt() @Min(0) @MaxMoney() costPrice: number;
   /** Tenths of a percent: 22.5 % = 225. */
   @IsInt() @Min(0) @Max(10_000) margin: number;
-  @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) businessPrice?: number | null;
+  @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @MaxMoney() businessPrice?: number | null;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
   /** The name to spawn the car with in the game. */
   @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(50) spawnName?: string;
@@ -85,6 +86,15 @@ class MarginDto {
 class SettingsDto {
   @IsInt() @Min(0) @Max(10_000) catalogMarkup: number;
 }
+
+type CarKind = { category: Category; van: boolean };
+/**
+ * Sondermodell and Börse are chosen when a car is created: an existing (or restored) car never becomes one, neither
+ * by its category nor by unticking "Van" on a Sondermodell van.
+ */
+const becomesUnitOnly = (old: CarKind, next: CarKind) =>
+  (next.category !== old.category && (next.category === 'special' || next.category === 'exchange')) ||
+  (unitOnly(next.category, next.van) && !unitOnly(old.category, old.van));
 
 /** Drizzle wraps the driver error; the SQLite code sits somewhere in the cause chain. */
 const carValues = (body: CarDto) => {
@@ -113,11 +123,15 @@ const carValues = (body: CarDto) => {
   };
 };
 class WeeklyDto {
-  @IsOptional() @IsInt() @Min(0) quota?: number;
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000, { message: 'Das Kontingent ist zu hoch (höchstens 1.000).' })
+  quota?: number;
 }
 class UnitDto {
   @IsInt() carId: number;
-  @IsInt() @Min(0) costPrice: number;
+  @IsInt() @Min(0) @MaxMoney() costPrice: number;
   @IsString() plate: string;
   @IsIn(TUNINGS) tuning: Tuning;
   /** Tenths of a percent; the unit's own margin, required for Börse cars. */
@@ -128,7 +142,7 @@ class UnitDto {
 class UnitEditDto {
   @ValidateIf((_, v) => v !== undefined) @IsString() plate?: string;
   @ValidateIf((_, v) => v !== undefined) @IsIn(TUNINGS) tuning?: Tuning;
-  @ValidateIf((_, v) => v !== undefined) @IsInt() @Min(0) costPrice?: number;
+  @ValidateIf((_, v) => v !== undefined) @IsInt() @Min(0) @MaxMoney() costPrice?: number;
   /** Tenths of a percent; Börse units only, where it cannot be null. */
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
@@ -176,11 +190,26 @@ export class AdminController {
     const log = (id: number) =>
       this.activity.log(this.db, user.id, 'car.create', `Fahrzeug ${values.name} angelegt`, `/fahrzeuge/${id}`);
     const [existing] = await this.db
-      .select({ id: cars.id, removedAt: cars.removedAt })
+      .select({ id: cars.id, removedAt: cars.removedAt, category: cars.category, van: cars.van })
       .from(cars)
       .where(eq(cars.name, values.name));
     if (existing && existing.removedAt === null) throw new ConflictException('Fahrzeug existiert schon.');
     if (existing) {
+      // The restored car keeps its sales: it does not come back as a Sondermodell or Börse car it was not before.
+      const van = values.van ?? existing.van;
+      if (becomesUnitOnly(existing, { category: values.category, van })) {
+        throw new ConflictException(
+          'Ein gelöschtes Fahrzeug kann nicht als Sondermodell oder Börsenfahrzeug zurückkommen. Bitte einen neuen Namen wählen.',
+        );
+      }
+      // Like editCar: vans are never a showroom unit, also not one left over from an old sale.
+      if (
+        orderOnly(values.category, van) &&
+        !orderOnly(existing.category, existing.van) &&
+        (await unsoldUnit(this.db, existing.id))
+      ) {
+        throw new ConflictException('Das Fahrzeug hat noch Aussteller. Vans werden nur bestellt.');
+      }
       await this.db
         .update(cars)
         .set({ ...values, removedAt: null })
@@ -198,11 +227,27 @@ export class AdminController {
   @Put('cars/:id')
   @HttpCode(204)
   async editCar(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: CarDto) {
+    const values = carValues(body);
+    const [old] = await this.db
+      .select({ category: cars.category, van: cars.van })
+      .from(cars)
+      .where(and(eq(cars.id, id), listed));
+    if (!old) throw new NotFoundException('Fahrzeug nicht gefunden.');
+    const van = values.van ?? old.van;
+    // Vans are never a showroom unit: not while the car still has one that is not sold.
+    if (orderOnly(values.category, van) && !orderOnly(old.category, old.van) && (await unsoldUnit(this.db, id))) {
+      throw new ConflictException('Das Fahrzeug hat noch Aussteller. Vans werden nur bestellt.');
+    }
+    if (becomesUnitOnly(old, { category: values.category, van })) {
+      throw new ConflictException(
+        'Ein Fahrzeug kann nicht nachträglich zum Sondermodell oder Börsenfahrzeug werden. Bitte als neues Fahrzeug mit eigenem Namen anlegen.',
+      );
+    }
     let row: { id: number; name: string } | undefined;
     try {
       [row] = await this.db
         .update(cars)
-        .set(carValues(body))
+        .set(values)
         .where(and(eq(cars.id, id), listed))
         .returning({ id: cars.id, name: cars.name });
     } catch (e) {
@@ -406,9 +451,12 @@ export class AdminController {
       .from(showroomUnits)
       .where(eq(showroomUnits.id, id));
     if (!unit) throw new NotFoundException('Aussteller nicht gefunden.');
-    const [used] = await this.db.select({ id: sales.id }).from(sales).where(eq(sales.showroomUnitId, id)).limit(1);
-    if (used) throw new ConflictException('Aussteller gehört zu einem Verkauf.');
-    await this.db.delete(showroomUnits).where(eq(showroomUnits.id, id));
+    // Checked in the delete itself: no sale may refer to the unit.
+    const [removed] = await this.db
+      .delete(showroomUnits)
+      .where(and(eq(showroomUnits.id, id), notExists(this.db.select().from(sales).where(eq(sales.showroomUnitId, id)))))
+      .returning({ id: showroomUnits.id });
+    if (!removed) throw new ConflictException('Aussteller gehört zu einem Verkauf.');
     await this.activity.log(
       this.db,
       user.id,

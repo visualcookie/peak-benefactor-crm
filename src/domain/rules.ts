@@ -139,6 +139,8 @@ export const holdsCar = (s: Holding, now = Date.now()) =>
 
 /** Payment moves a reservation on: a showroom unit is already in our garage. */
 export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus => (sellsShowroomUnit ? 'dealer' : 'paid');
+/** The steps a showroom unit sale can be set to: it is already at the dealership, never ordered or at the port. */
+export const unitSaleStatus = (status: SaleStatus) => status !== 'paid' && status !== 'ordered' && status !== 'port';
 
 export const PROVISION_RATE = 0.25;
 export const DISCOUNT_APPROVAL_FROM = 0.1;

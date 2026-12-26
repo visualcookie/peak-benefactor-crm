@@ -204,6 +204,13 @@
       "when": 1798306958448,
       "tag": "0028_nda",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798322546468,
+      "tag": "0029_sales_indexes",
+      "breakpoints": true
     }
   ]
 }

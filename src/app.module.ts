@@ -35,7 +35,12 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
 
 @Module({
   imports: [
-    DrizzleModule.forRoot({ drizzle, connection: process.env.DATABASE_URL ?? 'file:./data/benefactor.db' }),
+    DrizzleModule.forRoot({
+      drizzle,
+      // While another process holds the write lock (an import, a backup), wait up to 5 s (milliseconds) instead of
+      // failing at once. The driver waits synchronously, so the whole API waits with it.
+      connection: { url: process.env.DATABASE_URL ?? 'file:./data/benefactor.db', timeout: 5000 },
+    }),
     // In memory: one container. Its guard is global in this (the root) module, so it runs before sign-in checks.
     ThrottlerModule.forRoot({
       errorMessage: 'Zu viele Anfragen. Bitte warte einen Moment und versuche es dann erneut.',

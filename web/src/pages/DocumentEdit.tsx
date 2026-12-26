@@ -18,12 +18,12 @@ export function DocumentEdit() {
   const { id: param } = useParams();
   const id = param === undefined ? null : Number(param);
   const valid = id === null || (Number.isInteger(id) && id > 0);
-  const { data, error, loading } = useApi<DocumentDetail>(valid && id !== null ? `documents/${id}` : null);
+  const { data, error, errorStatus, loading } = useApi<DocumentDetail>(valid && id !== null ? `documents/${id}` : null);
 
   if (!valid) return <NotFound />;
   if (id === null) return <Editor />;
-  if (error) return error === 'Dokument nicht gefunden.' ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data || data.id !== id) return <Loading />;
+  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
+  if (loading || !data) return <Loading />;
   // Keyed on the document only: a reload in the background (refresh()) must not reset the form or its base.
   return <Editor key={data.id} doc={data} />;
 }

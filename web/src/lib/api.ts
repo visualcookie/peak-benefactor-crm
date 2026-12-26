@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { isApprovalRequired } from './documents.ts';
+import { loadError, type LoadState, view } from './loadState.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -67,41 +68,36 @@ export function refresh() {
   for (const l of listeners) l();
 }
 
-/** Loads `/api/<path>`; null loads nothing. Reloads on refresh(). */
+/**
+ * Loads `/api/<path>`; null loads nothing. Reloads on refresh().
+ * data and error belong to the current path: after a path change they are undefined / '' and loading is true until
+ * the new path has loaded. A reload of the same path keeps the last data (no loading flash); a failed reload keeps it
+ * too and sets error. errorStatus / errorCode: the ApiError's HTTP status and code (e.g. 404 for not found).
+ */
 export function useApi<T>(path: string | null) {
   const v = useSyncExternalStore(subscribe, () => version);
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(path !== null);
+  const [state, setState] = useState<LoadState<T>>();
   const [own, setOwn] = useState(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: v (refresh()) and own (reload) only trigger a new load
   useEffect(() => {
     if (path === null) return;
     let current = true;
-    setLoading(true);
-    api<T>(path)
-      .then(
-        (d) => {
-          if (current) {
-            setData(d);
-            setError('');
-          }
-        },
-        (e: Error) => {
-          if (current) setError(e.message);
-        },
-      )
-      .finally(() => {
-        if (current) setLoading(false);
-      });
+    api<T>(path).then(
+      (data) => {
+        if (current) setState({ path, data });
+      },
+      (e: unknown) => {
+        if (current) setState((s) => ({ path, data: s?.path === path ? s.data : undefined, error: loadError(e) }));
+      },
+    );
     return () => {
       current = false;
     };
   }, [path, v, own]);
 
   const reload = useCallback(() => setOwn((n) => n + 1), []);
-  return { data, error, loading: loading && data === undefined, reload };
+  return { ...view(state, path), reload };
 }
 
 export type Role = 'sales' | 'management';

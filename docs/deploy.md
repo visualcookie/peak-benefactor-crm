@@ -52,6 +52,8 @@ An `A` record for the CRM, e.g. `crm.example.de` → the server's IP.
 
 Everything is in the volume `crm-data`. Back it up with Dokploy's volume backups. For a hand-made copy,
 stop the service briefly (so the database is not written meanwhile) and copy `/app/data`.
+The database runs in WAL mode, so recent writes may still be in `benefactor.db-wal`: copy the whole `/app/data`
+(with the `-wal` and `-shm` files) with the API stopped, or use `sqlite3 data/benefactor.db ".backup <file>"`.
 
 ## Moving the trial data (later)
 

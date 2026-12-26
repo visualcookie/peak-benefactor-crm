@@ -38,12 +38,11 @@ export function Profile() {
   const { user: me } = useSession();
   const id = param === undefined ? me.id : Number(param);
   const valid = Number.isInteger(id) && id > 0;
-  const { data, error, loading } = useApi<ProfileData>(valid ? `users/${id}/profile` : null);
+  const { data, error, errorStatus, loading } = useApi<ProfileData>(valid ? `users/${id}/profile` : null);
 
   if (!valid) return <NotFound />;
-  if (error) return error === 'Mitarbeiter nicht gefunden.' ? <NotFound /> : <ErrorState text={error} />;
-  // useApi keeps the previous member's data while the next one loads.
-  if (loading || !data || data.user.id !== id) return <Loading />;
+  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
+  if (loading || !data) return <Loading />;
 
   const own = data.user.id === me.id;
   const management = isManagement(me);

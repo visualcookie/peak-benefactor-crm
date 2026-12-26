@@ -1,9 +1,12 @@
 import { join } from 'node:path';
+import type { Client } from '@libsql/client';
 import { ValidationPipe } from '@nestjs/common';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import type { Database } from './db/database.js';
 import { carImagesDir } from './images/storage.js';
 
 const IMAGE_TYPES = ['image/webp', 'image/jpeg', 'image/png'];
@@ -19,7 +22,12 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
   // middleware below. Allowed: the app's own address (npm start serves the web app on the API's port) and APP_URL
   // (the Vite dev server, which proxies /api). The session cookie follows the same rule (session.trustedOrigins).
   app.enableCsrfProtection({ trustedOrigins: [origin] });
-  await migrate(app.get(getDrizzleToken()), { migrationsFolder: join(process.cwd(), 'drizzle') });
+  const db = app.get<Database & { $client: Client }>(getDrizzleToken());
+  // WAL: readers don't wait for a writer, and a writer in another process blocks only other writers. The mode is
+  // stored in the database file, so this only changes something the first time. Recent writes may sit in the -wal
+  // file next to the database: a backup copies it too (with the API stopped), or uses sqlite3 .backup / VACUUM INTO.
+  if (db.$client.protocol === 'file') await db.run(sql`PRAGMA journal_mode = WAL`);
+  await migrate(db, { migrationsFolder: join(process.cwd(), 'drizzle') });
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
