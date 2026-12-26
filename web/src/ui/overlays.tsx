@@ -7,12 +7,15 @@ import { Button } from './Button.tsx';
 import { Icon } from './Icon.tsx';
 import { CloseIcon, ErrorIcon, SuccessIcon } from './icons.ts';
 
+// No backdrop-filter: a blur over the whole page (big tables behind it) is repainted on every frame of
+// the fade and made opening a dialog stutter. A plain, stronger dim instead. Only opacity and scale are
+// animated (Tailwind 4's scale-95 is the `scale` property, not `transform`).
 const backdrop =
-  'fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] transition-opacity data-[starting-style]:opacity-0 data-[ending-style]:opacity-0';
+  'fixed inset-0 z-40 bg-black/70 transition-opacity duration-150 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0';
 const popup =
   'fixed left-1/2 top-1/2 z-50 w-[min(32rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] overflow-y-auto ' +
   '-translate-x-1/2 -translate-y-1/2 rounded-[6px] border border-white/12 bg-panel p-6 shadow-2xl shadow-black/60 ' +
-  'transition data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0';
+  'transition-[opacity,scale] duration-150 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0';
 
 /** Modal dialog. Escape and the backdrop close it. */
 export function Dialog({
@@ -59,24 +62,28 @@ const ConfirmContext = createContext<ConfirmFn>(async () => false);
 export const useConfirm = () => useContext(ConfirmContext);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
+  // The last request stays after closing: the popup still shows its text and button while it fades out.
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  const [open, setOpen] = useState(false);
   const confirm = useCallback<ConfirmFn>(
     (text, options) =>
       new Promise((resolve) => {
         setRequest({ text, confirmLabel: options?.confirmLabel ?? 'Ja', danger: options?.danger ?? false, resolve });
+        setOpen(true);
       }),
     [],
   );
   const close = (ok: boolean) => {
+    if (!open) return;
     request?.resolve(ok);
-    setRequest(null);
+    setOpen(false);
   };
 
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
       <AlertDialog.Root
-        open={request !== null}
+        open={open}
         onOpenChange={(o) => {
           if (!o) close(false);
         }}

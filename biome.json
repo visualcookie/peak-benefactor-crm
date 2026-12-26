@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!!**/dist", "!!drizzle", "!!data", "!!.superpowers", "!!package-lock.json", "!**/*.md"]
+    "includes": ["**", "!!**/dist", "!!drizzle", "!!data", "!!.superpowers", "!!.agents", "!!.claude", "!!package-lock.json", "!**/*.md"]
   },
   "formatter": {
     "enabled": true,

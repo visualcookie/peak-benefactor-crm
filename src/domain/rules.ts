@@ -1,8 +1,52 @@
 // Pure business rules. No imports, so the tests run without a build.
 
 export type Category = 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchange';
-/** Sondermodelle and Börsenfahrzeuge are sold from showroom units only, never ordered. */
-export const unitOnly = (category: Category) => category === 'special' || category === 'exchange';
+/**
+ * A van (any category but Börse) is only ever ordered: never a showroom unit, no quota, also outside the week.
+ * It overrides the category, so a van that is a Sondermodell is still ordered.
+ */
+export const orderOnly = (category: Category, van: boolean) => van && category !== 'exchange';
+/** Sondermodelle and Börsenfahrzeuge are sold from showroom units only, never ordered (vans aside, see orderOnly). */
+export const unitOnly = (category: Category, van = false) =>
+  !orderOnly(category, van) && (category === 'special' || category === 'exchange');
+
+/**
+ * What sellers see instead of the category: Kernmodell, Gehoben and Topmodell only matter for the weekly quota,
+ * so they are one "Sortiment". Vans (any category but Börse) are a group of their own; Börse stays Börse.
+ */
+export const CAR_GROUPS = ['sortiment', 'van', 'special', 'exchange'] as const;
+export type CarGroup = (typeof CAR_GROUPS)[number];
+export function carGroup(c: { category: Category; van: boolean }): CarGroup {
+  if (c.category === 'exchange') return 'exchange';
+  if (c.van) return 'van';
+  return c.category === 'special' ? 'special' : 'sortiment';
+}
+
+/**
+ * The Benefactor vans (Jogger, Imperial, Läufer): the default van flag of a newly imported car, the same rule
+ * as migration 0018. Maker case-insensitive; "Laufer" covers a name written without the umlaut.
+ */
+export const benefactorVan = (maker: string, name: string) =>
+  maker.trim().toLowerCase() === 'benefactor' && /^(jogger|imperial|läufer|laufer)/i.test(name.trim());
+/** The Benefactor Läufer can be ordered "mit Panel": the default panelOption of a new car, as migration 0022. */
+export const benefactorPanel = (maker: string, name: string) =>
+  maker.trim().toLowerCase() === 'benefactor' && /^(läufer|laufer)/i.test(name.trim());
+
+/** Who a car may be sold to: 'all' = Privat + Gewerbe, 'business' = Nur Gewerbe (Privat only as an approved exception). */
+export const SALE_TO = ['all', 'business'] as const;
+export type SaleTo = (typeof SALE_TO)[number];
+export const SALE_TO_LABEL: Record<SaleTo, string> = { all: 'Privat + Gewerbe', business: 'Nur Gewerbe' };
+/** A sale is Nur Gewerbe when the car is, or when it is sold "mit Panel" (see cars.panelOption). */
+export const businessOnly = (car: { saleTo: SaleTo }, panel = false) => car.saleTo === 'business' || panel;
+export const EXCEPTION_REASON_MAX = 300;
+export const EXCEPTION_REASON_MISSING = 'Bitte den Grund für die Ausnahme angeben.';
+const EXCEPTION_PREFIX = 'Privatverkauf trotz „Nur Gewerbe“: ';
+export const exceptionApprovalReason = (reason: string) => `${EXCEPTION_PREFIX}${reason.trim()}`;
+/** The Grund of a stored approval reason (the exception comes last, see checkSale); null without one. */
+export function exceptionReasonOf(approvalReason: string): string | null {
+  const at = approvalReason.indexOf(EXCEPTION_PREFIX);
+  return at < 0 ? null : approvalReason.slice(at + EXCEPTION_PREFIX.length);
+}
 
 export const TUNINGS = ['stock', 'stage1', 'stage2', 'stage3', 'stage4'] as const;
 export type Tuning = (typeof TUNINGS)[number];
@@ -11,9 +55,9 @@ export const WISH_STATUSES = ['open', 'contacted', 'sold', 'cancelled'] as const
 export type WishStatus = (typeof WISH_STATUSES)[number];
 export const wishOpen = (status: WishStatus) => status === 'open' || status === 'contacted';
 
-/** A catalogue car can be sold now: a free showroom unit, or a regular car in this week's catalogue. */
-export const carAvailable = (c: { category: Category; inWeek: boolean; freeUnits: number }) =>
-  c.freeUnits > 0 || (c.inWeek && !unitOnly(c.category));
+/** A catalogue car can be sold now: a free showroom unit, a regular car in this week's catalogue, or a van. */
+export const carAvailable = (c: { category: Category; van?: boolean; inWeek: boolean; freeUnits: number }) =>
+  c.freeUnits > 0 || orderOnly(c.category, Boolean(c.van)) || (c.inWeek && !unitOnly(c.category));
 
 /** Why a wished car is due for a call: its callback day has come, or it is available and no later callback is set. */
 export function wishCarDue(
@@ -57,11 +101,17 @@ export function contactEffect(
 
 /**
  * reserved: the customer pays later, or the sale waits for approval (48 h, see RESERVATION_MS).
+ * onHold (vans only): paid at the sale, but the Freigabe is pending (or was rejected: the money goes back).
+ * No time limit, holds no car; the Freigabe makes it paid.
  * From paid on the status is where the car is: paid (not ordered yet), ordered (delivery timer runs),
  * port (ready for pickup at the Hafen), dealer (in our garage), delivered (with the customer).
  */
-export const SALE_STATUSES = ['reserved', 'paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
+export const SALE_STATUSES = ['reserved', 'onHold', 'paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
 export type SaleStatus = (typeof SALE_STATUSES)[number];
+/** Not paid yet: a reservation, or a van sale on hold. Neither counts as a purchase or for the pool. */
+export const unpaid = (status: SaleStatus) => status === 'reserved' || status === 'onHold';
+/** How a sale waits for approval: a van is put on hold (already paid), any other car is reserved. */
+export const waitingStatus = (orderOnlyCar: boolean): SaleStatus => (orderOnlyCar ? 'onHold' : 'reserved');
 
 /** From the dealership on, the car has a Kennzeichen: it is entered on pickup at the port. */
 export const needsPlate = (status: SaleStatus) => status === 'dealer';
@@ -83,8 +133,9 @@ export interface Holding {
 export const reservationExpired = (s: Holding, now = Date.now()) =>
   s.status === 'reserved' && s.reservedUntil !== null && Date.parse(s.reservedUntil) <= now;
 
-/** Whether a sale keeps its car (quota slot or showroom unit) away from other sales. */
-export const holdsCar = (s: Holding, now = Date.now()) => s.approval !== 'rejected' && !reservationExpired(s, now);
+/** Whether a sale keeps its car (quota slot or showroom unit) away from other sales. A van on hold holds nothing. */
+export const holdsCar = (s: Holding, now = Date.now()) =>
+  s.status !== 'onHold' && s.approval !== 'rejected' && !reservationExpired(s, now);
 
 /** Payment moves a reservation on: a showroom unit is already in our garage. */
 export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus => (sellsShowroomUnit ? 'dealer' : 'paid');
@@ -136,7 +187,7 @@ export interface PoolSale {
 }
 
 export const countsForPool = (s: PoolSale) =>
-  s.payoutId === null && s.status !== 'reserved' && (s.approval === 'none' || s.approval === 'approved');
+  s.payoutId === null && !unpaid(s.status) && (s.approval === 'none' || s.approval === 'approved');
 
 export function computePool(sales: PoolSale[]) {
   const counting = sales.filter(countsForPool);
@@ -182,7 +233,15 @@ export interface SaleCheck {
   costPrice: number;
   /** The car is a Sondermodell or Börsenfahrzeug: only a unit can be sold. */
   unitOnly: boolean;
+  /** The car is a van: only ordered, never a unit, never from the quota (see orderOnly). */
+  orderOnly?: boolean;
+  /** Nur Gewerbe (car or panel sale, see businessOnly): without the business price it is an exception. */
+  businessOnly?: boolean;
+  /** Why a Nur-Gewerbe car goes to a private customer; required for that exception. */
+  exceptionReason?: string;
 }
+
+export const VAN_NO_UNIT = 'Vans werden nur bestellt, nicht als Aussteller verkauft.';
 
 export function checkSale(
   c: SaleCheck,
@@ -192,12 +251,18 @@ export function checkSale(
   if (c.businessPrice && !c.licenceShown) return { ok: false, error: 'Gewerbeschein muss vorgezeigt werden.' };
 
   if (c.unitOnly && !c.sellsShowroomUnit) return { ok: false, error: 'Nur als Aussteller verfügbar.' };
+  if (c.orderOnly && c.sellsShowroomUnit) return { ok: false, error: VAN_NO_UNIT };
+  const exception = Boolean(c.businessOnly) && !c.businessPrice;
+  const exceptionReason = (c.exceptionReason ?? '').trim();
+  if (exception && !exceptionReason) return { ok: false, error: EXCEPTION_REASON_MISSING };
 
-  const fromQuota = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft > 0;
+  // A van is ordered without quota, in the week or not.
+  const quotaCar = !c.sellsShowroomUnit && !c.unitOnly && !c.orderOnly;
+  const fromQuota = quotaCar && c.inWeek && c.quotaLeft > 0;
   // Lagerfahrzeuge can be ordered without quota, also outside the weekly catalogue.
   // A weekly car whose quota is used up (and that has no free showroom unit) is a restock.
-  const restock = !c.sellsShowroomUnit && !c.unitOnly && c.inWeek && c.quotaLeft <= 0 && !c.inStock;
-  const sellable = fromQuota || c.inStock || restock || c.sellsShowroomUnit;
+  const restock = quotaCar && c.inWeek && c.quotaLeft <= 0 && !c.inStock;
+  const sellable = fromQuota || c.inStock || restock || c.sellsShowroomUnit || Boolean(c.orderOnly);
   if (!sellable && !c.isManagement) return { ok: false, error: 'Fahrzeug ist nur auf Anfrage verfügbar.' };
   if (!c.isManagement && c.salePrice < c.costPrice) {
     return { ok: false, error: 'Preis ist zu niedrig. Bitte mit der Leitung absprechen.' };
@@ -205,6 +270,8 @@ export function checkSale(
 
   const reasons: string[] = [];
   if (c.salePrice <= c.listPrice * (1 - DISCOUNT_APPROVAL_FROM)) reasons.push('Rabatt ab 10 %');
+  // Last, so that exceptionReasonOf finds the Grund (it may contain commas).
+  if (exception) reasons.push(exceptionApprovalReason(exceptionReason));
   const approval: Approval = reasons.length === 0 ? 'none' : c.isManagement ? 'approved' : 'pending';
   return { ok: true, fromQuota, restock, approval, reasons };
 }
@@ -288,11 +355,19 @@ export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.
 /** German labels for the activity log, as the web shows them. */
 export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
   reserved: 'Reserviert',
+  onHold: 'Zurückgestellt',
   paid: 'Bezahlt',
   ordered: 'Bestellt',
   port: 'Am Hafen',
   dealer: 'Am Autohaus',
   delivered: 'Ausgeliefert',
+};
+export const TUNING_LABEL: Record<Tuning, string> = {
+  stock: 'Serie',
+  stage1: 'Stufe 1',
+  stage2: 'Stufe 2',
+  stage3: 'Stufe 3',
+  stage4: 'Stufe 4',
 };
 export const WISH_STATUS_LABEL: Record<WishStatus, string> = {
   open: 'Offen',

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { api, useApi, type CatalogCar, type WishList } from '../lib/api.ts';
+import { api, type CatalogCar, useApi, type WishList } from '../lib/api.ts';
 import { money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -8,11 +8,12 @@ import { SearchInput } from '../ui/fields.tsx';
 import { AddIcon, ExchangeIcon, SearchIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';
 import { panel, row, table, td, th } from '../ui/styles.ts';
-import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type UnitErrors } from './UnitParts.tsx';
+import { GroupBadge } from './CarCard.tsx';
+import { type UnitDraft, type UnitErrors, UnitFields, UnitTags, unitBody, validateUnit } from './UnitParts.tsx';
 
 type Filter = 'all' | 'available';
 
-/** Management buys a car at the auction: EK = Auktionspreis, then the unit joins the free cars. */
+/** Management wins a car at the auction: its price is the unit's Startgebot, then the unit joins the free cars. */
 function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void }) {
   const { act, busy } = useAct();
   const [draft, setDraft] = useState<UnitDraft>({
@@ -48,8 +49,8 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
           set={set}
           errors={errors}
           exchange
-          costLabel="Auktionspreis (EK)"
-          costHint={`Richtpreis ${money(car.costPrice)}`}
+          costLabel="Startgebot"
+          costHint={`Startgebot des Modells ${money(car.costPrice)}`}
         />
         <div className="mt-3 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose} disabled={busy}>
@@ -64,7 +65,10 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
   );
 }
 
-/** The Börse cars: what the exchange offers (Richtpreis) and which of them we own right now. */
+/**
+ * The Börse cars: what the exchange offers (Startgebot) and which of them we own right now. Only a list:
+ * free units are sold in Verkaufen (filter "Börse").
+ */
 export function Boerse() {
   const { data, error, loading } = useApi<CatalogCar[]>('boerse');
   const { user } = useSession();
@@ -126,7 +130,7 @@ export function Boerse() {
                 <th className={th} />
                 <th className={th}>Modell</th>
                 <th className={th}>Spawnname</th>
-                <th className={`${th} text-right`}>Richtpreis (EK)</th>
+                <th className={`${th} text-right`}>Startgebot</th>
                 <th className={th}>Verfügbar</th>
                 <th className={th}>In der Woche</th>
                 {management && <th className={th} />}
@@ -141,6 +145,9 @@ export function Boerse() {
                   <td className={td}>
                     <div className="font-semibold text-white">{car.name}</div>
                     <div className="text-xs text-white/50">{car.maker}</div>
+                    <div className="mt-1">
+                      <GroupBadge car={car} />
+                    </div>
                     {interest.get(car.id) ? (
                       <div className="mt-0.5 text-xs text-gold">
                         {interest.get(car.id)} Interessent{interest.get(car.id) === 1 ? '' : 'en'}
@@ -157,7 +164,7 @@ export function Boerse() {
                         {car.units.map((u) => (
                           <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <UnitTags unit={u} />
-                            <span className="ml-auto tabular-nums text-white/60">EK {money(u.costPrice)}</span>
+                            <span className="ml-auto tabular-nums text-white/60">Startgebot {money(u.costPrice)}</span>
                             <span className="tabular-nums text-white">VK {money(u.listPrice)}</span>
                           </li>
                         ))}

@@ -10,6 +10,7 @@ import {
   dueCount,
   lastContact,
   OUTCOME_LABEL,
+  wishMatches,
 } from '../web/src/lib/wishes.ts';
 
 const car = (over: Partial<WishCar> = {}): WishCar => ({
@@ -137,4 +138,24 @@ test('carPatches sends only the changed fields of saved cars that stay', () => {
     before.map((c) => [c.id, { status: c.status, callbackOn: c.callbackOn ?? '', budget: c.budget }]),
   );
   assert.deepEqual(carPatches(before, [1, 2, 3], same, true), []);
+});
+
+test('wishMatches finds the client, the phone by digits and the wished cars', () => {
+  const w = {
+    ...wish([car({ name: 'Pegassi Zentorno' }), car({ id: 2, name: 'Übermacht Zion' })]),
+    customerName: 'Jörg Weber',
+    phone: '015-433-6060',
+  };
+  assert.equal(wishMatches(w, ''), true);
+  assert.equal(wishMatches(w, '   '), true);
+  assert.equal(wishMatches(w, 'weber'), true);
+  assert.equal(wishMatches(w, 'JÖRG'), true);
+  assert.equal(wishMatches(w, '0154'), true, 'digits only');
+  assert.equal(wishMatches(w, '015-433'), true);
+  assert.equal(wishMatches(w, '433 60'), true);
+  assert.equal(wishMatches(w, 'zentorno'), true);
+  assert.equal(wishMatches(w, 'übermacht'), true);
+  assert.equal(wishMatches(w, 'adder'), false);
+  assert.equal(wishMatches(w, '99'), false, 'too few digits for a phone match');
+  assert.equal(wishMatches(w, '0155'), false);
 });

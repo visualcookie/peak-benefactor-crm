@@ -38,6 +38,7 @@ export {
   Message01Icon as SmsIcon,
   MoneySend02Icon as PayoutIcon,
   PencilEdit02Icon as EditIcon,
+  RefreshIcon as ReloadIcon,
   SaleTag01Icon as SellIcon,
   Search01Icon as SearchIcon,
   Store01Icon as ShowroomIcon,

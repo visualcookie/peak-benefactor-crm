@@ -140,7 +140,15 @@ export function Select<T extends string>({
   onValueChange,
   options,
   disabled,
-}: FieldProps & { value: T; onValueChange: (value: T) => void; options: Option<T>[]; disabled?: boolean }) {
+  placeholder,
+}: FieldProps & {
+  /** null shows the placeholder, for a stored value that is no longer a choice. */
+  value: T | null;
+  onValueChange: (value: T) => void;
+  options: Option<T>[];
+  disabled?: boolean;
+  placeholder?: string;
+}) {
   return (
     <Wrapper label={label} error={error} hint={hint} className={className}>
       <BaseSelect.Root
@@ -152,7 +160,7 @@ export function Select<T extends string>({
         <BaseSelect.Trigger
           className={`${input} flex items-center justify-between text-left data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60`}
         >
-          <BaseSelect.Value />
+          <BaseSelect.Value placeholder={<span className="text-white/35">{placeholder ?? 'Bitte wählen'}</span>} />
           <BaseSelect.Icon className="text-white/40">
             <Icon icon={ChevronDownIcon} size={14} />
           </BaseSelect.Icon>

@@ -7,23 +7,28 @@ import { SessionUser } from './auth/auth.service.js';
 import { CatalogService, listed } from './catalog.service.js';
 import { CustomersService } from './customers/customers.service.js';
 import { Database } from './db/database.js';
-import { cars, payouts, payoutShares, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
+import { cars, payoutShares, payouts, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
 import {
+  businessOnly,
+  listPrice as carListPrice,
   checkSale,
   computePool,
   countsForPool,
+  exceptionReasonOf,
   holdsCar,
-  listPrice as carListPrice,
   moneyText,
   needsPlate,
+  orderOnly,
+  PLATE_MISSING,
   paidStatus,
   pickedUp,
-  PLATE_MISSING,
   RESERVATION_MS,
   reservationExpired,
   SALE_STATUS_LABEL,
   SaleStatus,
   unitOnly,
+  unpaid,
+  waitingStatus,
   weekStart,
 } from './domain/rules.js';
 import { WishesService } from './wishes/wishes.service.js';
@@ -41,6 +46,10 @@ export interface NewSale {
   status: SaleStatus;
   businessPrice?: boolean;
   licenceShown?: boolean;
+  /** Why a Nur-Gewerbe car goes to a private customer (see checkSale). */
+  exceptionReason?: string;
+  /** A van ordered "mit Panel" (only cars with panelOption): Nur Gewerbe. */
+  panel?: boolean;
 }
 
 @Injectable()
@@ -76,8 +85,20 @@ export class SalesService {
       if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
       const unit = input.showroomUnitId ? car.units.find((u) => u.id === input.showroomUnitId) : undefined;
       if (input.showroomUnitId && !unit) throw new ConflictException('Aussteller ist nicht mehr verfügbar.');
+      const order = orderOnly(car.category, car.van);
+      // The van customer always pays at the sale; only a pending Freigabe puts it on hold (Zurückgestellt),
+      // and a rejection means paying the money back. Only vans go on hold.
+      if (order && input.status !== 'paid') throw new BadRequestException('Vans werden bei Verkauf bezahlt.');
+      if (!order && input.status === 'onHold') throw new BadRequestException('Zurückstellen gibt es nur bei Vans.');
+      if (input.panel && !car.panelOption) throw new BadRequestException('Dieses Fahrzeug gibt es nicht mit Panel.');
+      const panel = Boolean(input.panel);
       // A paid showroom unit is already at the dealership; it brings its own Kennzeichen (old units have none).
-      const requested = input.status === 'paid' ? paidStatus(Boolean(unit)) : input.status;
+      const requested: SaleStatus =
+        input.status === 'paid'
+          ? paidStatus(Boolean(unit))
+          : unpaid(input.status)
+            ? waitingStatus(order)
+            : input.status;
       const plate = (input.plate ?? '').trim().toUpperCase() || (unit?.plate ?? '');
       if (needsPlate(requested) && !plate) throw new BadRequestException(PLATE_MISSING);
       if (input.businessPrice && car.category === 'exchange') {
@@ -113,12 +134,15 @@ export class SalesService {
         salePrice: input.salePrice,
         listPrice,
         costPrice,
-        unitOnly: unitOnly(car.category),
+        unitOnly: unitOnly(car.category, car.van),
+        orderOnly: order,
+        businessOnly: businessOnly(car, panel),
+        exceptionReason: input.exceptionReason,
       });
       if (!check.ok) throw new BadRequestException(check.error);
       const customer = await this.customers.resolve(input.customerId, input.customerName, (input.phone ?? '').trim());
-      // A sale that waits for approval is a reservation: the customer pays once it is approved.
-      const status: SaleStatus = check.approval === 'pending' ? 'reserved' : requested;
+      // A sale that waits for approval is a reservation (a van: on hold): the customer pays once it is approved.
+      const status: SaleStatus = check.approval === 'pending' ? waitingStatus(order) : requested;
       const now = Date.now();
 
       return this.db.transaction(async (tx) => {
@@ -139,13 +163,16 @@ export class SalesService {
             listPrice,
             status,
             reservedUntil: status === 'reserved' ? new Date(now + RESERVATION_MS).toISOString() : null,
+            paidAt: unpaid(status) ? null : new Date(now).toISOString(),
             approval: check.approval,
             approvalReason: check.reasons.join(', '),
             weekStart: week,
             fromQuota: check.fromQuota,
             restock: check.restock,
             // A Lagerfahrzeug order (free unit, unit not chosen) sells at VK Woche: no catalogue order.
-            catalogOrder: !unit && !car.inWeek && car.units.length === 0,
+            // A van is no catalogue order either: management orders it manually with the server support.
+            catalogOrder: !order && !unit && !car.inWeek && car.units.length === 0,
+            panel,
             createdAt: new Date(now).toISOString(),
           })
           .returning({ id: sales.id, approval: sales.approval });
@@ -155,7 +182,9 @@ export class SalesService {
           tx,
           user.id,
           'sale.create',
-          `Verkauf #${row.id}: ${car.name} an ${customer.name}${status === 'reserved' ? ' (Reservierung)' : ''}`,
+          `Verkauf #${row.id}: ${car.name}${panel ? ' mit Panel' : ''} an ${customer.name}${
+            status === 'reserved' ? ' (Reservierung)' : status === 'onHold' ? ' (Zurückgestellt)' : ''
+          }`,
           this.clientLink(customer.id),
         );
         return row;
@@ -170,19 +199,28 @@ export class SalesService {
   async list(user: SessionUser, filter: { customerId?: number } = {}) {
     const picker = alias(users, 'picker');
     const rows = await this.db
-      .select({ sale: sales, carName: cars.name, sellerName: users.name, pickedUpByName: picker.name })
+      .select({
+        sale: sales,
+        carName: cars.name,
+        carCategory: cars.category,
+        carVan: cars.van,
+        sellerName: users.name,
+        pickedUpByName: picker.name,
+      })
       .from(sales)
       .innerJoin(cars, eq(sales.carId, cars.id))
       .innerJoin(users, eq(sales.sellerId, users.id))
       .leftJoin(picker, eq(sales.pickedUpBy, picker.id))
       .where(filter.customerId !== undefined ? eq(sales.customerId, filter.customerId) : undefined)
       .orderBy(desc(sales.createdAt));
-    return rows.map(({ sale, carName, sellerName: accountName, pickedUpByName }) => {
+    return rows.map(({ sale, carName, carCategory, carVan, sellerName: accountName, pickedUpByName }) => {
       const { pickedUpBy, pickedUpAt, ...rest } = sale;
       const management = user.role === 'management';
       return {
         ...rest,
         carName,
+        /** A van: put on hold instead of reserved, ordered by management. */
+        orderOnly: orderOnly(carCategory, carVan),
         sellerName: sale.sellerName || accountName,
         reservationExpired: reservationExpired(sale),
         ...(management ? { pickedUpBy, pickedUpByName, pickedUpAt } : {}),
@@ -200,7 +238,9 @@ export class SalesService {
       const [sale] = await this.db.select().from(sales).where(eq(sales.id, id));
       if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
       if (status === 'reserved') throw new BadRequestException('Zurück auf „Reserviert“ geht nicht.');
-      if (sale.status === 'reserved') {
+      if (status === 'onHold') throw new BadRequestException('Zurück auf „Zurückgestellt“ geht nicht.');
+      // A van on hold waits like a reservation, but without a time limit.
+      if (unpaid(sale.status)) {
         if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
         if (status !== paidStatus(sale.showroomUnitId !== null))
           throw new BadRequestException('Zuerst die Zahlung erhalten.');
@@ -221,7 +261,8 @@ export class SalesService {
       await this.db.transaction(async (tx) => {
         await tx
           .update(sales)
-          .set({ status, plate, ...pickup })
+          // Leaving reserved / on hold is the payment.
+          .set({ status, plate, ...pickup, ...(unpaid(sale.status) && { paidAt: new Date().toISOString() }) })
           .where(eq(sales.id, id));
         await this.activity.log(tx, user.id, 'sale.status', text, this.clientLink(sale.customerId));
       });
@@ -236,13 +277,18 @@ export class SalesService {
         .where(and(eq(sales.id, id), eq(sales.approval, 'pending')));
       if (!sale) throw new NotFoundException('Keine offene Freigabe.');
       if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
+      // A van on hold was paid at the sale: the Freigabe makes it paid. A rejection keeps it on hold (money back).
+      const pays = approval === 'approved' && sale.status === 'onHold';
       await this.db.transaction(async (tx) => {
-        await tx.update(sales).set({ approval }).where(eq(sales.id, id));
+        await tx
+          .update(sales)
+          .set({ approval, ...(pays && { status: 'paid' as const, paidAt: new Date().toISOString() }) })
+          .where(eq(sales.id, id));
         await this.activity.log(
           tx,
           user.id,
           'sale.approval',
-          `Verkauf #${id}: ${approval === 'approved' ? 'freigegeben' : 'abgelehnt'}`,
+          `Verkauf #${id}: ${approval === 'approved' ? `freigegeben${pays ? ', bezahlt' : ''}` : 'abgelehnt'}`,
           this.clientLink(sale.customerId),
         );
       });
@@ -278,7 +324,8 @@ export class SalesService {
   }
 
   /**
-   * After a rejection the seller may ask again with a new price, within the 48 h of the old reservation.
+   * After a rejection the seller may ask again with a new price, within the 48 h of the old reservation
+   * (a van on hold: any time).
    * The car must be free again (the rejection released it); the price is checked like a new sale, and
    * the reservation starts anew.
    */
@@ -290,31 +337,36 @@ export class SalesService {
         .from(sales)
         .where(and(eq(sales.id, id), own));
       if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
-      if (sale.status !== 'reserved' || sale.approval !== 'rejected') {
+      if (!unpaid(sale.status) || sale.approval !== 'rejected') {
         throw new ConflictException('Nur eine abgelehnte Reservierung kann neu angefragt werden.');
       }
       if (reservationExpired(sale)) throw new ConflictException('Die Reservierung ist abgelaufen.');
 
       const car = (await this.catalog.entries(sale.weekStart)).find((c) => c.id === sale.carId);
       const unit = car?.units.find((u) => u.id === sale.showroomUnitId);
-      // A unit-only car is never ordered (its quotaLeft counts free units, not order slots).
+      // A unit-only car is never ordered (its quotaLeft counts free units, not order slots); a van always is.
+      const order = car ? orderOnly(car.category, car.van) : false;
       const available = !car
         ? false
-        : sale.showroomUnitId !== null
-          ? Boolean(unit)
-          : unitOnly(car.category)
-            ? false
-            : sale.fromQuota
-              ? car.quotaLeft > 0
-              : sale.restock
-                ? car.inWeek
-                : car.units.length > 0 || user.role === 'management';
+        : order
+          ? sale.showroomUnitId === null
+          : sale.showroomUnitId !== null
+            ? Boolean(unit)
+            : unitOnly(car.category)
+              ? false
+              : sale.fromQuota
+                ? car.quotaLeft > 0
+                : sale.restock
+                  ? car.inWeek
+                  : car.units.length > 0 || user.role === 'management';
       if (!available) throw new ConflictException('Das Fahrzeug ist nicht mehr verfügbar.');
 
       // A unit of a unit-only car starts from its own VK (EK and margin of the unit). Other sales keep the
       // stored base: it may be a business price, which the sale does not record.
-      const only = unitOnly(car!.category);
+      const only = unitOnly(car!.category, car!.van);
       const listPrice = only && unit ? unit.listPrice : sale.listPrice;
+      // A Privat exception for a Nur-Gewerbe car stays one: the new price asks for approval again, with the same Grund.
+      const exceptionReason = exceptionReasonOf(sale.approvalReason);
       const check = checkSale({
         isManagement: user.role === 'management',
         inWeek: true,
@@ -327,10 +379,13 @@ export class SalesService {
         listPrice,
         costPrice: sale.costPrice,
         unitOnly: only,
+        orderOnly: order,
+        businessOnly: exceptionReason !== null,
+        exceptionReason: exceptionReason ?? undefined,
       });
       if (!check.ok) throw new BadRequestException(check.error);
-      // The rejection ended the reservation; taking the car again is a new one of 48 h.
-      const reservedUntil = new Date(Date.now() + RESERVATION_MS).toISOString();
+      // The rejection ended the reservation; taking the car again is a new one of 48 h. A van on hold has no limit.
+      const reservedUntil = sale.status === 'onHold' ? null : new Date(Date.now() + RESERVATION_MS).toISOString();
       await this.db.transaction(async (tx) => {
         await tx
           .update(sales)
@@ -378,12 +433,15 @@ export class SalesService {
         .from(cars)
         .where(and(eq(cars.id, id), listed));
       if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
-      const reserved = await this.db
+      const waiting = await this.db
         .select({ approval: sales.approval, status: sales.status, reservedUntil: sales.reservedUntil })
         .from(sales)
-        .where(and(eq(sales.carId, id), eq(sales.status, 'reserved')));
-      if (reserved.some((r) => holdsCar(r))) {
-        throw new ConflictException('Das Fahrzeug hat noch offene Reservierungen. Erst abschließen oder ablehnen.');
+        .where(and(eq(sales.carId, id), inArray(sales.status, ['reserved', 'onHold'])));
+      // A van on hold holds no car, but it can still be paid and ordered: it counts until rejected.
+      if (waiting.some((r) => (r.status === 'onHold' ? r.approval !== 'rejected' : holdsCar(r)))) {
+        throw new ConflictException(
+          'Das Fahrzeug hat noch offene Reservierungen oder zurückgestellte Verkäufe. Erst abschließen oder ablehnen.',
+        );
       }
       const usedUnits = this.db.select({ id: sales.showroomUnitId }).from(sales).where(isNotNull(sales.showroomUnitId));
       // batch() is atomic in libSQL.

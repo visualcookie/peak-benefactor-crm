@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { catalogPrice, DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
+import {
+  catalogPrice,
+  DEFAULT_CATALOG_MARKUP,
+  orderOnly,
+  SALE_TO,
+  SALE_TO_LABEL,
+  type SaleTo,
+  unitOnly,
+  weekPrice,
+} from '../../../src/domain/rules.ts';
 import {
   api,
   ApiError,
@@ -11,14 +20,16 @@ import {
   type Category,
   type Settings,
 } from '../lib/api.ts';
+import { costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
-import { Badge, CarImage, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
+import { Badge, CarImage, Checkbox, ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
 import { NumberField, Select, TextArea, TextField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { AddIcon, CheckIcon, DeleteIcon, ImageUploadIcon, ShowroomIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { label as labelClass, panel } from '../ui/styles.ts';
+import { GroupBadge } from './CarCard.tsx';
 import { checkImageFile, ImageCropDialog } from './ImageCropDialog.tsx';
 import { ShowroomUnits } from './ShowroomUnits.tsx';
 
@@ -27,6 +38,12 @@ interface Form {
   maker: string;
   klass: string;
   category: Category;
+  /** A Benefactor van: shown to sellers as the group "Van" (a Börse car stays Börse). */
+  van: boolean;
+  /** Verkauf an: stored for any car, edited for vans. */
+  saleTo: SaleTo;
+  /** Vans only: can be ordered "mit Panel" (a panel sale is Nur Gewerbe). */
+  panelOption: boolean;
   /** The name to spawn the car with in the game. */
   spawnName: string;
   costPrice: number | null;
@@ -42,19 +59,29 @@ const EMPTY: Form = {
   maker: '',
   klass: '',
   category: 'core',
+  van: false,
+  saleTo: 'all',
+  panelOption: false,
   spawnName: '',
   costPrice: null,
   margin: 0,
   businessPrice: null,
   note: '',
 };
-const CATEGORY_OPTIONS = (Object.keys(CATEGORY) as Category[]).map((value) => ({ value, label: CATEGORY[value] }));
+const SALE_TO_OPTIONS = SALE_TO.map((value) => ({ value, label: SALE_TO_LABEL[value] }));
+// `none` stays in the database for old placeholder cars but is no longer a choice.
+const CATEGORY_OPTIONS = (Object.keys(CATEGORY) as Category[])
+  .filter((value) => value !== 'none')
+  .map((value) => ({ value, label: CATEGORY[value] }));
 
 const fromCar = (car: CatalogCar): Form => ({
   name: car.name,
   maker: car.maker,
   klass: car.klass,
   category: car.category,
+  van: car.van,
+  saleTo: car.saleTo,
+  panelOption: car.panelOption,
   spawnName: car.spawnName ?? '',
   costPrice: car.costPrice ?? null,
   margin: car.margin === undefined ? null : car.margin / 10,
@@ -65,8 +92,12 @@ const fromCar = (car: CatalogCar): Form => ({
 function validate(f: Form): FieldErrors {
   const errors: FieldErrors = {};
   if (!f.name.trim()) errors.name = 'Bitte einen Namen eingeben.';
-  if (f.costPrice === null) errors.costPrice = 'Bitte den EK eingeben.';
-  else if (f.costPrice < 0) errors.costPrice = 'Der EK darf nicht negativ sein.';
+  if (f.category === 'none') errors.category = 'Bitte eine Kategorie wählen.';
+  // A Börse car's purchase price is its Startgebot.
+  const exchange = f.category === 'exchange';
+  if (f.costPrice === null) errors.costPrice = exchange ? 'Bitte das Startgebot eingeben.' : 'Bitte den EK eingeben.';
+  else if (f.costPrice < 0)
+    errors.costPrice = exchange ? 'Das Startgebot darf nicht negativ sein.' : 'Der EK darf nicht negativ sein.';
   if (f.margin === null) errors.margin = 'Bitte eine Marge eingeben.';
   else if (f.margin < 0 || f.margin > 1000) errors.margin = 'Die Marge muss zwischen 0 und 1.000 % liegen.';
   if (f.businessPrice !== null && f.businessPrice < 0) errors.businessPrice = 'Der Preis darf nicht negativ sein.';
@@ -124,6 +155,9 @@ export function CarEdit() {
       maker: form.maker.trim(),
       klass: form.klass.trim(),
       category: form.category,
+      van: form.van,
+      saleTo: form.saleTo,
+      panelOption: orderOnly(form.category, form.van) && form.panelOption,
       spawnName: form.spawnName.trim(),
       costPrice: Math.round(form.costPrice!),
       margin: Math.round(form.margin! * 10),
@@ -219,7 +253,12 @@ export function CarEdit() {
   const liveWeek =
     form.costPrice !== null && form.margin !== null ? weekPrice(Math.round(cost), Math.round(form.margin * 10)) : null;
   const liveCatalog = form.costPrice !== null ? catalogPrice(Math.round(cost), form.category, markup) : null;
-  const only = unitOnly(form.category);
+  const only = unitOnly(form.category, form.van);
+  /** A van: only ever ordered (no quota, no showroom units), at VK Woche. */
+  const order = orderOnly(form.category, form.van);
+  const exchange = form.category === 'exchange';
+  /** Verkauf an matters for the vans (a Börse car has no Gewerbepreis); a set value stays visible to change it back. */
+  const showSaleTo = (form.van && !exchange) || form.saleTo !== 'all';
 
   return (
     <>
@@ -232,9 +271,10 @@ export function CarEdit() {
         actions={
           car && (
             <div className="flex gap-1">
+              <GroupBadge car={car} />
               {car.inWeek && <Badge tone="gold">Woche</Badge>}
               {car.units.length > 0 && (
-                <Badge tone="blue">
+                <Badge tone="green">
                   <Icon icon={ShowroomIcon} size={12} />
                   Aussteller ×{car.units.length}
                 </Badge>
@@ -270,15 +310,47 @@ export function CarEdit() {
                   onChange={(e) => set('klass', e.target.value)}
                   error={errors.klass}
                 />
-                <Select
-                  label="Kategorie"
-                  value={form.category}
-                  onValueChange={(v) => set('category', v)}
-                  options={CATEGORY_OPTIONS}
-                  hint={
-                    only ? 'Nur als Aussteller verkaufbar: kein Kontingent, kein Restock, keine Bestellung.' : undefined
-                  }
-                />
+                <div className="flex flex-col gap-2.5">
+                  <Select
+                    label="Kategorie"
+                    value={form.category === 'none' ? null : form.category}
+                    onValueChange={(v) => set('category', v)}
+                    options={CATEGORY_OPTIONS}
+                    placeholder="Bitte wählen"
+                    error={errors.category}
+                    hint={
+                      only
+                        ? 'Nur als Aussteller verkaufbar: kein Kontingent, kein Restock, keine Bestellung.'
+                        : order
+                          ? 'Van: nur auf Bestellung, ohne Kontingent, auch außerhalb der Woche. Keine Aussteller.'
+                          : undefined
+                    }
+                  />
+                  <Switch checked={form.van} onCheckedChange={(c) => set('van', c)}>
+                    <span>
+                      Van
+                      <span className="block text-[11px] text-white/40">
+                        {exchange
+                          ? 'Börsenfahrzeuge bleiben für Verkäufer „Börse“.'
+                          : 'Verkäufer sehen das Fahrzeug in der Gruppe „Van“. Nur auf Bestellung.'}
+                      </span>
+                    </span>
+                  </Switch>
+                  {order && (
+                    <Checkbox
+                      checked={form.panelOption}
+                      onCheckedChange={(c) => set('panelOption', c)}
+                      name="panelOption"
+                    >
+                      <span>
+                        Mit Panel bestellbar
+                        <span className="block text-[11px] text-white/40">
+                          Ein Verkauf mit Panel ist nur für Gewerbe.
+                        </span>
+                      </span>
+                    </Checkbox>
+                  )}
+                </div>
                 <TextField
                   label="Spawnname"
                   value={form.spawnName}
@@ -288,7 +360,7 @@ export function CarEdit() {
                   autoComplete="off"
                 />
                 <NumberField
-                  label="EK"
+                  label={costLabel(form.category)}
                   value={form.costPrice}
                   onValueChange={(v) => set('costPrice', v)}
                   min={0}
@@ -318,8 +390,21 @@ export function CarEdit() {
                   suffix="$"
                   error={errors.businessPrice}
                   hint="Optional. Leer = kein Gewerbepreis."
-                  className="sm:col-span-2"
+                  className={showSaleTo ? undefined : 'sm:col-span-2'}
                 />
+                {showSaleTo && (
+                  <Select
+                    label="Verkauf an"
+                    value={form.saleTo}
+                    onValueChange={(v) => set('saleTo', v)}
+                    options={SALE_TO_OPTIONS}
+                    hint={
+                      form.saleTo === 'business'
+                        ? 'Privat nur als Ausnahme mit Grund und Freigabe der Leitung.'
+                        : 'Der Verkäufer wählt Privat oder Gewerbe.'
+                    }
+                  />
+                )}
                 <TextArea
                   label="Notiz"
                   value={form.note}
@@ -342,15 +427,15 @@ export function CarEdit() {
                   </div>
                   <div className="text-[11px] text-white/40">
                     {form.category === 'exchange'
-                      ? 'Richtwert. Jedes Börsenfahrzeug hat eigenen EK und eigene Marge.'
-                      : form.category === 'special'
+                      ? 'Richtwert. Jedes Börsenfahrzeug hat eigenes Startgebot und eigene Marge.'
+                      : form.category === 'special' && !order
                         ? 'Richtwert. Jeder Aussteller: eigener EK + diese Marge.'
                         : 'EK + Marge, aufgerundet auf 1.000 $'}
                   </div>
                 </div>
-                {only ? (
+                {only || order ? (
                   <p className="rounded-[3px] border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/75">
-                    Nur als Aussteller verkaufbar
+                    {only ? 'Nur als Aussteller verkaufbar' : 'Nur auf Bestellung, zum VK Woche'}
                   </p>
                 ) : (
                   <div>
@@ -358,11 +443,7 @@ export function CarEdit() {
                     <div className="font-display text-3xl text-white tabular-nums">
                       {liveCatalog === null ? '—' : money(liveCatalog)}
                     </div>
-                    <div className="text-[11px] text-white/40">
-                      {form.category === 'none'
-                        ? 'Ohne Kategorie kein Katalogpreis.'
-                        : `EK + ${percent(markup)}, aufgerundet auf 10.000 $`}
-                    </div>
+                    <div className="text-[11px] text-white/40">EK + {percent(markup)}, aufgerundet auf 10.000 $</div>
                   </div>
                 )}
               </aside>
@@ -399,7 +480,8 @@ export function CarEdit() {
         {car && (
           <div className="flex flex-col gap-6">
             <PictureArea car={car} />
-            <ShowroomUnits car={car} />
+            {/* Vans are only ordered: no units to add (old ones can still be removed). */}
+            {(!orderOnly(car.category, car.van) || car.units.length > 0) && <ShowroomUnits car={car} />}
           </div>
         )}
       </div>
@@ -408,14 +490,19 @@ export function CarEdit() {
 }
 
 function PictureArea({ car }: { car: CatalogCar }) {
+  // The file stays after closing, so the crop dialog fades out with the picture still in it.
   const [file, setFile] = useState<File | null>(null);
+  const [cropping, setCropping] = useState(false);
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const confirm = useConfirm();
   const { act, busy } = useAct();
 
   const pick = (f: File | undefined | null) => {
-    if (f && checkImageFile(f)) setFile(f);
+    if (f && checkImageFile(f)) {
+      setFile(f);
+      setCropping(true);
+    }
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -426,7 +513,7 @@ function PictureArea({ car }: { car: CatalogCar }) {
 
   const upload = async (blob: Blob) => {
     const ok = await act(() => uploadImage(car.id, blob), 'Bild gespeichert.');
-    if (ok) setFile(null);
+    if (ok) setCropping(false);
   };
 
   const remove = async () => {
@@ -490,7 +577,7 @@ function PictureArea({ car }: { car: CatalogCar }) {
           e.target.value = '';
         }}
       />
-      <ImageCropDialog file={file} open={file !== null} onClose={() => setFile(null)} onDone={upload} />
+      <ImageCropDialog file={file} open={cropping} onClose={() => setCropping(false)} onDone={upload} />
     </section>
   );
 }

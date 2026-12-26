@@ -24,3 +24,25 @@ test('a catalogue order reaches the port 7 days after its Berlin day; the date s
   }
   assert.equal(deliveryDue({ ...sale, catalogOrder: false }), null);
 });
+
+test('a van on hold (Zurückgestellt) has no delivery date yet and its own label', async () => {
+  const { STATUS, STEP } = await import('../web/src/lib/format.ts');
+  const sale = { createdAt: '2026-12-22T11:00:00.000Z', catalogOrder: true, status: 'onHold' as const };
+  assert.equal(deliveryDue(sale), null);
+  assert.equal(STATUS.onHold, 'Zurückgestellt');
+  assert.equal(STEP.onHold, 'Zurückgestellt');
+});
+
+test('a van is no catalogue order: no delivery date', () => {
+  const van = { createdAt: '2026-12-01T11:00:00.000Z', catalogOrder: false, status: 'paid' as const };
+  assert.equal(deliveryDue(van), null);
+  assert.equal(deliveryDue({ ...van, status: 'ordered' }), null);
+});
+
+test('open sales of a customer: reservations and vans on hold apart', async () => {
+  const { openSalesText } = await import('../web/src/lib/format.ts');
+  assert.equal(openSalesText({ reserved: 0, onHold: 0 }), '');
+  assert.equal(openSalesText({ reserved: 1, onHold: 0 }), '1 offene Reservierung');
+  assert.equal(openSalesText({ reserved: 0, onHold: 1 }), '1 zurückgestellt');
+  assert.equal(openSalesText({ reserved: 2, onHold: 1 }), '2 offene Reservierungen · 1 zurückgestellt');
+});

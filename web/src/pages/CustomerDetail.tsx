@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { phoneLooksWrong } from '../../../src/domain/rules.ts';
 import { useApi, type CustomerDetail as Detail } from '../lib/api.ts';
-import { date, money } from '../lib/format.ts';
+import { date, money, openSalesText } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader, StatCard } from '../ui/display.tsx';
@@ -66,8 +66,8 @@ export function CustomerDetail() {
           label="Käufe"
           value={data.purchases}
           hint={
-            data.reserved
-              ? `+ ${data.reserved} offene Reservierung`
+            openSalesText(data)
+              ? `+ ${openSalesText(data)}`
               : data.lastPurchase
                 ? `zuletzt ${date(data.lastPurchase)}`
                 : undefined

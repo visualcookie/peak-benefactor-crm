@@ -99,3 +99,20 @@ export function carPatches(
 
 /** YYYY-MM-DD → "24.12.2026". */
 export const dayText = (day: string) => day.split('-').reverse().join('.');
+
+/**
+ * Whether an entry matches the Merkliste search: the client name, the wished cars' names or the phone,
+ * ignoring case (like the Kunden search, which does not fold umlauts either). The phone also matches by
+ * digits alone from three on, so "0154" finds "015-433-6060". An empty query matches everything.
+ */
+export function wishMatches(wish: Pick<Wish, 'customerName' | 'phone' | 'cars'>, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const digits = q.replace(/\D/g, '');
+  return (
+    wish.customerName.toLowerCase().includes(q) ||
+    wish.phone.toLowerCase().includes(q) ||
+    (digits.length >= 3 && wish.phone.replace(/\D/g, '').includes(digits)) ||
+    wish.cars.some((c) => c.name.toLowerCase().includes(q))
+  );
+}

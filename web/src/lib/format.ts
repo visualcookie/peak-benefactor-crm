@@ -1,4 +1,4 @@
-import { berlinDay as berlinDayOf } from '../../../src/domain/rules.ts';
+import { berlinDay as berlinDayOf, TUNING_LABEL } from '../../../src/domain/rules.ts';
 import type { Approval, Category, SaleStatus, Tuning } from './api.ts';
 
 export const money = (n: number) => `${n.toLocaleString('de-DE')} $`;
@@ -50,6 +50,7 @@ export function weekRange(weekStart: string): string {
 /** The status as in the sheet. Every sale is paid; "Ausgeliefert" stands alone. */
 export const STATUS: Record<SaleStatus, string> = {
   reserved: 'Reserviert',
+  onHold: 'Zurückgestellt',
   paid: 'Bezahlt',
   ordered: 'Bezahlt, Bestellt',
   port: 'Bezahlt, Am Hafen',
@@ -59,12 +60,24 @@ export const STATUS: Record<SaleStatus, string> = {
 /** The step alone, for the buttons that move a sale on. */
 export const STEP: Record<SaleStatus, string> = {
   reserved: 'Reserviert',
+  onHold: 'Zurückgestellt',
   paid: 'Bezahlt',
   ordered: 'Bestellt',
   port: 'Am Hafen',
   dealer: 'Am Autohaus',
   delivered: 'Ausgeliefert',
 };
+/** A rejected van sale on hold: the customer paid at the sale and gets the money back. */
+export const VAN_REFUND = 'Abgelehnt: dem Kunden den Betrag zurückzahlen.';
+/** A customer's open, unpaid sales: "1 offene Reservierung · 1 zurückgestellt"; '' without any. */
+export function openSalesText(c: { reserved: number; onHold: number }): string {
+  return [
+    c.reserved > 0 && `${c.reserved} offene ${c.reserved === 1 ? 'Reservierung' : 'Reservierungen'}`,
+    c.onHold > 0 && `${c.onHold} zurückgestellt`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 export const APPROVAL: Record<Approval, string> = {
   none: '',
   pending: 'Wartet auf Freigabe',
@@ -79,11 +92,6 @@ export const CATEGORY: Record<Category, string> = {
   special: 'Sondermodell',
   exchange: 'Börse',
 };
-export const TUNING: Record<Tuning, string> = {
-  stock: 'Serie',
-  stage1: 'Stufe 1',
-  stage2: 'Stufe 2',
-  stage3: 'Stufe 3',
-  stage4: 'Stufe 4',
-};
+/** Shared with the activity log of the API. */
+export const TUNING: Record<Tuning, string> = TUNING_LABEL;
 export const ROLE = { sales: 'Verkauf', management: 'Leitung' } as const;

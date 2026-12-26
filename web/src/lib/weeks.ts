@@ -22,7 +22,8 @@ export const CATALOG_DELIVERY_DAYS = 7;
 
 /**
  * The day a catalogue order arrives at the port (its Berlin day + 7, YYYY-MM-DD). Only while it is
- * paid or ordered: null while still reserved (not ordered yet) and once it is at the port or later.
+ * paid or ordered: null while still reserved and once it is at the port or later. Vans are no catalogue
+ * order (management orders them manually with the server support): they get no date.
  */
 export function deliveryDue(sale: { createdAt: string; catalogOrder: boolean; status: SaleStatus }): string | null {
   if (!sale.catalogOrder || (sale.status !== 'paid' && sale.status !== 'ordered')) return null;

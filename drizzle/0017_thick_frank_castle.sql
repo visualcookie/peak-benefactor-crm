@@ -1,0 +1,1 @@
+ALTER TABLE `cars` ADD `van` integer DEFAULT false NOT NULL;

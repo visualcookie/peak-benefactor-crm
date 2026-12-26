@@ -86,6 +86,7 @@ test('reads cars, maps categories and builds the note', () => {
     margin: 225,
     sheetWeekPrice: 160_000,
     businessPrice: null,
+    saleTo: 'all',
     note: '2 Sitze',
     inWeek: false,
     inShowroom: false,
@@ -95,6 +96,11 @@ test('reads cars, maps categories and builds the note', () => {
   assert.equal(cars[1].note, '4 Sitze · 60 kg Kofferraum');
   assert.equal(cars[1].inWeek && cars[1].inShowroom, true);
   assert.equal(cars[2].businessPrice, 48_000);
+  // Kundentyp "Nur Gewerbe" → Verkauf an Nur Gewerbe; "Privat + Gewerbe" or empty → all.
+  assert.deepEqual(
+    cars.map((c) => c.saleTo),
+    ['all', 'all', 'business', 'all', 'all'],
+  );
   assert.equal(cars[2].note, '10 Sitze · 60 kg Kofferraum · Nur Gewerbe');
   assert.equal(cars[3].note, '1 Sitz');
   assert.deepEqual(

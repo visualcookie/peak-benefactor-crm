@@ -23,11 +23,20 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
   Management only: who picked a car up at the port, the per-seller payout view, editing cars and the week.
 - Status: reserved (48 h, customer pays later; always when approval is needed) → paid → ordered → port (Hafen)
   → dealer (Autohaus) → delivered. Only management extends a reservation; an expired one frees the car.
-- Pool: 25 % of profit on approved, unsettled, paid sales (any status but reserved); rounded down to 100.
+- Vans (`cars.van`, not Börse) are order only: never a showroom unit (API refuses one), no quota, never counted
+  towards it, orderable in the week or not, at VK Woche (EK + margin) or VK Gewerbe. The van flag overrides `special`.
+- A van is always paid at the sale (never reserved; the API refuses an unpaid van). Only while the Freigabe is pending
+  it is `onHold` ("Zurückgestellt"): no time limit, holds no car, not in the pool. Approval makes it paid; a rejection
+  leaves it onHold + rejected (the customer gets the money back; the seller may ask again with a new price).
+  paid → ordered (anyone; management places the real order manually with the RP server support).
+  Vans are no catalogue order and get no delivery date.
+- "mit Panel" is on the sale (`sales.panel`), offered for cars with `panelOption` (vans; Läufer): Nur Gewerbe,
+  Privat only as the approved exception with a Grund.
+- Pool: 25 % of profit on approved, unsettled, paid sales (any status but reserved or onHold); rounded down to 100.
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
 - A showroom (Aussteller) sale never counts towards the week quota, unlike the sheet (decided 2026-12-25); the import report's quota
   differences on such cars are expected. Lagerfahrzeuge and Aussteller get no delivery date, only catalogue orders do.
-- Sondermodell (`special`) and Börse (`exchange`) cars are sold only as showroom units, never ordered or restocked
+- Sondermodell (`special`, vans aside) and Börse (`exchange`) cars are sold only as showroom units, never ordered or restocked
   (no quota, no catalogue order, also not by management). They may be in the week while a unit is free;
   sold out a Sondermodell stays faded "Ausverkauft", a Börse car disappears from Verkaufen. Börse units are priced from their own EK and margin, other units from their own EK
   (Sondermodell: plus the model's margin; regular units sell at the model's VK Woche). No Gewerbepreis on Börse cars.

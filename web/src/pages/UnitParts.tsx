@@ -5,7 +5,7 @@ import { money, TUNING } from '../lib/format.ts';
 import { NumberField, Select, TextField } from '../ui/fields.tsx';
 
 /** A Sondermodell or Börse car without a free unit: it cannot be sold (no restock, no order). */
-export const soldOut = (car: CatalogCar) => unitOnly(car.category) && car.units.length === 0;
+export const soldOut = (car: CatalogCar) => unitOnly(car.category, car.van) && car.units.length === 0;
 
 /** The lowest VK of the car's free units, and whether the units differ in price ("ab"). */
 export function unitPriceRange(car: CatalogCar): { from: number; varies: boolean } | null {
@@ -38,6 +38,15 @@ export function AnkaufTag() {
   );
 }
 
+/** A van sale "mit Panel" (Nur Gewerbe); shaped like the Ankauf tag. */
+export function PanelTag() {
+  return (
+    <span className="rounded-full border border-gold/35 px-1.5 text-[10px] uppercase tracking-wider text-gold/85">
+      mit Panel
+    </span>
+  );
+}
+
 /** Kennzeichen, Tuningstand and the Ankauf tag of a unit, in one line. */
 export function UnitTags({ unit }: { unit: ShowroomUnit }) {
   return (
@@ -60,7 +69,7 @@ export function marginFor(costPrice: number, price: number): number | null {
 }
 
 /**
- * Marge in percent and VK of a unit, kept in step (like Rabatt and Verkaufspreis in the sale form):
+ * Marge in percent and VK of a Börse unit (priced from its Startgebot), kept in step (like Rabatt and Verkaufspreis in the sale form):
  * typing the margin sets the VK, typing a VK shows the margin it means. The VK snaps to the price the
  * margin gives (rounded up to 1,000) when the field is left. `margin` is in percent as typed (22.5).
  */
@@ -113,7 +122,7 @@ export function MarginPriceFields({
           onValueCommitted={() => setTyped(undefined)}
         />
       </div>
-      <p className="text-xs text-white/45">EK + Marge, aufgerundet auf 1.000 $</p>
+      <p className="text-xs text-white/45">Startgebot + Marge, aufgerundet auf 1.000 $</p>
     </div>
   );
 }
@@ -135,12 +144,14 @@ export type UnitErrors = Partial<Record<'cost' | 'plate' | 'margin', string>>;
 
 export function validateUnit(d: UnitDraft, exchange: boolean): UnitErrors {
   const errors: UnitErrors = {};
-  if (d.cost === null) errors.cost = 'Bitte einen EK eingeben.';
-  else if (d.cost < 0) errors.cost = 'Der EK darf nicht negativ sein.';
+  // A Börse unit's purchase price is its Startgebot.
+  if (d.cost === null) errors.cost = exchange ? 'Bitte das Startgebot eingeben.' : 'Bitte einen EK eingeben.';
+  else if (d.cost < 0)
+    errors.cost = exchange ? 'Das Startgebot darf nicht negativ sein.' : 'Der EK darf nicht negativ sein.';
   if (!d.plate.trim()) errors.plate = 'Bitte das Kennzeichen angeben.';
   if (exchange) {
     if (d.margin === null) errors.margin = 'Bitte eine Marge angeben.';
-    else if (d.margin < 0) errors.margin = 'Der VK liegt unter dem EK.';
+    else if (d.margin < 0) errors.margin = 'Der VK liegt unter dem Startgebot.';
     else if (d.margin > 1000) errors.margin = 'Höchstens 1.000 %.';
   }
   return errors;
@@ -157,7 +168,7 @@ export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
 });
 
 /**
- * EK, Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
+ * EK (Börse: Startgebot), Kennzeichen and Tuningstand of a new unit; Börse units add the linked Marge and VK,
  * other units show the VK `preview` the model's rules give.
  */
 export function UnitFields({

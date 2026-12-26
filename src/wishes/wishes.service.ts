@@ -510,7 +510,7 @@ export class WishesService {
     // A removed car is not in the catalogue, so it is never available.
     const available = new Set(
       catalog
-        .filter((c) => carAvailable({ category: c.category, inWeek: c.inWeek, freeUnits: c.units.length }))
+        .filter((c) => carAvailable({ category: c.category, van: c.van, inWeek: c.inWeek, freeUnits: c.units.length }))
         .map((c) => c.id),
     );
     const today = berlinDay();

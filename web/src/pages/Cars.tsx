@@ -2,7 +2,8 @@ import { PreviewCard } from '@base-ui/react/preview-card';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
-import { api, useApi, type CatalogCar, type Category, type Settings } from '../lib/api.ts';
+import { api, useApi, type CatalogCar, type Settings } from '../lib/api.ts';
+import { CAR_GROUP, CAR_GROUPS, type CarGroup, carGroup, costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -12,14 +13,15 @@ import { Icon } from '../ui/Icon.tsx';
 import { AddIcon, CarIcon, DeleteIcon, SearchIcon, ShowroomIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { row, table, td, th } from '../ui/styles.ts';
+import { GroupBadge } from './CarCard.tsx';
 import { MarkupDialog } from './MarkupDialog.tsx';
 import { AnkaufTag, unitPriceRange, unitPriceText } from './UnitParts.tsx';
 
 /** Money, margins and their headers stay on one line ("195.000 $", "VK Woche"). */
 const nowrap = 'whitespace-nowrap';
 
-type Filter = 'all' | Category;
-const CATEGORIES = Object.keys(CATEGORY) as Category[];
+/** Filtered by display group (Sortiment, Van, Sondermodell, Börse): salesmen never see the quota categories. */
+type Filter = 'all' | CarGroup;
 
 /** One preview popup for the whole table; each picture is a trigger that hands over its car. */
 const preview = PreviewCard.createHandle<CatalogCar>();
@@ -56,10 +58,10 @@ export function Cars() {
   const options = useMemo(
     () => [
       { value: 'all' as Filter, label: 'Alle', count: cars?.length },
-      ...CATEGORIES.map((c) => ({
-        value: c as Filter,
-        label: CATEGORY[c],
-        count: cars?.filter((car) => car.category === c).length,
+      ...CAR_GROUPS.map((g) => ({
+        value: g as Filter,
+        label: CAR_GROUP[g].label,
+        count: cars?.filter((car) => carGroup(car) === g).length,
       })),
     ],
     [cars],
@@ -68,7 +70,7 @@ export function Cars() {
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (cars ?? [])
-      .filter((c) => filter === 'all' || c.category === filter)
+      .filter((c) => filter === 'all' || carGroup(c) === filter)
       .filter((c) => !q || `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q))
       .map((c) =>
         margins[c.id] === undefined
@@ -135,7 +137,7 @@ export function Cars() {
             aria-label="Fahrzeuge suchen"
           />
         </div>
-        <Segmented label="Kategorie" value={filter} onValueChange={setFilter} options={options} />
+        <Segmented label="Gruppe" value={filter} onValueChange={setFilter} options={options} />
       </div>
 
       {error ? (
@@ -163,7 +165,7 @@ export function Cars() {
                 </th>
                 <th className={th}>Fahrzeug</th>
                 <th className={`${th} hidden xl:table-cell`}>Klasse</th>
-                <th className={`${th} hidden md:table-cell`}>Kategorie</th>
+                <th className={`${th} hidden md:table-cell`}>Gruppe</th>
                 <th className={`${th} ${nowrap} text-right`}>EK</th>
                 <th className={`${th} ${nowrap} text-right`}>Marge</th>
                 <th className={`${th} ${nowrap} text-right`}>VK Woche</th>
@@ -207,7 +209,7 @@ export function Cars() {
                       <div className="mt-1 flex flex-wrap gap-1">
                         {car.inWeek && <Badge tone="gold">Woche</Badge>}
                         {car.units.length > 0 && (
-                          <Badge tone="blue">
+                          <Badge tone="green">
                             <Icon icon={ShowroomIcon} size={12} />
                             Aussteller ×{car.units.length}
                           </Badge>
@@ -217,10 +219,19 @@ export function Cars() {
                     )}
                   </td>
                   <td className={`${td} hidden text-white/70 xl:table-cell`}>{car.klass}</td>
-                  <td className={`${td} hidden whitespace-nowrap text-white/70 md:table-cell`}>
-                    {CATEGORY[car.category]}
+                  <td className={`${td} hidden whitespace-nowrap md:table-cell`}>
+                    <GroupBadge car={car} />
+                    {/* The quota category matters to management only (Wochensortiment); salesmen see the group. */}
+                    {management && (carGroup(car) === 'sortiment' || carGroup(car) === 'van') && (
+                      <span className="ml-2 text-xs text-white/40">{CATEGORY[car.category]}</span>
+                    )}
                   </td>
-                  <td className={`${td} ${nowrap} text-right tabular-nums`}>{money(car.costPrice)}</td>
+                  <td
+                    className={`${td} ${nowrap} text-right tabular-nums`}
+                    title={car.category === 'exchange' ? `${costLabel(car.category)} des Modells` : undefined}
+                  >
+                    {money(car.costPrice)}
+                  </td>
                   {/* Börse: the margin is chosen per unit, the model's own margin has no effect. */}
                   {car.category === 'exchange' ? (
                     <td className={`${td} ${nowrap} text-right text-white/50`}>je Fahrzeug</td>
@@ -234,7 +245,7 @@ export function Cars() {
                   )}
                   <td className={`${td} ${nowrap} text-right tabular-nums text-white`}>
                     {/* Sondermodell/Börse: each unit has its own VK. */}
-                    {unitOnly(car.category) ? <UnitPrices car={car} /> : money(car.weekPrice)}
+                    {unitOnly(car.category, car.van) ? <UnitPrices car={car} /> : money(car.weekPrice)}
                   </td>
                   <td className={`${td} ${nowrap} hidden text-right tabular-nums lg:table-cell`}>
                     {car.catalogPrice == null ? '—' : money(car.catalogPrice)}

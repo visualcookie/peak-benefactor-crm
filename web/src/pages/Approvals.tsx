@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import { api, useApi, type CatalogCar, type Sale } from '../lib/api.ts';
+import { costLabel } from '../lib/carGroups.ts';
 import { date, dateTime, money, percent, timeLeft } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { ApprovalIcon, CancelIcon, CheckIcon, ExtendIcon } from '../ui/icons.ts';
 import { useAct } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
+import { PanelTag } from './UnitParts.tsx';
 
 export function Approvals() {
   const sales = useApi<Sale[]>('sales');
@@ -58,11 +60,18 @@ export function Approvals() {
                 <div className="flex flex-1 flex-col gap-3 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h2 className="font-display text-2xl leading-tight">{s.carName}</h2>
+                      <h2 className="flex flex-wrap items-center gap-2 font-display text-2xl leading-tight">
+                        {s.carName}
+                        {s.panel && <PanelTag />}
+                      </h2>
                       <p className="text-sm text-white/50">
                         {car?.maker && <>{car.maker} · </>}
                         {date(s.createdAt)}
-                        {s.reservedUntil && <> · reserviert, noch {timeLeft(s.reservedUntil) ?? '0 min'}</>}
+                        {s.status === 'onHold' ? (
+                          <> · zurückgestellt</>
+                        ) : (
+                          s.reservedUntil && <> · reserviert, noch {timeLeft(s.reservedUntil) ?? '0 min'}</>
+                        )}
                       </p>
                     </div>
                     <Badge tone="gold">Wartet auf Freigabe</Badge>
@@ -93,7 +102,9 @@ export function Approvals() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-xs uppercase tracking-[0.12em] text-white/40">EK</dt>
+                      <dt className="text-xs uppercase tracking-[0.12em] text-white/40">
+                        {car ? costLabel(car.category) : 'EK'}
+                      </dt>
                       <dd className="tabular-nums">{s.costPrice === undefined ? '—' : money(s.costPrice)}</dd>
                     </div>
                     <div>
@@ -122,9 +133,12 @@ export function Approvals() {
                   {s.note && <p className="text-sm text-white/50">Notiz: {s.note}</p>}
 
                   <div className="mt-auto flex justify-end gap-2">
-                    <Button variant="ghost" icon={ExtendIcon} disabled={busy} onClick={() => extend(s)}>
-                      +48 h
-                    </Button>
+                    {/* A van on hold has no time limit to extend. */}
+                    {s.status === 'reserved' && (
+                      <Button variant="ghost" icon={ExtendIcon} disabled={busy} onClick={() => extend(s)}>
+                        +48 h
+                      </Button>
+                    )}
                     <Button variant="outline" icon={CancelIcon} disabled={busy} onClick={() => decide(s, 'rejected')}>
                       Ablehnen
                     </Button>

@@ -231,6 +231,11 @@ export function Customers() {
                               +{c.reserved}
                             </span>
                           )}
+                          {c.onHold > 0 && (
+                            <span className="ml-1.5 text-xs text-indigo-300" title="Zurückgestellt (Van)">
+                              +{c.onHold}
+                            </span>
+                          )}
                         </td>
                         <td className={`${td} text-right tabular-nums`}>{money(c.revenue)}</td>
                         <td className={`${td} text-right tabular-nums text-white/70`}>{money(c.profit)}</td>

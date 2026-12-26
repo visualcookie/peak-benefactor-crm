@@ -27,7 +27,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, notExists } from 'drizzle-orm';
 import { ActivityService } from './activity/activity.service.js';
 import { SessionUser } from './auth/auth.service.js';
 import { CurrentUser, Management } from './auth/guard.js';
@@ -35,21 +35,33 @@ import { isUniqueViolation } from './db/errors.js';
 import { CatalogService, listed, sellableBySalesman } from './catalog.service.js';
 import { Database } from './db/database.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
-import { percentText, TUNINGS, unitOnly, WEEKLY_QUOTA, weekStart, type Tuning } from './domain/rules.js';
+import {
+  type Category,
+  moneyText,
+  orderOnly,
+  percentText,
+  SALE_TO,
+  type SaleTo,
+  TUNING_LABEL,
+  TUNINGS,
+  type Tuning,
+  unitOnly,
+  VAN_NO_UNIT,
+  WEEKLY_QUOTA,
+  weekStart,
+} from './domain/rules.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
+
+/** The categories a car can be given; `none` is only for old placeholder cars from the import. */
+const CAR_CATEGORIES: Exclude<Category, 'none'>[] = ['core', 'upscale', 'top', 'special', 'exchange'];
 
 class CarDto {
   @IsString() @IsNotEmpty() name: string;
   @IsString() maker: string;
   @IsString() klass: string;
-  @IsIn(['core', 'upscale', 'top', 'none', 'special', 'exchange']) category:
-    | 'core'
-    | 'upscale'
-    | 'top'
-    | 'none'
-    | 'special'
-    | 'exchange';
+  /** `none` stays in the database for removed placeholder cars, but is no longer a choice. */
+  @IsIn(CAR_CATEGORIES, { message: 'Bitte eine Kategorie wählen.' }) category: Exclude<Category, 'none'>;
   @IsInt() @Min(0) costPrice: number;
   /** Tenths of a percent: 22.5 % = 225. */
   @IsInt() @Min(0) @Max(10_000) margin: number;
@@ -57,6 +69,12 @@ class CarDto {
   @IsOptional() @IsString() @MaxLength(500) note?: string;
   /** The name to spawn the car with in the game. */
   @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(50) spawnName?: string;
+  /** A Benefactor van (own display group for sellers); false when not sent. */
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() van?: boolean;
+  /** Verkauf an: Privat + Gewerbe ('all') or Nur Gewerbe ('business'); kept when not sent. */
+  @ValidateIf((_, v) => v !== undefined) @IsIn(SALE_TO) saleTo?: SaleTo;
+  /** Vans: can be ordered "mit Panel" (a panel sale is Nur Gewerbe); kept when not sent, false for a non-van. */
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() panelOption?: boolean;
 }
 /** Only the margin, for editing it in the car list. */
 class MarginDto {
@@ -68,17 +86,31 @@ class SettingsDto {
 }
 
 /** Drizzle wraps the driver error; the SQLite code sits somewhere in the cause chain. */
-const carValues = (body: CarDto) => ({
-  name: body.name.trim(),
-  maker: body.maker,
-  klass: body.klass,
-  category: body.category,
-  costPrice: body.costPrice,
-  margin: body.margin,
-  businessPrice: body.businessPrice ?? null,
-  note: body.note ?? '',
-  ...(body.spawnName !== undefined && { spawnName: body.spawnName.trim() }),
-});
+const carValues = (body: CarDto) => {
+  if (body.category === 'exchange' && body.saleTo === 'business') {
+    throw new BadRequestException('Börsenfahrzeuge haben keinen Gewerbepreis: „Nur Gewerbe“ geht nicht.');
+  }
+  return {
+    name: body.name.trim(),
+    maker: body.maker,
+    klass: body.klass,
+    category: body.category,
+    costPrice: body.costPrice,
+    margin: body.margin,
+    businessPrice: body.businessPrice ?? null,
+    note: body.note ?? '',
+    // Kept when not sent (a new car gets the column default, false).
+    ...(body.van !== undefined && { van: body.van }),
+    // Only a van comes "mit Panel".
+    ...(body.panelOption !== undefined && { panelOption: body.panelOption }),
+    ...((body.van === false || body.category === 'exchange') && { panelOption: false }),
+    // A Börse car has no Gewerbepreis, so it is always Privat + Gewerbe ('business' is refused above).
+    ...(body.category === 'exchange'
+      ? { saleTo: 'all' as const }
+      : body.saleTo !== undefined && { saleTo: body.saleTo }),
+    ...(body.spawnName !== undefined && { spawnName: body.spawnName.trim() }),
+  };
+};
 class WeeklyDto {
   @IsOptional() @IsInt() @Min(0) quota?: number;
 }
@@ -90,6 +122,23 @@ class UnitDto {
   /** Tenths of a percent; the unit's own margin, required for Börse cars. */
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
+}
+/** Changes to a free showroom unit; only the fields sent change. */
+class UnitEditDto {
+  @ValidateIf((_, v) => v !== undefined) @IsString() plate?: string;
+  @ValidateIf((_, v) => v !== undefined) @IsIn(TUNINGS) tuning?: Tuning;
+  @ValidateIf((_, v) => v !== undefined) @IsInt() @Min(0) costPrice?: number;
+  /** Tenths of a percent; Börse units only, where it cannot be null. */
+  @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
+}
+
+/** The Kennzeichen as stored: trimmed, upper case, 1 to 12 characters. */
+function unitPlate(plate: string): string {
+  const value = plate.trim().toUpperCase();
+  if (value.length < 1 || value.length > 12)
+    throw new BadRequestException('Bitte ein Kennzeichen mit 1 bis 12 Zeichen angeben.');
+  return value;
 }
 
 @Controller('api')
@@ -228,7 +277,7 @@ export class AdminController {
       .where(and(eq(cars.id, carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
     // Sondermodelle and Börse cars are never ordered: in the week only while one of them is here.
-    if (unitOnly(car.category) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
+    if (unitOnly(car.category, car.van) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
       throw new BadRequestException('Kein freies Fahrzeug vorhanden.');
     }
     const values = { quota: body.quota ?? WEEKLY_QUOTA[car.category] };
@@ -270,13 +319,13 @@ export class AdminController {
   @HttpCode(204)
   async addUnit(@CurrentUser() user: SessionUser, @Body() body: UnitDto) {
     const [car] = await this.db
-      .select({ id: cars.id, name: cars.name, category: cars.category })
+      .select({ id: cars.id, name: cars.name, category: cars.category, van: cars.van })
       .from(cars)
       .where(and(eq(cars.id, body.carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
-    const plate = body.plate.trim().toUpperCase();
-    if (plate.length < 1 || plate.length > 12)
-      throw new BadRequestException('Bitte ein Kennzeichen mit 1 bis 12 Zeichen angeben.');
+    // Vans are only ever ordered.
+    if (orderOnly(car.category, car.van)) throw new BadRequestException(VAN_NO_UNIT);
+    const plate = unitPlate(body.plate);
     const exchange = car.category === 'exchange';
     if (exchange && body.margin == null) throw new BadRequestException('Bitte eine Marge angeben.');
     await this.db.insert(showroomUnits).values({
@@ -290,6 +339,60 @@ export class AdminController {
     });
     const tag = body.usedPurchase ? ' (Ankauf)' : exchange ? ' (Ersteigert)' : '';
     await this.activity.log(this.db, user.id, 'unit.add', `Aussteller ${car.name} ${plate}${tag}`, '/fahrzeuge');
+  }
+
+  /**
+   * Edits a free showroom unit (Kennzeichen, Tuningstand, EK, Börse margin, Ankauf), with the rules of
+   * addUnit. A unit a sale refers to (also a rejected one) keeps what the sale was made with.
+   */
+  @Management()
+  @Patch('showroom/:id')
+  @HttpCode(204)
+  async editUnit(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: UnitEditDto) {
+    const [unit] = await this.db
+      .select({ unit: showroomUnits, category: cars.category })
+      .from(showroomUnits)
+      .innerJoin(cars, eq(cars.id, showroomUnits.carId))
+      .where(eq(showroomUnits.id, id));
+    if (!unit) throw new NotFoundException('Aussteller nicht gefunden.');
+    const [used] = await this.db.select({ id: sales.id }).from(sales).where(eq(sales.showroomUnitId, id)).limit(1);
+    if (used) throw new ConflictException('Aussteller gehört zu einem Verkauf.');
+
+    const old = unit.unit;
+    const exchange = unit.category === 'exchange';
+    if (exchange && body.margin === null) throw new BadRequestException('Bitte eine Marge angeben.');
+    const plate = body.plate === undefined ? old.plate : unitPlate(body.plate);
+    const next = {
+      plate,
+      tuning: body.tuning ?? old.tuning,
+      costPrice: body.costPrice ?? old.costPrice,
+      // Other units sell from the model's margin; theirs stays null.
+      margin: exchange ? (body.margin ?? old.margin) : null,
+      usedPurchase: body.usedPurchase ?? old.usedPurchase,
+    };
+    const changes = [
+      next.plate !== old.plate && `Kennzeichen ${next.plate}`,
+      next.tuning !== old.tuning && TUNING_LABEL[next.tuning],
+      next.costPrice !== old.costPrice && `EK ${moneyText(next.costPrice)}`,
+      next.margin !== old.margin && next.margin !== null && `Marge ${percentText(next.margin)}`,
+      next.usedPurchase !== old.usedPurchase && (next.usedPurchase ? 'Ankauf' : 'kein Ankauf'),
+    ].filter((c): c is string => typeof c === 'string');
+    // Nothing changed: nothing to save or log.
+    if (changes.length === 0) return;
+    // Checked again in the write: a sale may have taken the unit in between.
+    const [saved] = await this.db
+      .update(showroomUnits)
+      .set(next)
+      .where(and(eq(showroomUnits.id, id), notExists(this.db.select().from(sales).where(eq(sales.showroomUnitId, id)))))
+      .returning({ id: showroomUnits.id });
+    if (!saved) throw new ConflictException('Aussteller gehört zu einem Verkauf.');
+    await this.activity.log(
+      this.db,
+      user.id,
+      'unit.update',
+      `Aussteller ${old.plate || `#${id}`} bearbeitet: ${changes.join(', ')}`,
+      '/fahrzeuge',
+    );
   }
 
   /** Removes a showroom unit that no sale refers to (also not a rejected one: the sale keeps its history). */
