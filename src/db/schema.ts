@@ -162,50 +162,60 @@ export const customers = sqliteTable('customers', {
   createdAt: text('created_at').notNull(),
 });
 
-export const sales = sqliteTable('sales', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  sellerId: integer('seller_id')
-    .notNull()
-    .references(() => users.id),
-  /** The seller's name as at the sale; carries former sellers of the import. Empty: use the account's name. */
-  sellerName: text('seller_name').notNull().default(''),
-  carId: integer('car_id')
-    .notNull()
-    .references(() => cars.id),
-  showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
-  /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */
-  customerId: integer('customer_id').references(() => customers.id),
-  customerName: text('customer_name').notNull(),
-  phone: text('phone').notNull().default(''),
-  plate: text('plate').notNull().default(''),
-  note: text('note').notNull().default(''),
-  salePrice: integer('sale_price').notNull(),
-  costPrice: integer('cost_price').notNull(),
-  listPrice: integer('list_price').notNull(),
-  status: text('status', { enum: SALE_STATUSES }).notNull(),
-  approval: text('approval', { enum: ['none', 'pending', 'approved', 'rejected'] }).notNull(),
-  approvalReason: text('approval_reason').notNull().default(''),
-  weekStart: text('week_start').notNull(),
-  fromQuota: integer('from_quota', { mode: 'boolean' }).notNull(),
-  /** Sold after the weekly quota ran out: price and EK include the restock share. */
-  restock: integer('restock', { mode: 'boolean' }).notNull().default(false),
-  /** Ordered from the catalogue (car outside the week, no showroom unit): delivery takes 7 days. */
-  catalogOrder: integer('catalog_order', { mode: 'boolean' }).notNull().default(false),
-  /** A van ordered "mit Panel" (only for cars with panelOption): Nur Gewerbe. */
-  panel: integer('panel', { mode: 'boolean' }).notNull().default(false),
-  createdAt: text('created_at').notNull(),
-  /** False for imported sales: the sheet has no list price, so their Rabatt is unknown (not 0 %). */
-  discountKnown: integer('discount_known', { mode: 'boolean' }).notNull().default(true),
-  payoutId: integer('payout_id').references(() => payouts.id),
-  /** Who brought the car from the port to the dealership, and when. A control for management. */
-  pickedUpBy: integer('picked_up_by').references(() => users.id),
-  pickedUpAt: text('picked_up_at'),
-  /** Deadline of a reservation (ISO). Kept after payment; only matters while status is reserved. */
-  reservedUntil: text('reserved_until'),
-  /** When the customer paid (ISO): at the sale, or when a reservation / van on hold moved to paid. Null while unpaid
-   * and for sales from before it was recorded. A van's delivery date counts from it. */
-  paidAt: text('paid_at'),
-});
+export const sales = sqliteTable(
+  'sales',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sellerId: integer('seller_id')
+      .notNull()
+      .references(() => users.id),
+    /** The seller's name as at the sale; carries former sellers of the import. Empty: use the account's name. */
+    sellerName: text('seller_name').notNull().default(''),
+    carId: integer('car_id')
+      .notNull()
+      .references(() => cars.id),
+    showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
+    /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */
+    customerId: integer('customer_id').references(() => customers.id),
+    customerName: text('customer_name').notNull(),
+    phone: text('phone').notNull().default(''),
+    plate: text('plate').notNull().default(''),
+    note: text('note').notNull().default(''),
+    salePrice: integer('sale_price').notNull(),
+    costPrice: integer('cost_price').notNull(),
+    listPrice: integer('list_price').notNull(),
+    status: text('status', { enum: SALE_STATUSES }).notNull(),
+    approval: text('approval', { enum: ['none', 'pending', 'approved', 'rejected'] }).notNull(),
+    approvalReason: text('approval_reason').notNull().default(''),
+    weekStart: text('week_start').notNull(),
+    fromQuota: integer('from_quota', { mode: 'boolean' }).notNull(),
+    /** Sold after the weekly quota ran out: price and EK include the restock share. */
+    restock: integer('restock', { mode: 'boolean' }).notNull().default(false),
+    /** Ordered from the catalogue (car outside the week, no showroom unit): delivery takes 7 days. */
+    catalogOrder: integer('catalog_order', { mode: 'boolean' }).notNull().default(false),
+    /** A van ordered "mit Panel" (only for cars with panelOption): Nur Gewerbe. */
+    panel: integer('panel', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull(),
+    /** False for imported sales: the sheet has no list price, so their Rabatt is unknown (not 0 %). */
+    discountKnown: integer('discount_known', { mode: 'boolean' }).notNull().default(true),
+    payoutId: integer('payout_id').references(() => payouts.id),
+    /** Who brought the car from the port to the dealership, and when. A control for management. */
+    pickedUpBy: integer('picked_up_by').references(() => users.id),
+    pickedUpAt: text('picked_up_at'),
+    /** Deadline of a reservation (ISO). Kept after payment; only matters while status is reserved. */
+    reservedUntil: text('reserved_until'),
+    /** When the customer paid (ISO): at the sale, or when a reservation / van on hold moved to paid. Null while unpaid
+     * and for sales from before it was recorded. A van's delivery date counts from it. */
+    paidAt: text('paid_at'),
+  },
+  (t) => [
+    // This week's quota sales (catalogue), the sales of a unit, of a customer, and the open (unsettled) sales.
+    index('sales_week_start_from_quota_idx').on(t.weekStart, t.fromQuota),
+    index('sales_showroom_unit_id_idx').on(t.showroomUnitId),
+    index('sales_customer_id_idx').on(t.customerId),
+    index('sales_payout_id_idx').on(t.payoutId),
+  ],
+);
 
 /** A client's wish list entry (Merkliste), one per customer. Its cars are in wish_cars. */
 export const wishes = sqliteTable('wishes', {
@@ -243,21 +253,25 @@ export const wishCars = sqliteTable(
 );
 
 /** Log of every contact with a customer about a wished car. */
-export const wishContacts = sqliteTable('wish_contacts', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  wishId: integer('wish_id')
-    .notNull()
-    .references(() => wishes.id, { onDelete: 'cascade' }),
-  carId: integer('car_id')
-    .notNull()
-    .references(() => cars.id),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id),
-  at: text('at').notNull(),
-  channel: text('channel', { enum: CONTACT_CHANNELS }).notNull(),
-  outcome: text('outcome', { enum: CONTACT_OUTCOMES }).notNull(),
-});
+export const wishContacts = sqliteTable(
+  'wish_contacts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    wishId: integer('wish_id')
+      .notNull()
+      .references(() => wishes.id, { onDelete: 'cascade' }),
+    carId: integer('car_id')
+      .notNull()
+      .references(() => cars.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    at: text('at').notNull(),
+    channel: text('channel', { enum: CONTACT_CHANNELS }).notNull(),
+    outcome: text('outcome', { enum: CONTACT_OUTCOMES }).notNull(),
+  },
+  (t) => [index('wish_contacts_wish_id_idx').on(t.wishId)],
+);
 
 /** Texts for everyone (NDA, Code of Conduct, …) in Markdown. `{{name}}` stands for the reader's name. */
 export const documents = sqliteTable('documents', {

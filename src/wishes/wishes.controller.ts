@@ -25,6 +25,7 @@ import {
   type ContactOutcome,
   type WishStatus,
 } from '../domain/rules.js';
+import { MaxMoney } from '../validation.js';
 import { WishesService } from './wishes.service.js';
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -35,7 +36,7 @@ const carIdOf = (c: unknown) => (c as WishCarDto | null)?.carId;
 
 class WishCarDto {
   @IsInt() carId: number;
-  @ValidateIf(set) @IsInt() @Min(0) budget?: number | null;
+  @ValidateIf(set) @IsInt() @Min(0) @MaxMoney() budget?: number | null;
 }
 
 class NewWishDto {
@@ -64,7 +65,7 @@ class WishChangesDto {
 
 class WishCarChangesDto {
   @ValidateIf(given) @IsIn(WISH_STATUSES) status?: WishStatus;
-  @ValidateIf(set) @IsInt() @Min(0) budget?: number | null;
+  @ValidateIf(set) @IsInt() @Min(0) @MaxMoney() budget?: number | null;
   @ValidateIf(set) @Matches(DAY) callbackOn?: string | null;
 }
 

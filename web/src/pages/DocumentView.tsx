@@ -20,14 +20,14 @@ export function DocumentView() {
   const valid = Number.isInteger(id) && id > 0;
   const { user } = useSession();
   const management = isManagement(user);
-  const { data, error, loading } = useApi<DocumentDetail>(valid ? `documents/${id}` : null);
+  const { data, error, errorStatus, loading } = useApi<DocumentDetail>(valid ? `documents/${id}` : null);
   const confirm = useConfirm();
   const { act, busy } = useAct();
   const navigate = useNavigate();
 
   if (!valid) return <NotFound />;
-  if (error) return error === 'Dokument nicht gefunden.' ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data || data.id !== id) return <Loading />;
+  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
+  if (loading || !data) return <Loading />;
 
   const remove = async () => {
     const text = data.requiresApproval ? `„${data.title}“ mit allen Zustimmungen löschen?` : `„${data.title}“ löschen?`;

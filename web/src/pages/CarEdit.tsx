@@ -257,6 +257,14 @@ export function CarEdit() {
   /** A van: only ever ordered (no quota, no showroom units), at VK Woche. */
   const order = orderOnly(form.category, form.van);
   const exchange = form.category === 'exchange';
+  /** An existing car never becomes a Sondermodell or Börse car: it is deleted and created new (the API refuses it). */
+  const unitCategory = (c: Category) => c === 'special' || c === 'exchange';
+  const categoryOptions = isNew
+    ? CATEGORY_OPTIONS
+    : CATEGORY_OPTIONS.filter((o) => !unitCategory(o.value) || o.value === car!.category);
+  const categoryLocked = !isNew && !unitCategory(car!.category);
+  /** A Sondermodell van without "Van" would be a Sondermodell: also refused for an existing car. */
+  const vanLocked = !isNew && unitOnly(form.category, false) && !unitOnly(car!.category, car!.van);
   /** Verkauf an matters for the vans (a Börse car has no Gewerbepreis); a set value stays visible to change it back. */
   const showSaleTo = (form.van && !exchange) || form.saleTo !== 'all';
 
@@ -315,7 +323,7 @@ export function CarEdit() {
                     label="Kategorie"
                     value={form.category === 'none' ? null : form.category}
                     onValueChange={(v) => set('category', v)}
-                    options={CATEGORY_OPTIONS}
+                    options={categoryOptions}
                     placeholder="Bitte wählen"
                     error={errors.category}
                     hint={
@@ -323,7 +331,9 @@ export function CarEdit() {
                         ? 'Nur als Aussteller verkaufbar: kein Kontingent, kein Restock, keine Bestellung.'
                         : order
                           ? 'Van: nur auf Bestellung, ohne Kontingent, auch außerhalb der Woche. Keine Aussteller.'
-                          : undefined
+                          : categoryLocked
+                            ? 'Sondermodell und Börse nur beim Anlegen eines neuen Fahrzeugs.'
+                            : undefined
                     }
                   />
                   <Switch checked={form.van} onCheckedChange={(c) => set('van', c)}>
@@ -332,7 +342,9 @@ export function CarEdit() {
                       <span className="block text-[11px] text-white/40">
                         {exchange
                           ? 'Börsenfahrzeuge bleiben für Verkäufer „Börse“.'
-                          : 'Verkäufer sehen das Fahrzeug in der Gruppe „Van“. Nur auf Bestellung.'}
+                          : vanLocked
+                            ? 'Muss ein Van bleiben: ohne „Van“ wäre es ein Sondermodell, das geht nur beim Anlegen.'
+                            : 'Verkäufer sehen das Fahrzeug in der Gruppe „Van“. Nur auf Bestellung.'}
                       </span>
                     </span>
                   </Switch>

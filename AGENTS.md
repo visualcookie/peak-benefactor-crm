@@ -30,7 +30,7 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 ## Rules that must hold
 - German UI, English code.
 - Salesmen see EK, margins and profit like management (they must not tell customers; decided 2026-12-24).
-- Everyone sees all sales and may move any sale on (anyone can deliver a car); a new price is asked only by its seller.
+- Everyone sees all sales and may move any sale on (anyone can deliver a car); a new price is asked by its seller or management.
   Management only: who picked a car up at the port, the per-seller payout view, editing cars and the week.
 - Status: reserved (48 h, customer pays later; always when approval is needed) → paid → ordered → port (Hafen)
   → dealer (Autohaus) → delivered. Only management extends a reservation; an expired one frees the car.
@@ -51,6 +51,10 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
   (no quota, no catalogue order, also not by management). They may be in the week while a unit is free;
   sold out a Sondermodell stays faded "Ausverkauft", a Börse car disappears from Verkaufen. Börse units are priced from their own EK and margin, other units from their own EK
   (Sondermodell: plus the model's margin; regular units sell at the model's VK Woche). No Gewerbepreis on Börse cars.
+- A car is Sondermodell or Börse from its creation: editing (category, or unticking Van) never makes a car one, and a
+  removed car can't come back as one it wasn't (API 409; use a new car with its own name). Changing away is allowed.
+- A car can't be removed while it has a unit no sale refers to (a unit of a rejected or expired sale stays with the
+  sale), nor made a van while it has an unsold unit (no sale, or only a reservation / onHold one, also rejected).
 - Selling a unit needs no approval; only a discount from 10 % does.
 - Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes over the unit's Kennzeichen.
 - Merkliste: status, budget (Börse only) and callback per car; any number of cars. Selling a car to the client takes it off

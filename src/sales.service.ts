@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, notExists } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { ActivityService } from './activity/activity.service.js';
 import type { SessionUser } from './auth/session-user.js';
@@ -27,6 +27,7 @@ import {
   SALE_STATUS_LABEL,
   SaleStatus,
   unitOnly,
+  unitSaleStatus,
   unpaid,
   waitingStatus,
   weekStart,
@@ -247,6 +248,13 @@ export class SalesService {
         if (sale.approval === 'pending') throw new ConflictException('Wartet auf Freigabe der Leitung.');
         if (sale.approval === 'rejected') throw new ConflictException('Die Leitung hat abgelehnt.');
       }
+      // A showroom unit is already at the dealership: never ordered, never at the port. Am Autohaus and Ausgeliefert
+      // stay possible, also for a sale that was set to one of those steps before this rule.
+      if (sale.showroomUnitId !== null && !unitSaleStatus(status)) {
+        throw new BadRequestException(
+          'Ein Aussteller ist schon am Autohaus: „Bezahlt“, „Bestellt“ und „Am Hafen“ gibt es dafür nicht.',
+        );
+      }
 
       const plate = plateInput === undefined ? sale.plate : plateInput.trim().toUpperCase();
       if (needsPlate(status) && !plate) throw new BadRequestException(PLATE_MISSING);
@@ -386,6 +394,8 @@ export class SalesService {
       if (!check.ok) throw new BadRequestException(check.error);
       // The rejection ended the reservation; taking the car again is a new one of 48 h. A van on hold has no limit.
       const reservedUntil = sale.status === 'onHold' ? null : new Date(Date.now() + RESERVATION_MS).toISOString();
+      // A van is on hold only while a Freigabe is pending: a new price that needs none makes it paid (as decide does).
+      const pays = sale.status === 'onHold' && check.approval !== 'pending';
       await this.db.transaction(async (tx) => {
         await tx
           .update(sales)
@@ -395,13 +405,14 @@ export class SalesService {
             approval: check.approval,
             approvalReason: check.reasons.join(', '),
             reservedUntil,
+            ...(pays && { status: 'paid' as const, paidAt: new Date().toISOString() }),
           })
           .where(eq(sales.id, id));
         await this.activity.log(
           tx,
           user.id,
           'sale.price',
-          `Verkauf #${id}: neuer Preis ${moneyText(salePrice)}`,
+          `Verkauf #${id}: neuer Preis ${moneyText(salePrice)}${pays ? ', bezahlt' : ''}`,
           this.clientLink(sale.customerId),
         );
       });
@@ -422,9 +433,10 @@ export class SalesService {
   }
 
   /**
-   * Management removes a car from the list (soft delete: its sales keep it). It leaves this week's catalogue,
-   * and its showroom units that no sale refers to are deleted. Refused while a reservation still holds the car,
-   * because a reservation can be paid later as if the car were still offered.
+   * Management removes a car from the list (soft delete: its sales keep it). It leaves this week's catalogue.
+   * Refused while a reservation still holds the car, because a reservation can be paid later as if the car were
+   * still offered, and while it has a showroom unit no sale refers to (remove or sell it first). A unit whose only
+   * sales were rejected or ran out stays in the table with them.
    */
   removeCar(user: SessionUser, id: number) {
     return this.exclusive(async () => {
@@ -443,14 +455,23 @@ export class SalesService {
           'Das Fahrzeug hat noch offene Reservierungen oder zurückgestellte Verkäufe. Erst abschließen oder ablehnen.',
         );
       }
-      const usedUnits = this.db.select({ id: sales.showroomUnitId }).from(sales).where(isNotNull(sales.showroomUnitId));
+      const [free] = await this.db
+        .select({ id: showroomUnits.id })
+        .from(showroomUnits)
+        .where(
+          and(
+            eq(showroomUnits.carId, id),
+            notExists(this.db.select().from(sales).where(eq(sales.showroomUnitId, showroomUnits.id))),
+          ),
+        )
+        .limit(1);
+      if (free) throw new ConflictException('Das Fahrzeug hat noch freie Aussteller. Erst verkaufen oder entfernen.');
       // batch() is atomic in libSQL.
       await this.db.batch([
         this.db.update(cars).set({ removedAt: new Date().toISOString() }).where(eq(cars.id, id)),
         this.db.delete(weeklyCars).where(and(eq(weeklyCars.weekStart, weekStart()), eq(weeklyCars.carId, id))),
-        this.db.delete(showroomUnits).where(and(eq(showroomUnits.carId, id), notInArray(showroomUnits.id, usedUnits))),
+        this.activity.entry(this.db, user.id, 'car.delete', `Fahrzeug ${car.name} gelöscht`),
       ]);
-      await this.activity.log(this.db, user.id, 'car.delete', `Fahrzeug ${car.name} gelöscht`);
     });
   }
 
@@ -508,20 +529,20 @@ export class SalesService {
       const [last] = await this.db.select({ id: payouts.id }).from(payouts).orderBy(desc(payouts.id)).limit(1);
       const payoutId = (last?.id ?? 0) + 1;
       const saleIds = open.filter(countsForPool).map((s) => s.id);
+      const total = shares.reduce((sum, s) => sum + s.amount, 0);
       // batch() is atomic in libSQL.
       await this.db.batch([
         this.db.insert(payouts).values({ id: payoutId, createdAt: new Date().toISOString(), createdBy: user.id, pool }),
         this.db.insert(payoutShares).values(shares.map((s) => ({ payoutId, userId: s.userId, amount: s.amount }))),
         this.db.update(sales).set({ payoutId }).where(inArray(sales.id, saleIds)),
+        this.activity.entry(
+          this.db,
+          user.id,
+          'payout',
+          `Auszahlung ${moneyText(total)} an ${shares.length} Verkäufer`,
+          '/buchhaltung',
+        ),
       ]);
-      const total = shares.reduce((sum, s) => sum + s.amount, 0);
-      await this.activity.log(
-        this.db,
-        user.id,
-        'payout',
-        `Auszahlung ${moneyText(total)} an ${shares.length} Verkäufer`,
-        '/buchhaltung',
-      );
     });
   }
 }

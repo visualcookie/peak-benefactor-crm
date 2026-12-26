@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { type FormEvent, useState } from 'react';
-import { discountPercent, paidStatus, SALE_STATUSES, unpaid } from '../../../src/domain/rules.ts';
+import { discountPercent, paidStatus, SALE_STATUSES, unitSaleStatus, unpaid } from '../../../src/domain/rules.ts';
 import { api, type Sale, type SaleStatus } from '../lib/api.ts';
 import { dateTime, money, STATUS, STEP, timeLeft, VAN_REFUND } from '../lib/format.ts';
 import { useSession } from '../lib/session.tsx';
@@ -44,9 +44,14 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<'pickup' | 'price' | null>(null);
   // Sales that started paid never were reserved: their timeline leaves that step out. A van shows
-  // "Zurückgestellt" while it is on hold (its sale keeps no trace of it once paid).
+  // "Zurückgestellt" while it is on hold (its sale keeps no trace of it once paid). A showroom unit is already at
+  // the dealership: no Bezahlt, Bestellt or Am Hafen (only an older sale still shows the one it is at).
+  const unit = sale.showroomUnitId !== null;
   const steps = SALE_STATUSES.filter(
-    (s) => (s !== 'reserved' || sale.reservedUntil !== null) && (s !== 'onHold' || sale.status === 'onHold'),
+    (s) =>
+      (s !== 'reserved' || sale.reservedUntil !== null) &&
+      (s !== 'onHold' || sale.status === 'onHold') &&
+      (!unit || unitSaleStatus(s) || s === sale.status),
   );
   const current = steps.indexOf(sale.status);
   const reserved = sale.status === 'reserved';
@@ -86,7 +91,8 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
   const forward = () => {
     setOpen(false);
     if (!next) return;
-    if (next === 'dealer' && !waiting) setDialog('pickup');
+    // A showroom unit is not picked up at the port (an older unit sale may still be at Bestellt or Am Hafen).
+    if (next === 'dealer' && !waiting && sale.showroomUnitId === null) setDialog('pickup');
     else void save(next);
   };
   const back = async (status: SaleStatus) => {

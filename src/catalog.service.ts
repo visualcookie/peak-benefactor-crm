@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, notExists, notInArray } from 'drizzle-orm';
 import { Database } from './db/database.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
 import {
@@ -46,6 +46,29 @@ export const imageUrl = (file: string | null) => (file ? `/media/cars/${file}` :
 
 /** Cars in the list; removed ones stay in the table only for their sales. */
 export const listed = isNull(cars.removedAt);
+
+/**
+ * One showroom unit of the car that is not sold: no sale refers to it, or only a reservation or a van on hold (also a
+ * rejected or expired one). Undefined when there is none.
+ */
+export async function unsoldUnit(db: Database, carId: number) {
+  const [unit] = await db
+    .select({ id: showroomUnits.id })
+    .from(showroomUnits)
+    .where(
+      and(
+        eq(showroomUnits.carId, carId),
+        notExists(
+          db
+            .select()
+            .from(sales)
+            .where(and(eq(sales.showroomUnitId, showroomUnits.id), notInArray(sales.status, ['reserved', 'onHold']))),
+        ),
+      ),
+    )
+    .limit(1);
+  return unit;
+}
 
 /**
  * A salesman sees it: in this week (with quota left or as a restock), a free showroom unit (Lagerfahrzeug),

@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -18,6 +19,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { Management } from './auth/management.js';
 import { SalesService } from './sales.service.js';
 import { EXCEPTION_REASON_MAX, SALE_STATUSES, type SaleStatus } from './domain/rules.js';
+import { MaxMoney } from './validation.js';
 
 class SaleDto {
   @IsInt() carId: number;
@@ -27,7 +29,7 @@ class SaleDto {
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
   @IsOptional() @IsString() @MaxLength(20) plate?: string;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
-  @IsInt() @Min(0) salePrice: number;
+  @IsInt() @Min(0) @MaxMoney() salePrice: number;
   @IsIn(SALE_STATUSES) status: SaleStatus;
   @IsOptional() @IsBoolean() businessPrice?: boolean;
   @IsOptional() @IsBoolean() licenceShown?: boolean;
@@ -42,18 +44,22 @@ class StatusDto {
   @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(20) plate?: string;
 }
 class PriceDto {
-  @IsInt() @Min(0) salePrice: number;
+  @IsInt() @Min(0) @MaxMoney() salePrice: number;
 }
 class ApprovalDto {
   @IsIn(['approved', 'rejected']) approval: 'approved' | 'rejected';
 }
 class ShareDto {
   @IsInt() userId: number;
-  @IsInt() @Min(0) amount: number;
+  @IsInt() @Min(0) @MaxMoney() amount: number;
 }
 class PayoutDto {
-  @IsInt() pool: number;
-  @IsArray() @ValidateNested({ each: true }) @Type(() => ShareDto) shares: ShareDto[];
+  @IsInt() @MaxMoney() pool: number;
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Bitte mindestens einen Anteil angeben.' })
+  @ValidateNested({ each: true })
+  @Type(() => ShareDto)
+  shares: ShareDto[];
 }
 
 @Controller('api')
