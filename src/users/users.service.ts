@@ -17,7 +17,7 @@ import {
   documentApprovals,
   documents,
   magicLinks,
-  payoutShares,
+  payoutLines,
   payouts,
   sales,
   sessions,
@@ -25,7 +25,14 @@ import {
   wishContacts,
   wishes,
 } from '../db/schema.js';
-import { ACTIVITY_AREAS, type ActivityArea, formatPhone, normalizeIban, weekStart } from '../domain/rules.js';
+import {
+  ACTIVITY_AREAS,
+  type ActivityArea,
+  formatPhone,
+  normalizeIban,
+  rankForRole,
+  weekStart,
+} from '../domain/rules.js';
 import { MailQuota } from '../mail/mail-quota.js';
 import { InviteMail } from './invite.mail.js';
 
@@ -115,7 +122,7 @@ export class UsersService {
     const email = body.email.toLowerCase();
     const [row] = await this.db
       .insert(users)
-      .values({ ...body, email })
+      .values({ ...body, email, rank: rankForRole(body.role) })
       .onConflictDoNothing()
       .returning();
     if (!row) throw new ConflictException('E-Mail ist schon eingeladen.');
@@ -393,10 +400,10 @@ export class UsersService {
         .from(sales)
         .where(and(eq(sales.pickedUpBy, userId), ...from(sales.pickedUpAt))),
       this.db
-        .select({ amount: sum(payoutShares.amount).mapWith(Number) })
-        .from(payoutShares)
-        .innerJoin(payouts, eq(payouts.id, payoutShares.payoutId))
-        .where(and(eq(payoutShares.userId, userId), ...from(payouts.createdAt))),
+        .select({ amount: sum(payoutLines.amount).mapWith(Number) })
+        .from(payoutLines)
+        .innerJoin(payouts, eq(payouts.id, payoutLines.payoutId))
+        .where(and(eq(payoutLines.userId, userId), eq(payoutLines.kind, 'provision'), ...from(payouts.createdAt))),
     ]);
     return {
       sales: sold.n,

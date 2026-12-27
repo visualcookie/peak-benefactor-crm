@@ -7,7 +7,7 @@ import type { SessionUser } from './auth/session-user.js';
 import { CatalogService, listed } from './catalog.service.js';
 import { CustomersService } from './customers/customers.service.js';
 import { Database } from './db/database.js';
-import { cars, payoutShares, payouts, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
+import { cars, payoutLines, payouts, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
 import {
   businessOnly,
   listPrice as carListPrice,
@@ -505,7 +505,7 @@ export class SalesService {
       };
     });
     const history = await this.db.select().from(payouts).orderBy(desc(payouts.id));
-    const shares = await this.db.select().from(payoutShares);
+    const shares = await this.db.select().from(payoutLines).where(eq(payoutLines.kind, 'provision'));
     return {
       pool,
       eligible: sellerIds.length,
@@ -532,14 +532,29 @@ export class SalesService {
         throw new BadRequestException('Summe der Anteile ist größer als der Topf.');
       }
 
+      const now = new Date();
+      const week = weekStart(now);
+      const names = await this.db.select({ id: users.id, name: users.name }).from(users);
+      const nameOf = (id: number) => names.find((u) => u.id === id)?.name ?? '?';
       const [last] = await this.db.select({ id: payouts.id }).from(payouts).orderBy(desc(payouts.id)).limit(1);
       const payoutId = (last?.id ?? 0) + 1;
       const saleIds = open.filter(countsForPool).map((s) => s.id);
       const total = shares.reduce((sum, s) => sum + s.amount, 0);
       // batch() is atomic in libSQL.
       await this.db.batch([
-        this.db.insert(payouts).values({ id: payoutId, createdAt: new Date().toISOString(), createdBy: user.id, pool }),
-        this.db.insert(payoutShares).values(shares.map((s) => ({ payoutId, userId: s.userId, amount: s.amount }))),
+        this.db
+          .insert(payouts)
+          .values({ id: payoutId, createdAt: now.toISOString(), createdBy: user.id, pool, weekStart: week }),
+        this.db.insert(payoutLines).values(
+          shares.map((s) => ({
+            payoutId,
+            userId: s.userId,
+            name: nameOf(s.userId),
+            kind: 'provision' as const,
+            weekStart: week,
+            amount: s.amount,
+          })),
+        ),
         this.db.update(sales).set({ payoutId }).where(inArray(sales.id, saleIds)),
         this.activity.entry(
           this.db,
