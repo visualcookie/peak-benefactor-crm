@@ -36,6 +36,13 @@
       "when": 1798396901267,
       "tag": "0004_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798402814659,
+      "tag": "0005_fresh_start",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { weekStart } from '../../../src/domain/rules.ts';
 import type { Provision as ProvisionData, Settings } from '../lib/api.ts';
-import { EXPENSES_FROM, kwLabel } from '../lib/expenses.ts';
+import { kwLabel } from '../lib/expenses.ts';
 import { apiQuery } from '../lib/query.ts';
 import { recentWeeks } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
@@ -15,6 +15,9 @@ import { SalaryRatesDialog } from './SalaryRatesDialog.tsx';
 
 /** How many past KW the picker offers besides the current one. */
 const PAST_WEEKS = 8;
+
+/** The oldest KW the picker offers: KW 53/2026, the first the app pays out (older ones were paid in the sheet). */
+const PICKER_FROM = '2026-12-28';
 
 /** Buchhaltung (management): the weekly payout (Grundgehalt, Provision, Bonus) and the record of past payouts. */
 export function Accounting() {
@@ -47,7 +50,7 @@ export function Accounting() {
               label="Auszahlung für"
               value={week}
               onValueChange={setWeek}
-              options={recentWeeks(current, PAST_WEEKS, EXPENSES_FROM).map((w) => ({ value: w, label: kwLabel(w) }))}
+              options={recentWeeks(current, PAST_WEEKS, PICKER_FROM).map((w) => ({ value: w, label: kwLabel(w) }))}
             />
           </div>
           <PayoutTable key={week} data={data} week={week} />

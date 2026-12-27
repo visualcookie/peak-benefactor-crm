@@ -166,8 +166,8 @@ before(async () => {
     IMAGES_DIR: join(dir, 'images'),
     TRUST_PROXY: '1',
     MAIL_DAILY_LIMIT: '100000',
-    // Grundgehalt is due from KW 46 here (the app's default is KW 53); the tests cannot move the clock.
-    PAYOUT_FROM: '2026-11-09',
+    // The system starts at KW 46 here (the app's default is KW 1/2027); the tests cannot move the clock.
+    SYSTEM_START: '2026-11-09',
   });
   await seedInstalled(process.env.DATABASE_URL!, { email: ADMIN, name: 'Leitung' });
   await import('reflect-metadata');
@@ -1181,27 +1181,27 @@ describe('weekly payout, ranks and rates', () => {
     assert.deepEqual((await memberOf(id)).dueWeeks, [thisWeek]);
   });
 
-  test('Grundgehalt is only due from PAYOUT_FROM: older KW come from the import', async () => {
+  test('Grundgehalt is only due from SYSTEM_START: older KW were paid in the sheet', async () => {
     const id = await idOf('twice@example.test');
-    const real = process.env.PAYOUT_FROM;
-    delete process.env.PAYOUT_FROM; // the app's default: KW 53/2026
+    const real = process.env.SYSTEM_START;
+    delete process.env.SYSTEM_START; // the app's default: KW 1/2027
     try {
-      const { PAYOUT_FROM } = await import('../src/domain/rules.ts');
-      assert.equal(PAYOUT_FROM, '2026-12-28');
+      const { SYSTEM_START } = await import('../src/domain/rules.ts');
+      assert.equal(SYSTEM_START, '2027-01-04');
       for (const m of await members(`?week=${thisWeek}`)) {
         assert.ok(
-          m.dueWeeks.every((w: string) => w >= PAYOUT_FROM),
+          m.dueWeeks.every((w: string) => w >= SYSTEM_START),
           m.name,
         );
       }
       const old = await post(payoutBody(0, [base(wandaId, '2026-12-21', 5_000)], { weekStart: thisWeek }));
       assert.equal(old.status, 400, JSON.stringify(old.body));
-      assert.match(old.body.message, /erst ab KW 53/);
+      assert.match(old.body.message, /erst ab KW 1 \(2027\)/);
       const history = (await get(admin)).body.history.length;
       assert.equal((await post(payoutBody(0, [base(id, '2026-11-09', 100)]))).status, 400);
       assert.equal((await get(admin)).body.history.length, history);
     } finally {
-      process.env.PAYOUT_FROM = real;
+      process.env.SYSTEM_START = real;
     }
   });
 
@@ -1213,15 +1213,15 @@ describe('weekly payout, ranks and rates', () => {
       old,
     );
     const [{ id }] = await query<{ id: number }>("select id from users where email = 'old-gone@example.test'");
-    const real = process.env.PAYOUT_FROM;
-    process.env.PAYOUT_FROM = '2026-12-14'; // the history up to here is paid or imported
+    const real = process.env.SYSTEM_START;
+    process.env.SYSTEM_START = '2026-12-14'; // the history up to here is paid or imported
     try {
       assert.equal(await memberOf(id), undefined, 'not offered this KW');
       assert.equal(await memberOf(id, '?week=2026-12-14'), undefined);
       const refused = await post(payoutBody(0, [base(id, thisWeek, 100)]));
       assert.equal(refused.status, 400);
     } finally {
-      process.env.PAYOUT_FROM = real;
+      process.env.SYSTEM_START = real;
     }
     await query('delete from users where id = ?', id);
   });
@@ -1245,13 +1245,13 @@ describe('weekly payout, ranks and rates', () => {
       day,
     );
     const [{ id }] = await query<{ id: number }>("select id from users where email = 'gone-nothing@example.test'");
-    const real = process.env.PAYOUT_FROM;
-    process.env.PAYOUT_FROM = thisWeek; // nothing before this KW is due
+    const real = process.env.SYSTEM_START;
+    process.env.SYSTEM_START = thisWeek; // nothing before this KW is due
     try {
       assert.equal(await memberOf(id, `?week=${lastWeek}`), undefined, 'deleted, nothing due');
       assert.ok(await memberOf(williId, `?week=${lastWeek}`), 'a live member employed that week stays');
     } finally {
-      process.env.PAYOUT_FROM = real;
+      process.env.SYSTEM_START = real;
     }
     await query('delete from users where id = ?', id);
   });
@@ -5215,6 +5215,18 @@ describe('spesen', () => {
     assert.equal((await call(admin, 'POST', '/api/expenses', expense({ paidBy: 999_999 }))).status, 400);
   });
 
+  test('with the default start (KW 1/2027) no day before it can be entered', async () => {
+    const real = process.env.SYSTEM_START;
+    delete process.env.SYSTEM_START;
+    try {
+      const res = await call(anna, 'POST', '/api/expenses', expense({ day: DAY }));
+      assert.equal(res.status, 400);
+      assert.match(res.body.message, /Beginn der Aufzeichnung/);
+    } finally {
+      process.env.SYSTEM_START = real;
+    }
+  });
+
   test('validation: future day, before the history, category, description, amount', async () => {
     const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
     for (const bad of [
@@ -5338,28 +5350,18 @@ describe('auswertung', () => {
   };
   const floor100 = (n: number) => Math.floor(n / 100) * 100;
 
-  test('the Auswertung starts at the setting reportFrom (default KW 1/2027), only management sets it', async () => {
-    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, '2027-01-04');
-    if (berlinDay() < '2027-01-04')
-      assert.deepEqual((await fetchReport('week')).periods, [], 'nothing before the start');
-    assert.equal((await call(anna, 'PUT', '/api/settings', { reportFrom: '2026-11-09' })).status, 403);
-    for (const bad of ['2026-11-10', '2026-11-02', 'montag', '2026-02-30']) {
-      assert.equal((await call(admin, 'PUT', '/api/settings', { reportFrom: bad })).status, 400, bad);
+  test('the Auswertung starts at SYSTEM_START (default KW 1/2027); there is no setting for it', async () => {
+    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, undefined);
+    assert.equal((await call(admin, 'PUT', '/api/settings', { reportFrom: '2026-11-09' })).status, 400);
+    const real = process.env.SYSTEM_START;
+    delete process.env.SYSTEM_START; // the app's default
+    try {
+      if (berlinDay() < '2027-01-04')
+        assert.deepEqual((await fetchReport('week')).periods, [], 'nothing before the start');
+    } finally {
+      process.env.SYSTEM_START = real;
     }
-    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, '2027-01-04');
-    const settingsLines = async () => {
-      const client = createClient({ url: process.env.DATABASE_URL! });
-      try {
-        return Number((await client.execute("select count(*) as n from activities where kind = 'settings'")).rows[0].n);
-      } finally {
-        client.close();
-      }
-    };
-    const logged = await settingsLines();
-    assert.equal((await call(admin, 'PUT', '/api/settings', { reportFrom: '2026-11-09' })).status, 204);
-    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, '2026-11-09');
-    assert.equal(await settingsLines(), logged + 1);
-    // The tests below need the imported history.
+    // The tests below need the history from KW 46.
     const periods = (await fetchReport('week')).periods;
     assert.equal(periods.at(-1).key, '2026-11-09');
   });

@@ -3,6 +3,14 @@
 Status: draft for review (2026-12-27). Diagram: `2026-12-27-auswertung-spesen.excalidraw` (open on excalidraw.com or with
 the VS Code extension). Items marked *(call)* are proposals made while designing; the rest was decided with the user.
 
+## Update 2026-12-27: fresh start at KW 1/2027
+
+The system starts with KW 1/2027 (Monday 2027-01-04, `SYSTEM_START`). KW 53/2026 is still paid out from the sheet; no history
+is imported. Auswertung, Spesen and Grundgehalt begin at the start (no `reportFrom` setting); Spesen cannot be dated before
+it. The payout KW itself may be earlier (from KW 46/2026) so the pool of KW 53 can be settled in the app; only Grundgehalt
+lines need a KW from the start. Migration `0005_fresh_start` deletes the old Spesen and the payouts without settled sales
+once; old sales stay. The Import section below is dropped (`import:spesen` and its sheet parsers are removed).
+
 ## Why
 
 The company wants to see how its money develops, per KW and per month, with graphs. Today that lives in the sheet tabs
@@ -162,7 +170,7 @@ Management edits Rang and the dates in the member profile; not their own Rang (a
 - `users`: add `rank`, `employed_from`, `employed_until`.
 - `settings`: salary rate keys per Rang.
 
-## Import (once, command line, `--dry-run` first)
+## Import (dropped, see the update at the top)
 
 `npm run import:spesen -- <folder> [--dry-run] [--db <file>]` against the live DB (after a backup), and part of
 `import:all` for the trial DB. It reads the CSV folder from `scripts/export-sheet.py`, which must also export the

@@ -43,8 +43,10 @@ share one queue, `src/exclusive.ts`. Auswertung: `src/report/` (`ReportModule`, 
 maths in `src/domain/report.ts`; web `/auswertung` (`Report.tsx`, `ReportCharts.tsx` with Recharts, `ReportTable.tsx`).
 Ranks, employment dates and salary rates: `users.rank`, `employed_from`, `employed_until`, `settings` keys `salary.<rank>`.
 Helpers in `web/src/lib/expenses.ts`, `report.ts`, `payout.ts`. Migration `drizzle/0004_budget.sql`.
-Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/import/import-spesen.ts`, `spesen-sheet.ts`,
-`auswertung-sheet.ts`, `dashboard-sheet.ts`; needs `spesen.csv`, `auswertung.csv`, `dashboard.csv` from `scripts/export-sheet.py`).
+Start: `SYSTEM_START` (`src/domain/rules.ts`, Monday 2027-01-04 = KW 1/2027) is where the Auswertung, Spesen and Grundgehalt begin;
+KW 53/2026 and before were paid and booked in the sheet, nothing of it is imported. Migration `0005_fresh_start.sql` deleted the old Spesen and
+payouts once (payouts that settled sales stay); old sales stay. `systemStart()` (`src/domain/system-start.ts`) is the one reader: under
+`NODE_ENV=test` the env `SYSTEM_START` (a Monday) moves it. The payout KW itself may be earlier (from KW 46/2026), so the pool of KW 53 can be settled.
 
 ## Rules that must hold
 - Before setup (`settings.installDone`) every API route but `/api/install*` and `/api/health` answers 503 `install_required`; after it the install routes answer 404.
@@ -80,7 +82,7 @@ Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/
   role (management → Leitung, sales → Angestellt). Management edits rank and dates in the member profile, not their own rank.
   Deleting a member sets `employed_until` if it is empty (migration 0004 did so for those deleted before); locking does
   not stop the Grundgehalt. An invited member's `employed_from` is the invite day. Grundgehalt is offered and accepted
-  from `PAYOUT_FROM` (KW 53/2026, `src/domain/rules.ts`; KW 46-52 come from the sheet import); the payout list also
+  from `SYSTEM_START` (KW 1/2027, `src/domain/rules.ts`; older KW were paid in the sheet); the payout list also
   shows everyone employed in the chosen KW, so a late bonus can be entered. Payouts without lines are hidden.
 - Result per period (`src/domain/report.ts`): Umsatz − EK = Rohertrag; − Provision − Grundgehalt − Bonus − Spesen (not
   Abgelehnt) = Betriebsergebnis. Counted sales: status paid, ordered, port, dealer or delivered, approval none or approved
@@ -89,9 +91,9 @@ Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/
   sale (open, or the import's "Altdaten" payout with pool 0) counts 25 % of its Rohertrag. Grundgehalt counts in its KW,
   Bonus in the KW of the payout, Spesen in their date. Monat is the calendar month (Bonus: the month of the KW's Thursday).
   The running KW without a payout shows the expected Grundgehalt as "geschätzt".
-  The Auswertung starts at the setting `reportFrom` (default KW 1/2027; set to KW 46/2026 to test with the imported history); nothing before it counts, also not in the month view.
+  The Auswertung starts at `SYSTEM_START` (no setting); nothing before it counts, also not in the month view. Spesen can't be dated before it.
 - `/auswertung` and `GET /api/report`: management only.
-- No Miete: no Miete setting or row in the app. Past rent comes in only as Spesen "Miete & Gebühren" (the import).
+- No Miete: no Miete setting or row in the app. Rent before KW 1/2027 was booked in the sheet.
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
 - A showroom (Aussteller) sale never counts towards the week quota, unlike the sheet (decided 2026-12-25); the import report's quota
   differences on such cars are expected. Lagerfahrzeuge and Aussteller get no delivery date, only catalogue orders do.
@@ -150,7 +152,7 @@ Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/
    plus `sales.sellerName`. The single CLIs export `runCars`, `runBoerse`, `runWishes` for it.
    The real cut-over into the live database is done by the install wizard (`/einrichtung`); `import:all` only fills a trial database.
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
-   Spesen, Auswertung and past Grundgehalt: `npm run import:spesen` (part of `import:all`), see the Auswertung spec.
+   No import of Spesen, Auswertung or past Grundgehalt (dropped 2026-12-27, see the Auswertung spec).
 6. Done: rate limit on the login link (`POST /api/auth/magic-link`: 3 per 15 min per address and IP, 10 per IP);
    expired sessions and links are deleted as new ones are saved (the store).
 7. Split `AppModule` into feature modules.

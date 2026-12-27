@@ -19,9 +19,8 @@ import {
   isDay,
   moneyText,
 } from '../domain/rules.js';
+import { systemStart } from '../domain/system-start.js';
 
-/** The first day Spesen can be entered for (the history of the app starts with KW 46/2026). */
-export const EXPENSES_FROM = '2026-11-09';
 export const AMOUNT_MAX = 100_000_000;
 const DESCRIPTION_MAX = 200;
 const LINK = '/spesen';
@@ -44,8 +43,8 @@ const LOCKED = 'Diese Ausgabe ist schon erstattet und kann nicht mehr geändert 
 function checkDay(day: string) {
   if (!isDay(day)) throw new BadRequestException('Bitte ein gültiges Datum angeben.');
   if (day > berlinDay()) throw new BadRequestException('Das Datum darf nicht in der Zukunft liegen.');
-  if (day < EXPENSES_FROM)
-    throw new BadRequestException('Das Datum liegt vor dem Beginn der Aufzeichnung (09.11.2026).');
+  if (day < systemStart())
+    throw new BadRequestException('Das Datum liegt vor dem Beginn der Aufzeichnung (04.01.2027, KW 1).');
 }
 function checkCategory(category: string): ExpenseCategory {
   if (!(EXPENSE_CATEGORIES as readonly string[]).includes(category))

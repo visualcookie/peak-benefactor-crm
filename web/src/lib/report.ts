@@ -1,6 +1,5 @@
 import { EXPENSE_CATEGORIES } from '../../../src/domain/rules.ts';
 import type { ReportPeriod } from './api.ts';
-import { EXPENSES_FROM, kwLabel, mondayOf } from './expenses.ts';
 
 export type Range = '4' | '12' | '26' | 'alle';
 export const RANGES: Range[] = ['4', '12', '26', 'alle'];
@@ -50,18 +49,3 @@ export function axisMoney(n: number): string {
 /** A fraction as "12,3 %". */
 export const pct = (fraction: number): string =>
   `${(Math.round(fraction * 1000) / 10).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
-
-/** KW 1/2027: where the Auswertung starts by default. */
-export const REPORT_DEFAULT_FROM = '2027-01-04';
-
-/** The Mondays "Auswertung ab" offers: KW 46/2026 up to the later of this KW and KW 1/2027 (and the stored one). */
-export function startOptions(today: string, current: string): { value: string; label: string }[] {
-  const last = [mondayOf(today), REPORT_DEFAULT_FROM, current].sort().at(-1)!;
-  const options: { value: string; label: string }[] = [];
-  for (let day = new Date(`${EXPENSES_FROM}T00:00:00Z`); day.toISOString().slice(0, 10) <= last; ) {
-    const value = day.toISOString().slice(0, 10);
-    options.push({ value, label: kwLabel(value) });
-    day.setUTCDate(day.getUTCDate() + 7);
-  }
-  return options;
-}

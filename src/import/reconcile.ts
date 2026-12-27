@@ -23,8 +23,6 @@ export interface ReconcileInput {
   skipped: { file: string; line: number; name: string; reason: string; kept?: boolean }[];
   /** Bestellungen rows not in the Kundenkartei; null when bestellungen.csv was not given. */
   ordersNotInArchive: { line: number; customer: string; car: string }[] | null;
-  /** Spesen and past Grundgehalt (import:spesen): its lines and mismatches; null without the Spesen tab. */
-  spesen?: { lines: string[]; mismatches: number } | null;
   /** Output of the single imports (cars, Börse, Merkliste). */
   details: { title: string; lines: string[] }[];
 }
@@ -115,12 +113,6 @@ export function reconcile(input: ReconcileInput): { lines: string[]; mismatches:
     section(`Bestellungen, die nicht in der Kundenkartei stehen: ${input.ordersNotInArchive.length}`);
     for (const o of input.ordersNotInArchive)
       lines.push(`  Zeile ${o.line} „${o.customer}“: ${o.car || '(kein Fahrzeug)'}`);
-  }
-
-  if (input.spesen) {
-    section('Spesen und Grundgehalt (import:spesen)');
-    lines.push(...input.spesen.lines.map((l) => (l ? `  ${l}` : l)).filter((l, i) => !(i === 0 && l === '')));
-    mismatches += input.spesen.mismatches;
   }
 
   for (const d of input.details) {

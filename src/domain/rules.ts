@@ -181,9 +181,12 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export const EXPENSE_STATUSES = ['company', 'open', 'reimbursed', 'rejected'] as const;
 export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
 
+/**
+ * The app's Auswertung, Spesen and Grundgehalt start with KW 1/2027 (Monday). KW 53/2026 and before were paid and
+ * booked in the sheet.
+ */
+export const SYSTEM_START = '2027-01-04';
 /** The lines of a weekly payout: Grundgehalt, Provision (the pool share) and Bonus. */
-/** The first KW the app offers Grundgehalt for (Monday of KW 53/2026): KW 46-52 come from the sheet import. */
-export const PAYOUT_FROM = '2026-12-28';
 export const PAYOUT_LINE_KINDS = ['base', 'provision', 'bonus'] as const;
 export type PayoutLineKind = (typeof PAYOUT_LINE_KINDS)[number];
 export const DISCOUNT_APPROVAL_FROM = 0.1;

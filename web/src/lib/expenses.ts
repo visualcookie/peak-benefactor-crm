@@ -4,9 +4,6 @@ import type { Expense } from './api.ts';
 import { isoWeek } from './format.ts';
 import { addWeeks } from './weeks.ts';
 
-/** The first day Spesen can be entered for (as the API). */
-export const EXPENSES_FROM = '2026-11-09';
-
 export const EXPENSE_STATUS_LABEL: Record<Expense['status'], string> = {
   company: 'Firmenkasse',
   open: 'Offen',

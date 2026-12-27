@@ -42,7 +42,7 @@ export type ReportInput = {
   expenses: ReportExpense[];
   members: ReportMember[];
   rates: Record<Rank, number>;
-  /** Monday the Auswertung starts at (the setting `reportFrom`, at least REPORT_START): nothing before it counts. */
+  /** Monday the Auswertung starts at (SYSTEM_START): nothing before it counts. */
   from: string;
   /** Showroom units no sale refers to (today). */
   freeUnits: { costPrice: number }[];

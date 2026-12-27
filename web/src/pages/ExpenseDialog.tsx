@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { EXPENSE_CATEGORIES } from '../../../src/domain/rules.ts';
+import { EXPENSE_CATEGORIES, SYSTEM_START } from '../../../src/domain/rules.ts';
 import { api, type Expense, type Member } from '../lib/api.ts';
-import { EXPENSES_FROM } from '../lib/expenses.ts';
 import { berlinDay } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { NumberField, Select, TextField } from '../ui/fields.tsx';
@@ -51,7 +50,7 @@ export function ExpenseDialog({
     { value: COMPANY, label: 'Firmenkasse' },
     ...members.filter((m) => m.active || String(m.id) === payer).map((m) => ({ value: String(m.id), label: m.name })),
   ];
-  const invalid = !day || day < EXPENSES_FROM || day > today || !description.trim() || amount === null || amount < 1;
+  const invalid = !day || day < SYSTEM_START || day > today || !description.trim() || amount === null || amount < 1;
 
   const save = async () => {
     if (invalid || amount === null) return;
@@ -95,7 +94,7 @@ export function ExpenseDialog({
             label="Datum"
             type="date"
             required
-            min={EXPENSES_FROM}
+            min={SYSTEM_START}
             max={today}
             value={day}
             onChange={(e) => setDay(e.target.value)}

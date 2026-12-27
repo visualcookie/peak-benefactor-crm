@@ -40,7 +40,12 @@ test('0004 moves payout shares to provision lines and fills week, rank and emplo
     );
     await client.execute('INSERT INTO payout_shares (payout_id, user_id, amount) VALUES (1, 1, 3000)');
 
-    await migrate(db, { migrationsFolder: join(process.cwd(), 'drizzle') });
+    // Up to 0004 only: the later fresh_start migration deletes this old payout.
+    journal.entries = JSON.parse(
+      readFileSync(join(process.cwd(), 'drizzle', 'meta', '_journal.json'), 'utf8'),
+    ).entries.filter((e: { idx: number }) => e.idx <= 4);
+    writeFileSync(journalFile, JSON.stringify(journal));
+    await migrate(db, { migrationsFolder: before });
 
     const lines = (await client.execute('SELECT * FROM payout_lines')).rows;
     assert.equal(lines.length, 1);

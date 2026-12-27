@@ -13,9 +13,9 @@ import {
   weekStart as currentWeekStart,
   isDay,
   moneyText,
-  PAYOUT_FROM,
   type PayoutLineKind,
 } from '../domain/rules.js';
+import { systemStart } from '../domain/system-start.js';
 import { exclusive } from '../exclusive.js';
 import { SettingsService } from '../settings.service.js';
 import { isStandIn } from '../users/users.service.js';
@@ -47,17 +47,6 @@ function checkWeek(day: unknown, what: string): string {
   if (day > currentWeekStart()) throw new BadRequestException(`${what}: Die Woche liegt in der Zukunft.`);
   return day;
 }
-
-const isMonday = (day: unknown): day is string => isDay(day) && new Date(`${day}T00:00:00Z`).getUTCDay() === 1;
-
-/**
- * The first KW with Grundgehalt due. Only under `NODE_ENV=test` may `PAYOUT_FROM` in the environment move it (the tests
- * cannot move the clock); it must be a Monday, else it is ignored.
- */
-const payoutFrom = () => {
-  const override = process.env.PAYOUT_FROM;
-  return process.env.NODE_ENV === 'test' && isMonday(override) ? override : PAYOUT_FROM;
-};
 
 /** The stand-in account for former sellers (a deleted member's address is of the same domain, but they are paid). */
 const isFormerAccount = (p: { email: string; deletedAt: string | null }) => p.deletedAt === null && isStandIn(p.email);
@@ -103,7 +92,7 @@ export class PayoutsService {
         share: equalShare,
       };
     });
-    const from = payoutFrom();
+    const from = systemStart();
     const paid = new Map<number, Set<string>>();
     for (const l of lines) {
       if (l.kind === 'base') paid.set(l.userId, (paid.get(l.userId) ?? new Set()).add(l.weekStart));
@@ -208,7 +197,7 @@ export class PayoutsService {
       if (baseLines.some((l) => l.weekStart > week)) {
         throw new BadRequestException('Grundgehalt für eine Woche nach der Auszahlungswoche ist nicht möglich.');
       }
-      const from = payoutFrom();
+      const from = systemStart();
       for (const l of baseLines) {
         if (l.weekStart < from) {
           throw new BadRequestException(
