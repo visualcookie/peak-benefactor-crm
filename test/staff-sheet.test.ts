@@ -23,7 +23,7 @@ test('reads rank, leaver and email', () => {
       role: 'management',
       active: false,
       email: 'gerd@benefactor.test',
-      rank: 'ceo',
+      rank: 'leitung',
       lastDay: '2026-12-24',
     },
     {
@@ -78,7 +78,7 @@ test('reads every rank text; an unknown one is Angestellt with a problem', () =>
   );
   assert.deepEqual(
     staff.map((s) => s.rank),
-    ['stellv_leitung', 'ceo', 'it', 'angestellt', 'angestellt'],
+    ['leitung', 'leitung', 'angestellt', 'angestellt', 'angestellt'],
   );
   assert.equal(staff[0].role, 'sales');
   assert.equal(problems.length, 1);

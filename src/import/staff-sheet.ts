@@ -15,11 +15,11 @@ export interface StaffRow {
 }
 
 export const RANK_TEXT: Record<string, Rank> = {
-  ceo: 'ceo',
+  ceo: 'leitung',
   leitung: 'leitung',
-  'stellv. leitung': 'stellv_leitung',
-  'stellv leitung': 'stellv_leitung',
-  it: 'it',
+  'stellv. leitung': 'leitung',
+  'stellv leitung': 'leitung',
+  it: 'angestellt',
   angestellt: 'angestellt',
   praktikant: 'praktikant',
 };

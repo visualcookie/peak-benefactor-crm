@@ -145,22 +145,16 @@ export const unitSaleStatus = (status: SaleStatus) => status !== 'paid' && statu
 export const PROVISION_RATE = 0.25;
 
 /** Ranks of the team, in this order. They set the default weekly salary (Grundgehalt). */
-export const RANKS = ['ceo', 'leitung', 'stellv_leitung', 'it', 'angestellt', 'praktikant'] as const;
+export const RANKS = ['leitung', 'angestellt', 'praktikant'] as const;
 export type Rank = (typeof RANKS)[number];
 export const RANK_LABEL: Record<Rank, string> = {
-  ceo: 'CEO',
   leitung: 'Leitung',
-  stellv_leitung: 'Stellv. Leitung',
-  it: 'IT',
   angestellt: 'Angestellt',
   praktikant: 'Praktikant',
 };
 /** Default weekly salary per rank; management can change the rates (settings `salary.<rank>`). */
 export const DEFAULT_SALARY: Record<Rank, number> = {
-  ceo: 20_000,
   leitung: 10_000,
-  stellv_leitung: 8_500,
-  it: 7_000,
   angestellt: 5_000,
   praktikant: 2_500,
 };

@@ -22,9 +22,9 @@ test('fresh_start deletes old Spesen and payouts without sales, keeps settling p
   cpSync(join(process.cwd(), 'drizzle'), before, { recursive: true });
   const journalFile = join(before, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalFile, 'utf8'));
-  const last = journal.entries.at(-1);
-  assert.match(last.tag, /fresh_start$/, 'the last migration is the fresh start');
-  journal.entries = journal.entries.slice(0, -1);
+  const at = journal.entries.findIndex((e: { tag: string }) => /fresh_start$/.test(e.tag));
+  assert.ok(at >= 0, 'the fresh start migration exists');
+  journal.entries = journal.entries.slice(0, at);
   writeFileSync(journalFile, JSON.stringify(journal));
 
   const client = createClient({ url: `file:${join(temp, 'test.db')}` });

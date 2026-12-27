@@ -938,10 +938,7 @@ describe('weekly payout, ranks and rates', () => {
     new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const lastWeek = addDays(thisWeek, -7);
   const RATES = {
-    ceo: 20_000,
     leitung: 10_000,
-    stellv_leitung: 8_500,
-    it: 7_000,
     angestellt: 5_000,
     praktikant: 2_500,
   };
@@ -998,7 +995,7 @@ describe('weekly payout, ranks and rates', () => {
   });
 
   test('members: everyone employed, with the base from the rank, also without a sale', async () => {
-    assert.equal((await call(admin, 'PATCH', `/api/users/${williId}`, { rank: 'it' })).status, 204);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${williId}`, { rank: 'praktikant' })).status, 204);
     const res = await get(admin);
     assert.equal(res.status, 200);
     assert.deepEqual(res.body.rates, RATES);
@@ -1013,7 +1010,7 @@ describe('weekly payout, ranks and rates', () => {
       base: 10_000,
       provision: 0,
     });
-    assert.equal((await memberOf(williId)).base, 14_000, 'IT: 7 000 for each of 2 KW');
+    assert.equal((await memberOf(williId)).base, 5_000, 'Praktikant: 2 500 for each of 2 KW');
     const leitung = res.body.members.find((m: any) => m.name === 'Leitung');
     assert.equal(leitung.rank, 'leitung');
     assert.equal(leitung.base, 10_000 * leitung.dueWeeks.length);
@@ -1064,7 +1061,7 @@ describe('weekly payout, ranks and rates', () => {
         (await members()).some((m) => m.userId === id),
         false,
       );
-      assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { rank: 'it' })).status, 400);
+      assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { rank: 'ceo' })).status, 400);
     } finally {
       await query('delete from users where email = ?', standIn);
     }
@@ -1100,15 +1097,15 @@ describe('weekly payout, ranks and rates', () => {
   });
 
   test('a payout with base lines for two KW stores both', async () => {
-    const res = await post(payoutBody(0, [base(williId, lastWeek, 7_000), base(williId, thisWeek, 7_000)]));
+    const res = await post(payoutBody(0, [base(williId, lastWeek, 2_500), base(williId, thisWeek, 2_500)]));
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.deepEqual((await memberOf(williId)).dueWeeks, [], 'nothing due; still listed, employed this KW');
     const [first] = (await get(admin)).body.history;
     assert.deepEqual(
       first.lines.map((l: any) => [l.kind, l.weekStart, l.amount]),
       [
-        ['base', lastWeek, 7_000],
-        ['base', thisWeek, 7_000],
+        ['base', lastWeek, 2_500],
+        ['base', thisWeek, 2_500],
       ],
     );
     assert.equal(first.weekStart, thisWeek);
@@ -1357,7 +1354,7 @@ describe('weekly payout, ranks and rates', () => {
 
   test('a member cannot change their own rank; management changes others, with a log line', async () => {
     const me = (await call(admin, 'GET', '/api/auth/me')).body.id;
-    const own = await call(admin, 'PATCH', `/api/users/${me}`, { rank: 'ceo' });
+    const own = await call(admin, 'PATCH', `/api/users/${me}`, { rank: 'praktikant' });
     assert.equal(own.status, 400);
     assert.equal(own.body.message, 'Du kannst deinen eigenen Rang nicht ändern.');
     assert.equal(
@@ -1365,8 +1362,10 @@ describe('weekly payout, ranks and rates', () => {
       204,
       'unchanged is fine',
     );
-    assert.equal((await call(anna, 'PATCH', `/api/users/${benId}`, { rank: 'ceo' })).status, 403);
+    assert.equal((await call(anna, 'PATCH', `/api/users/${benId}`, { rank: 'praktikant' })).status, 403);
     assert.equal((await call(admin, 'PATCH', `/api/users/${benId}`, { rank: 'boss' })).status, 400);
+    for (const removed of ['ceo', 'stellv_leitung', 'it'])
+      assert.equal((await call(admin, 'PATCH', `/api/users/${benId}`, { rank: removed })).status, 400);
     assert.equal((await call(admin, 'PATCH', `/api/users/${benId}`, { rank: 'praktikant' })).status, 204);
     const ben = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === benId);
     assert.equal(ben.rank, 'praktikant');

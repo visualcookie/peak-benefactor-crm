@@ -43,6 +43,13 @@
       "when": 1798402814659,
       "tag": "0005_fresh_start",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798405968730,
+      "tag": "0006_three_ranks",
+      "breakpoints": true
     }
   ]
 }
