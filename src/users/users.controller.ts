@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import type { SessionUser } from '../auth/session-user.js';
 import { CurrentUser } from '@nestjs/authentication';
@@ -17,6 +18,11 @@ class UserDto {
 class UserChangesDto {
   @ValidateIf(given) @IsBoolean() active?: boolean;
   @ValidateIf(given) @IsString() @MaxLength(200) name?: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @ValidateIf(given)
+  @IsEmail()
+  @MaxLength(200)
+  email?: string;
   @ValidateIf(given) @IsIn(['sales', 'management']) role?: Role;
   @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
   @ValidateIf(given) @IsString() @MaxLength(30) iban?: string;

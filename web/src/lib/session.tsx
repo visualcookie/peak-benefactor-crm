@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, SESSION_EXPIRED, type User } from './api.ts';
+import { ApiError, api, SESSION_EXPIRED, type User } from './api.ts';
 
 interface SessionState {
   /** undefined while loading, null when signed out. */
@@ -15,11 +15,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const load = useCallback(() => api<User>('auth/me').then(setUser, () => setUser(null)), []);
 
   useEffect(() => {
-    load();
+    // A 401 means signed out. Any other failure (the API still starting, e.g. under `npm run dev` the web is up before
+    // the API): show sign-in, but ask again every 2 s for a minute, so a 503 install_required still opens the wizard.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const attempt = (left: number) =>
+      api<User>('auth/me').then(
+        (u) => !stopped && setUser(u),
+        (e: unknown) => {
+          if (stopped) return;
+          setUser(null);
+          // An ApiError below 500, or install_required (api() opens the wizard), is a real answer: no retry.
+          const answered = e instanceof ApiError && (e.status < 500 || e.code !== undefined);
+          if (!answered && left > 0) timer = setTimeout(() => attempt(left - 1), 2000);
+        },
+      );
+    attempt(30);
     const expired = () => setUser(null);
     window.addEventListener(SESSION_EXPIRED, expired);
-    return () => window.removeEventListener(SESSION_EXPIRED, expired);
-  }, [load]);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener(SESSION_EXPIRED, expired);
+    };
+  }, []);
 
   const logout = useCallback(async () => {
     // Only drop the user once the server has ended the session and cleared the cookie; an error

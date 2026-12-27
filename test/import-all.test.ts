@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { after, test } from 'node:test';
 import { resolveTarget } from '../dist/import/import-all.js';
-import { berlinDay } from '../dist/domain/rules.js';
+import { files, writeSheet } from './fixtures/sheet.ts';
 
 const run = promisify(execFile);
 const dir = mkdtempSync(join(tmpdir(), 'benefactor-import-all-'));
@@ -20,45 +20,13 @@ after(() => {
   } catch {}
 });
 
-const today = berlinDay().split('-').reverse().join('.');
-const files: Record<string, string[]> = {
-  'gesamtsortiment-2.0.csv': [
-    'GESAMTSORTIMENT 2.0',
-    'Bild,Fahrzeug,Hersteller,Klasse,Kategorie,Sitze,Kofferraum,Status,EK,Marge %,VK Woche,VK Katalog,VK Gewerbe,Woche,Aussteller,Sonder-VK,Tuning,Kundentyp',
-    ',Panto,Benefactor,Kompaktwagen,Kernmodell,2,50 kg,,6.000$,30,,,,TRUE,TRUE,,,',
-    ',Dubsta,Benefactor,SUV,Kernmodell,4,,,50.000$,20,,,,FALSE,FALSE,,,',
-  ],
-  'autoboerse.csv': ['Fahrzeug,Hersteller,Spawnname,EK', 'Rhapsody,Declasse,rhapsody,10000'],
-  'stammdaten.csv': ['Personalliste Aktuell + Ehemalige,Rang,Letzter Tag', 'Brian,Leitung,', 'Gerd,Ceo,24.12.2026'],
-  'kunden.csv': ['Name,Telefonnummer,Anzahl gekaufte Fahrzeuge', 'Klaus Tahler,015-111,1', 'Derek Ofsmaw,,1'],
-  'wochensortiment-2.0.csv': [
-    'Wochensortiment,,,,,,,,,',
-    'Fahrzeugname,Hersteller,Klasse,Sitze,Kofferraum,VK Preis,VK Gewerbe,Infos,Wochen-Kontingent,Noch bestellbar',
-    'Panto,Benefactor,Kompaktwagen,2,50,8000,—,Aussteller vor Ort,5,4',
-  ],
-  'lager-kapital.csv': ['Bild,Fahrzeugname,Hersteller,EK / Ausstellerpreis,Tuning', ',Panto,Benefactor,,Stufe1'],
-  'kundenkartei-gesamt.csv': [
-    'Kunde,Fahrzeug,Kennzeichen,Telefon,Datum,Status,Verkäufer,VK Preis,Sonder-EK,Sonder-EK Preis,Bemerkung,Buchhaltung,Zählt,Umsatz,Einkauf (EK),Woche ab,Monat ab',
-    `Jane Doe,Panto,XY1,,${today},Bezahlt,Brian,8000,FALSE,,,OFFEN,1,8000,,,`,
-    'Klaus Tahler,Dubsta,AB1,,01.11.2026,Ausgeliefert,Gerd,60000,FALSE,,,ERFOLGT,1,60000,50000,,',
-    'Derek Ofsmaw,Washington,,,,Ausgeliefert,,,FALSE,,Eigenbedarf,ERFOLGT,1,,,,',
-    `Cat Alog,Dubsta,CA1,,${today},Bezahlt,Brian,60000,FALSE,,,OFFEN,1,60000,50000,,`,
-    `Show Room,Dubsta,SR1,,${today},Bezahlt,Brian,60000,FALSE,,Aussteller,OFFEN,1,60000,50000,,`,
-  ],
-  'merkliste.csv': [
-    'Aktion,Datum,Kunde,Telefon,Wunschauto 1,Wunschauto 2,Wunschauto 3,Budget,Verkäufer,Status,Rückruf am,Notiz',
-    ',01.12.2026,Klaus Tahler,,Panto,,,,Brian,Offen,,',
-  ],
-  'komplett.csv': ['Fahrzeugname,Hersteller,Spawnname', 'Washington,Albany,washington'],
-  'bestellungen.csv': ['Kunde,Fahrzeug,Kennzeichen', 'Klaus Tahler,dubsta,AB1', 'Old Man,Panto,', ',,'],
-};
-for (const [name, lines] of Object.entries(files)) writeFileSync(join(folder, name), lines.join('\n'));
+writeSheet(folder);
 
 async function importAll(args: string[], env: Record<string, string | undefined> = {}, cwd = process.cwd()) {
   try {
     const { stdout } = await run(process.execPath, [resolve('dist/import/import-all.js'), ...args], {
       cwd,
-      env: { ...process.env, ADMIN_EMAIL: 'chef@example.com', ADMIN_NAME: 'Chef', DATABASE_URL: undefined, ...env },
+      env: { ...process.env, DATABASE_URL: undefined, ...env },
     });
     return { code: 0, out: stdout };
   } catch (e: any) {
@@ -105,8 +73,11 @@ test('imports everything into the target database', async () => {
   assert.equal(ehemalige.email, 'ehemalige@benefactor.invalid');
   assert.equal(ehemalige.role, 'sales');
   assert.equal(ehemalige.active, 0);
-  const [admin] = await query(`select * from users where email = 'chef@example.com'`);
-  assert.equal(admin.role, 'management');
+  const [managers] = await query(`select count(*) n from users where role = 'management'`);
+  assert.equal(managers.n, 2, 'only Brian and Gerd, no extra admin account');
+  const [brian] = await query(`select id from users where name = 'Brian'`);
+  const [installed] = await query(`select value from settings where key = 'installDone'`);
+  assert.equal(installed.value, 1, 'the probe database is installed, so start:probe skips the wizard');
 
   const sales = await query(`select s.*, u.name account, u.active account_active, c.name car_name, c.removed_at, c.maker
     from sales s join users u on u.id = s.seller_id join cars c on c.id = s.car_id order by s.id`);
@@ -143,7 +114,7 @@ test('imports everything into the target database', async () => {
 
   const [payout] = await query('select * from payouts');
   assert.equal(payout.pool, 0);
-  assert.equal(payout.created_by, admin.id);
+  assert.equal(payout.created_by, brian.id);
 
   const [unit] = await query('select u.*, c.name from showroom_units u join cars c on c.id = u.car_id');
   assert.equal(unit.name, 'Panto');
@@ -207,7 +178,7 @@ test("import puts the row's budget on Börse cars and status/callback on every c
   const wishFolder = join(dir, 'csv-wishes');
   mkdirSync(wishFolder);
   const wishDb = join(dir, 'wishes.db');
-  for (const [name, lines] of Object.entries(files)) writeFileSync(join(wishFolder, name), lines.join('\n'));
+  writeSheet(wishFolder);
   writeFileSync(
     join(wishFolder, 'merkliste.csv'),
     [
@@ -240,7 +211,7 @@ test('a car the client bought after wishing for it leaves the Merkliste, and the
   const wishFolder = join(dir, 'csv-fulfil');
   mkdirSync(wishFolder);
   const wishDb = join(dir, 'fulfil.db');
-  for (const [name, lines] of Object.entries(files)) writeFileSync(join(wishFolder, name), lines.join('\n'));
+  writeSheet(wishFolder);
   writeFileSync(
     join(wishFolder, 'merkliste.csv'),
     [

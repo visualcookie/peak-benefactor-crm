@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createClient } from '@libsql/client';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import { seedInstalled } from './seed.ts';
 
 const APP_URL = 'http://localhost:5173';
 const ADMIN = 'leitung@example.test';
@@ -149,14 +150,13 @@ before(async () => {
   Object.assign(process.env, {
     APP_URL,
     DATABASE_URL: `file:${join(dir, 'test.db').replaceAll('\\', '/')}`,
-    ADMIN_EMAIL: ADMIN,
-    ADMIN_NAME: 'Leitung',
     SMTP_HOST: '',
     NODE_ENV: 'test',
     IMAGES_DIR: join(dir, 'images'),
     TRUST_PROXY: '1',
     MAIL_DAILY_LIMIT: '100000',
   });
+  await seedInstalled(process.env.DATABASE_URL!, { email: ADMIN, name: 'Leitung' });
   await import('reflect-metadata');
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../dist/app.module.js');
@@ -3152,6 +3152,73 @@ describe('team profiles', () => {
     assert.equal(res.status, 400);
     assert.equal(res.body.message, 'Dieses Konto kann nicht bearbeitet werden.');
     assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+  });
+
+  test('management changes an e-mail address', async () => {
+    await call(admin, 'POST', '/api/users', { email: 'oldmail@example.test', name: 'Oldmail', role: 'sales' });
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'oldmail@example.test').id;
+    const pending = await requestLink('oldmail@example.test');
+    const res = await call(admin, 'PATCH', `/api/users/${id}`, { email: ' Neu@Example.test ' });
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+    const row = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === id);
+    assert.equal(row.email, 'neu@example.test');
+    // A link requested before the change no longer signs in.
+    assert.equal((await consume(pending.browser, pending.token)).status, 401);
+    // Same answer for the old address, but no mail; the new address gets a link.
+    const sent = loginMails('oldmail@example.test').length;
+    assert.equal((await call(null, 'POST', '/api/auth/magic-link', { email: 'oldmail@example.test' })).status, 202);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(loginMails('oldmail@example.test').length, sent);
+    await requestLink('neu@example.test');
+    const meId = (await call(admin, 'GET', '/api/auth/me')).body.id;
+    const timeline = (await call(admin, 'GET', `/api/users/${meId}/activities`)).body;
+    assert.equal(timeline[0].kind, 'user.update');
+    assert.match(timeline[0].text, /E-Mail geändert/);
+    assert.doesNotMatch(timeline[0].text, /neu@example/i);
+    // Unchanged: no second log line.
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { email: 'NEU@example.test' })).status, 204);
+    assert.equal((await call(admin, 'GET', `/api/users/${meId}/activities`)).body[0].id, timeline[0].id);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { email: 'no-address' })).status, 400);
+  });
+
+  test('an address in use is refused', async () => {
+    await call(admin, 'POST', '/api/users', { email: 'taken1@example.test', name: 'Taken1', role: 'sales' });
+    await call(admin, 'POST', '/api/users', { email: 'taken2@example.test', name: 'Taken2', role: 'sales' });
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'taken2@example.test').id;
+    const res = await call(admin, 'PATCH', `/api/users/${id}`, { email: 'Taken1@example.test' });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.message, 'Diese E-Mail-Adresse hat schon ein anderes Konto.');
+  });
+
+  test('the stand-in domain is refused as a new address', async () => {
+    await call(admin, 'POST', '/api/users', { email: 'standin1@example.test', name: 'Standin1', role: 'sales' });
+    const id = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === 'standin1@example.test').id;
+    const res = await call(admin, 'PATCH', `/api/users/${id}`, { email: 'Ehemalige9@Benefactor.invalid' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Diese E-Mail-Adresse ist nicht erlaubt.');
+    const row = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === id);
+    assert.equal(row.email, 'standin1@example.test');
+  });
+
+  test('a salesman cannot change addresses', async () => {
+    assert.equal((await call(anna, 'PATCH', `/api/users/${annaId}`, { email: 'anna-new@example.test' })).status, 403);
+    assert.equal((await call(anna, 'PATCH', '/api/profile', { email: 'anna-new@example.test' })).status, 204);
+    const row = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === annaId);
+    assert.notEqual(row.email, 'anna-new@example.test');
+  });
+
+  test('the stand-in account refuses an address', async () => {
+    await call(admin, 'POST', '/api/users', {
+      email: 'former3@benefactor.invalid',
+      name: 'Ehemalige 3',
+      role: 'sales',
+    });
+    const id = (await call(admin, 'GET', '/api/users')).body.find(
+      (u: any) => u.email === 'former3@benefactor.invalid',
+    ).id;
+    const res = await call(admin, 'PATCH', `/api/users/${id}`, { email: 'real@example.test' });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Dieses Konto kann nicht bearbeitet werden.');
   });
 
   test('profile access', async () => {

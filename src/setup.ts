@@ -8,6 +8,8 @@ import { migrate } from 'drizzle-orm/libsql/migrator';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { Database } from './db/database.js';
 import { carImagesDir } from './images/storage.js';
+import { installGate } from './install/install-gate.js';
+import { InstallState } from './install/install-state.service.js';
 
 const IMAGE_TYPES = ['image/webp', 'image/jpeg', 'image/png'];
 
@@ -22,6 +24,8 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
   // middleware below. Allowed: the app's own address (npm start serves the web app on the API's port) and APP_URL
   // (the Vite dev server, which proxies /api). The session cookie follows the same rule (session.trustedOrigins).
   app.enableCsrfProtection({ trustedOrigins: [origin] });
+  // Until the install wizard has run, every API route but /api/install* and /api/health answers 503.
+  app.use('/api', installGate(app.get(InstallState)));
   const db = app.get<Database & { $client: Client }>(getDrizzleToken());
   // WAL: readers don't wait for a writer, and a writer in another process blocks only other writers. The mode is
   // stored in the database file, so this only changes something the first time. Recent writes may sit in the -wal
@@ -46,6 +50,29 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
     (err: { type?: string } | undefined, _req: Request, res: Response, next: NextFunction) => {
       if (err?.type === 'entity.too.large') {
         res.status(413).json({ message: 'Datei ist zu groß (max. 8 MB).', statusCode: 413 });
+      } else next(err);
+    },
+  );
+
+  // The wizard's CSV upload: raw body like the picture upload. Before reading up to 16 MB, the same checks as
+  // InstallCodeGuard (which stays on the route): gone once set up, else only with the code.
+  const installState = app.get(InstallState);
+  app.use(
+    '/api/install/files',
+    (req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'PUT') return next();
+      const header = req.headers['x-install-code'];
+      if (installState.done) res.status(404).json({ message: 'Not Found', statusCode: 404 });
+      else if (!installState.matches(typeof header === 'string' ? header : undefined)) {
+        res
+          .status(403)
+          .json({ message: 'Der Einrichtungscode stimmt nicht.', code: 'install_code_invalid', statusCode: 403 });
+      } else next();
+    },
+    express.raw({ type: 'text/csv', limit: '16mb' }),
+    (err: { type?: string } | undefined, _req: Request, res: Response, next: NextFunction) => {
+      if (err?.type === 'entity.too.large') {
+        res.status(413).json({ message: 'Datei ist zu groß (max. 16 MB).', statusCode: 413 });
       } else next(err);
     },
   );

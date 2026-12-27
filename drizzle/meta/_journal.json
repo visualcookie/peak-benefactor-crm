@@ -211,6 +211,13 @@
       "when": 1798322546468,
       "tag": "0029_sales_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798325382213,
+      "tag": "0030_install_done",
+      "breakpoints": true
     }
   ]
 }
