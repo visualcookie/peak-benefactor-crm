@@ -183,6 +183,10 @@ export class PayoutsService {
         throw new BadRequestException('Mitarbeiter nicht gefunden.');
       }
       const baseLines = lines.filter((l) => l.kind === 'base');
+      // A payout never pays a KW after its own (a stale form must not pay a newer week).
+      if (baseLines.some((l) => l.weekStart > week)) {
+        throw new BadRequestException('Grundgehalt für eine Woche nach der Auszahlungswoche ist nicht möglich.');
+      }
       for (const l of baseLines) {
         const person = people.find((p) => p.id === l.userId)!;
         // The same rule as the weeks due: employed on any day of the KW.

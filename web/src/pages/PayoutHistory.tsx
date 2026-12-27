@@ -17,8 +17,8 @@ export function PayoutHistory({ history }: { history: NonNullable<ProvisionData[
       ) : (
         <ul className={`${panel} divide-y divide-white/[0.06]`}>
           {history.map((p) => {
-            const perMember = new Map<string, typeof p.lines>();
-            for (const l of p.lines) perMember.set(l.name, [...(perMember.get(l.name) ?? []), l]);
+            const perMember = new Map<number, typeof p.lines>();
+            for (const l of p.lines) perMember.set(l.userId, [...(perMember.get(l.userId) ?? []), l]);
             return (
               <li key={p.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3 text-sm">
                 <span className="w-24 tabular-nums text-white/60">{date(p.createdAt)}</span>
@@ -27,9 +27,9 @@ export function PayoutHistory({ history }: { history: NonNullable<ProvisionData[
                   Topf <span className="tabular-nums text-gold">{money(p.pool)}</span>
                 </span>
                 <span className="min-w-0 flex-1 text-white/70">
-                  {[...perMember].map(([name, lines]) => (
-                    <span key={name} className="mr-4 inline-block">
-                      {name}:{' '}
+                  {[...perMember].map(([userId, lines]) => (
+                    <span key={userId} className="mr-4 inline-block">
+                      {lines[0]?.name}:{' '}
                       {lines
                         .map((l) => {
                           const kw = l.kind === 'base' && l.weekStart !== p.weekStart ? ` ${kwLabel(l.weekStart)}` : '';

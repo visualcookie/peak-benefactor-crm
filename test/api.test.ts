@@ -984,6 +984,17 @@ describe('weekly payout, ranks and rates', () => {
     await call(admin, 'PUT', `/api/weekly/${poolCarId}`, { quota: 10 });
   });
 
+  test('a base line for a KW after the payout KW is refused', async () => {
+    const res = await post({
+      weekStart: lastWeek,
+      payPool: false,
+      pool: 0,
+      lines: [base(wandaId, thisWeek, 5_000)],
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /nach der Auszahlungswoche/);
+  });
+
   test('members: everyone employed, with the base from the rank, also without a sale', async () => {
     assert.equal((await call(admin, 'PATCH', `/api/users/${williId}`, { rank: 'it' })).status, 204);
     const res = await get(admin);

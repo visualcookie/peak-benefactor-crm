@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { weekStart } from '../../../src/domain/rules.ts';
 import type { Provision as ProvisionData, Settings } from '../lib/api.ts';
@@ -21,10 +21,8 @@ export function Accounting() {
   const current = weekStart();
   const [week, setWeek] = useState(current);
   const [ratesOpen, setRatesOpen] = useState(false);
-  const { data, error, isLoading } = useQuery({
-    ...apiQuery<ProvisionData>(`provision?week=${week}`),
-    placeholderData: keepPreviousData,
-  });
+  // No placeholder data: after a KW switch the old week's amounts must not stay on screen (and payable).
+  const { data, error, isLoading } = useQuery(apiQuery<ProvisionData>(`provision?week=${week}`));
   const { data: settings } = useQuery(apiQuery<Settings>('settings'));
 
   return (
