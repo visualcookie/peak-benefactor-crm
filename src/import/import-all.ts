@@ -209,7 +209,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   }
   const [former] = await db
     .insert(users)
-    .values({ ...FORMER, role: 'sales', active: false })
+    .values({ ...FORMER, role: 'sales', rank: rankForRole('sales'), active: false })
     .returning();
 
   // 4. Clients from the Kunden tab.

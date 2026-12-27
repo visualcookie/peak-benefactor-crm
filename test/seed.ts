@@ -10,7 +10,7 @@ export async function seedInstalled(dbUrl: string, admin: { email: string; name:
   try {
     await migrate(drizzle(client), { migrationsFolder: join(process.cwd(), 'drizzle') });
     await client.execute({
-      sql: "INSERT INTO users (email, name, role) VALUES (?, ?, 'management')",
+      sql: "INSERT INTO users (email, name, role, rank) VALUES (?, ?, 'management', 'leitung')",
       args: [admin.email.toLowerCase(), admin.name],
     });
     await client.execute("INSERT INTO settings (key, value) VALUES ('installDone', 1) ON CONFLICT DO NOTHING");
