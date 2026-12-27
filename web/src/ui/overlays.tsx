@@ -118,6 +118,7 @@ const toastManager = Toast.createToastManager();
 export const toast = {
   success: (title: string) => toastManager.add({ title, type: 'success', timeout: 3500 }),
   error: (title: string) => toastManager.add({ title, type: 'error', timeout: 7000 }),
+  warning: (title: string) => toastManager.add({ title, type: 'warning', timeout: 7000 }),
 };
 
 function ToastList() {
@@ -129,7 +130,7 @@ function ToastList() {
       className="flex items-start gap-3 rounded-[4px] border border-white/12 bg-panel px-4 py-3 shadow-xl shadow-black/50 transition data-[starting-style]:translate-y-2 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0"
     >
       <Icon
-        icon={t.type === 'error' ? ErrorIcon : SuccessIcon}
+        icon={t.type === 'error' || t.type === 'warning' ? ErrorIcon : SuccessIcon}
         size={18}
         className={t.type === 'error' ? 'text-red-300' : 'text-gold'}
       />

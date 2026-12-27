@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
+import { RANK_LABEL } from '../../../src/domain/rules.ts';
 import { api, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { deleteQuestion } from '../lib/profile.ts';
@@ -114,6 +115,7 @@ export function Team() {
                   </p>
                   {management && u.email && <p className="truncate text-xs text-white/45">{u.email}</p>}
                 </div>
+                {u.rank && <span className="w-28 text-sm text-white/60">{RANK_LABEL[u.rank]}</span>}
                 {u.phone ? (
                   <a
                     href={`tel:${u.phone}`}

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
+import { ACTIVITY_AREAS, type ActivityArea, RANK_LABEL, RANKS, type Rank } from '../../../src/domain/rules.ts';
 import {
   type Activity,
   ApiError,
@@ -9,9 +9,11 @@ import {
   type Figures,
   type ProfileApproval,
   type Profile as ProfileData,
+  type ProfilePayout,
   type Role,
 } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
+import { kwLabel } from '../lib/expenses.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { AREA_LABEL, activityTime, deleteQuestion } from '../lib/profile.ts';
 import { apiQuery, queryClient, refresh } from '../lib/query.ts';
@@ -24,12 +26,14 @@ import { CheckIcon, DeleteIcon, IbanIcon, LockIcon, PhoneIcon, UnlockIcon } from
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel, table, td, th } from '../ui/styles.ts';
 import { NotFound } from './NotFound.tsx';
+import { PAYOUT_KIND } from './PayoutHistory.tsx';
 
 const PAGE_SIZE = 50;
 const ROLE_OPTIONS: { value: Role; label: string }[] = [
   { value: 'sales', label: ROLE.sales },
   { value: 'management', label: ROLE.management },
 ];
+const RANK_OPTIONS = RANKS.map((r) => ({ value: r, label: RANK_LABEL[r] }));
 const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
 
 /** "Mein Profil" (/profil) and a member's profile (/team/:id): contact, figures and timeline. */
@@ -74,7 +78,7 @@ export function Profile() {
           <h2 className="mb-4 font-display text-2xl">Angaben</h2>
           {/* Keyed on the saved values, so the form starts over after a reload. */}
           <Details
-            key={`${user.name}|${user.email}|${user.role}|${user.phone}|${user.iban}|${user.active}`}
+            key={`${user.name}|${user.email}|${user.role}|${user.phone}|${user.iban}|${user.active}|${user.rank}|${user.employedFrom}|${user.employedUntil}`}
             data={data}
             mode={management && !isStandIn(user.email) ? 'management' : own ? 'own' : 'read'}
             own={own}
@@ -85,6 +89,8 @@ export function Profile() {
           <FigureTable week={data.figures.week} total={data.figures.total} pickups={management} />
         </section>
       </div>
+
+      {(own || management) && <Payouts payouts={data.payouts} />}
 
       <Approvals approvals={data.approvals} />
 
@@ -103,6 +109,9 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [role, setRole] = useState<Role>(user.role);
+  const [rank, setRank] = useState<Rank>(user.rank ?? 'angestellt');
+  const [employedFrom, setEmployedFrom] = useState(user.employedFrom ?? '');
+  const [employedUntil, setEmployedUntil] = useState(user.employedUntil ?? '');
   const [phone, setPhone] = useState(user.phone);
   const [iban, setIban] = useState(user.iban);
   const [ibanError, setIbanError] = useState('');
@@ -128,7 +137,13 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   const changed =
     phone !== user.phone ||
     iban !== user.iban ||
-    (mode === 'management' && (name.trim() !== user.name || email.trim() !== user.email || role !== user.role));
+    (mode === 'management' &&
+      (name.trim() !== user.name ||
+        email.trim() !== user.email ||
+        role !== user.role ||
+        rank !== user.rank ||
+        employedFrom !== (user.employedFrom ?? '') ||
+        employedUntil !== (user.employedUntil ?? '')));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -142,7 +157,9 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
           email: email.trim(),
           phone,
           iban,
-          ...(own ? {} : { role }),
+          ...(own ? {} : { role, rank }),
+          employedFrom: employedFrom || null,
+          employedUntil: employedUntil || null,
         });
       } else {
         await api('profile', 'PATCH', { phone, iban });
@@ -221,6 +238,32 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
           className="sm:col-span-2"
         />
       )}
+      {mode === 'management' && (
+        <>
+          <Select
+            label="Rang"
+            value={rank}
+            onValueChange={setRank}
+            options={RANK_OPTIONS}
+            disabled={own}
+            hint={own ? 'Der eigene Rang kann nicht geändert werden.' : 'Bestimmt das wöchentliche Grundgehalt.'}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <TextField
+              label="Eingestellt am"
+              type="date"
+              value={employedFrom}
+              onChange={(e) => setEmployedFrom(e.target.value)}
+            />
+            <TextField
+              label="Ausgeschieden am"
+              type="date"
+              value={employedUntil}
+              onChange={(e) => setEmployedUntil(e.target.value)}
+            />
+          </div>
+        </>
+      )}
       {mode !== 'management' && own && (
         <TextField label="E-Mail" value={user.email} readOnly disabled className="sm:col-span-2" />
       )}
@@ -266,6 +309,42 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The member's payout lines (Grundgehalt, Provision, Bonus), newest first. */
+function Payouts({ payouts }: { payouts: ProfilePayout[] }) {
+  return (
+    <section className={`${panel} mb-8`}>
+      <h2 className="px-4 pt-4 font-display text-2xl">Auszahlungen</h2>
+      {payouts.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-white/45">Noch nichts ausgezahlt.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className={table}>
+            <thead>
+              <tr>
+                <th className={th}>KW</th>
+                <th className={th}>Art</th>
+                <th className={`${th} text-right`}>Betrag</th>
+                <th className={th}>Notiz</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payouts.map((p, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a read-only list in a fixed order
+                <tr key={i}>
+                  <td className={td}>{kwLabel(p.weekStart)}</td>
+                  <td className={td}>{PAYOUT_KIND[p.kind]}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(p.amount)}</td>
+                  <td className={`${td} text-white/60`}>{p.note || '–'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
