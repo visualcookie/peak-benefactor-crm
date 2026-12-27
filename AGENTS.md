@@ -81,7 +81,7 @@ Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/
   Deleting a member sets `employed_until` if it is empty; locking does not stop the Grundgehalt.
 - Result per period (`src/domain/report.ts`): Umsatz − EK = Rohertrag; − Provision − Grundgehalt − Bonus − Spesen (not
   Abgelehnt) = Betriebsergebnis. Counted sales: status paid, ordered, port, dealer or delivered, approval none or approved
-  (not reserved, onHold, rejected, expired or deleted). A sale counts in the period of `paidAt`, else `createdAt`, and only once.
+  (not reserved, onHold, rejected, expired or deleted). A sale counts in the period of `paidAt`, else `createdAt`, and only once (Berlin time; KW = ISO week Monday to Sunday, 2026 has a KW 53; a period's Provision is rounded down to 100).
   Provision of a sale settled by a payout with Provision lines is that payout's share in proportion to Rohertrag; any other
   sale (open, or the import's "Altdaten" payout with pool 0) counts 25 % of its Rohertrag. Grundgehalt counts in its KW,
   Bonus in the KW of the payout, Spesen in their date. Monat is the calendar month (Bonus: the month of the KW's Thursday).
