@@ -5,7 +5,7 @@ import { money } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
-import { CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { CarThumbnail, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
 import { AddIcon, ExchangeIcon, SearchIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';
@@ -142,7 +142,7 @@ export function Boerse() {
               {shown.map((car) => (
                 <tr key={car.id} className={row}>
                   <td className={`${td} w-24`}>
-                    <CarImage car={car} className="h-12 w-20" />
+                    <CarThumbnail car={car} />
                   </td>
                   <td className={td}>
                     <div className="font-semibold text-white">{car.name}</div>

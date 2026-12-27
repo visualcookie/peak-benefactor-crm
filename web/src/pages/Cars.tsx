@@ -10,12 +10,12 @@ import { CARS_GROUPS, type CarsGroupSlug } from '../lib/navigation.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
-import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { Badge, CarThumbnail, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { AddIcon, CarIcon, DeleteIcon, SearchIcon, ShowroomIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
-import { row, table, td, th } from '../ui/styles.ts';
+import { panel, row, table, td, th } from '../ui/styles.ts';
 import { GroupBadge } from './CarCard.tsx';
 import { MarkupDialog } from './MarkupDialog.tsx';
 import { AnkaufTag, unitPriceRange, unitPriceText } from './UnitParts.tsx';
@@ -166,15 +166,15 @@ export function Cars() {
       ) : !shown.length ? (
         <Empty text="Keine Treffer." icon={SearchIcon} />
       ) : (
-        <div className="overflow-x-auto">
+        <section className={`${panel} overflow-x-auto`}>
           <table className={table}>
             <thead>
               <tr>
-                {/* Less important columns give way on smaller screens; money never wraps. */}
-                <th className={`${th} hidden sm:table-cell`}>
+                {/* Less important columns give way on smaller screens; money and the picture never shrink. */}
+                <th className={th}>
                   <span className="sr-only">Bild</span>
                 </th>
-                <th className={th}>Fahrzeug</th>
+                <th className={th}>Modell</th>
                 <th className={`${th} hidden xl:table-cell`}>Klasse</th>
                 <th className={`${th} hidden md:table-cell`}>Gruppe</th>
                 <th className={`${th} ${nowrap} text-right`}>EK</th>
@@ -196,11 +196,10 @@ export function Cars() {
                   className={management ? `${row} cursor-pointer` : row}
                   onClick={management ? () => open(car) : undefined}
                 >
-                  <td className={`${td} hidden w-24 sm:table-cell`}>
+                  <td className={`${td} w-24`}>
                     <CarThumb car={car} />
                   </td>
                   <td className={`${td} min-w-[10rem]`}>
-                    <div className="text-[11px] uppercase tracking-[0.1em] text-white/45">{car.maker}</div>
                     {management ? (
                       <a
                         href={`/fahrzeuge/${car.id}`}
@@ -209,25 +208,28 @@ export function Cars() {
                           e.stopPropagation();
                           open(car);
                         }}
-                        className="font-medium text-white hover:text-gold focus-visible:text-gold"
+                        className="font-semibold text-white hover:text-gold focus-visible:text-gold"
                       >
                         {car.name}
                       </a>
                     ) : (
-                      <span className="font-medium text-white">{car.name}</span>
+                      <div className="font-semibold text-white">{car.name}</div>
                     )}
-                    {(car.inWeek || car.units.length > 0) && (
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {car.inWeek && <Badge tone="gold">Woche</Badge>}
-                        {car.units.length > 0 && (
-                          <Badge tone="green">
-                            <Icon icon={ShowroomIcon} size={12} />
-                            Aussteller ×{car.units.length}
-                          </Badge>
-                        )}
-                        {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
-                      </div>
-                    )}
+                    <div className="text-xs text-white/50">{car.maker}</div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {/* The Gruppe column is hidden on small screens: the group shows here instead. */}
+                      <span className="md:hidden">
+                        <GroupBadge car={car} />
+                      </span>
+                      {car.inWeek && <Badge tone="gold">Woche</Badge>}
+                      {car.units.length > 0 && (
+                        <Badge tone="green">
+                          <Icon icon={ShowroomIcon} size={12} />
+                          Aussteller ×{car.units.length}
+                        </Badge>
+                      )}
+                      {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
+                    </div>
                   </td>
                   <td className={`${td} hidden text-white/70 xl:table-cell`}>{car.klass}</td>
                   <td className={`${td} hidden whitespace-nowrap md:table-cell`}>
@@ -286,7 +288,7 @@ export function Cars() {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
 
       <PicturePreview />
@@ -309,7 +311,7 @@ function UnitPrices({ car }: { car: CatalogCar }) {
 
 /** The small picture; hovering or focusing it shows the large one. Cars without a picture get no preview. */
 function CarThumb({ car }: { car: CatalogCar }) {
-  const thumb = <CarImage car={car} className="w-20 rounded-[3px]" />;
+  const thumb = <CarThumbnail car={car} />;
   if (!car.imageUrl) return thumb;
   return (
     <PreviewCard.Trigger

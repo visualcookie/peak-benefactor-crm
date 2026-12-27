@@ -177,6 +177,18 @@ export function Checkbox({
   );
 }
 
+/**
+ * The picture in a table row: always 80 × 45 px. A width in percent (CarImage's w-full) would let the table squeeze
+ * it away on a narrow window; the fixed box keeps it.
+ */
+export function CarThumbnail({ car }: { car: { imageUrl: string | null; name: string; maker: string } }) {
+  return (
+    <div className="w-20 shrink-0 overflow-hidden rounded-[3px]">
+      <CarImage car={car} />
+    </div>
+  );
+}
+
 /** Next to the name of a member management deleted (their sales stay). */
 export function DeletedBadge() {
   return (
