@@ -1,6 +1,6 @@
 // Reads a CSV export of the sheet tab "Kundenkartei Gesamt" or "Kundenkartei Archiv" (the sales).
 // Columns are found by header name, so title rows above the header and the formula columns do not matter.
-import { fixPhone, isTrue, parseCsv, parseDay, parseMoney, type Problem } from './cars-sheet.js';
+import { fixPhone, isTrue, type Problem, parseCsv, parseDay, parseMoney } from './cars-sheet.js';
 
 export type SaleStatus = 'paid' | 'ordered' | 'delivered';
 

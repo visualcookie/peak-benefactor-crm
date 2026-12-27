@@ -1,6 +1,7 @@
 // Readers for the week ("Wochensortiment 2.0") and the showroom units ("Lager Kapital").
-import { parseCsv, parseMoney, parseTuning, type Problem } from './cars-sheet.js';
+
 import type { Tuning } from '../domain/rules.js';
+import { type Problem, parseCsv, parseMoney, parseTuning } from './cars-sheet.js';
 
 export interface WeekRow {
   line: number; // line in the CSV file, for messages

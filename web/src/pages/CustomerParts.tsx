@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { api, type CustomerDetail as Detail } from '../lib/api.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty } from '../ui/display.tsx';

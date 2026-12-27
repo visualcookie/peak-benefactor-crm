@@ -1,9 +1,9 @@
 // Pure Merkliste helpers. No browser globals: test/wishes-web.test.ts runs them in Node.
 import {
   berlinDay,
-  SMS_NO_ANSWER,
   type ContactChannel,
   type ContactOutcome,
+  SMS_NO_ANSWER,
   type WishStatus,
 } from '../../../src/domain/rules.ts';
 import type { Wish, WishCar, WishContact, WishList } from './api.ts';

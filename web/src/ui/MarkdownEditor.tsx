@@ -1,5 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { editorViewCtx } from '@milkdown/kit/core';
+import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
 import { createDocumentEditor } from '../lib/documentEditor.ts';
 import './markdownEditor.css';
 

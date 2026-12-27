@@ -1,7 +1,7 @@
 import '@fontsource-variable/cormorant-garamond';
 import '@fontsource-variable/manrope';
 import './styles.css';
-import { lazy, StrictMode, type ComponentType } from 'react';
+import { type ComponentType, lazy, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { AppLayout, RequireManagement } from './layout/AppLayout.tsx';

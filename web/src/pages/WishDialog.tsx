@@ -1,8 +1,8 @@
 import { Combobox } from '@base-ui/react/combobox';
-import { useMemo, useState, type FormEvent } from 'react';
+import { type FormEvent, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { WISH_STATUSES } from '../../../src/domain/rules.ts';
-import { api, useApi, type CatalogCar, type Category, type Customer, type Wish, type WishStatus } from '../lib/api.ts';
+import { api, type CatalogCar, type Category, type Customer, useApi, type Wish, type WishStatus } from '../lib/api.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { carPatches, contactText, OUTCOME_LABEL, STATUS_LABEL } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';

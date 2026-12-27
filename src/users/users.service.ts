@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { Mailer } from '@nestjs/mail';
-import { and, desc, eq, gte, lt, ne, notInArray, sql, SQL, sum } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, ne, notInArray, SQL, sql, sum } from 'drizzle-orm';
 import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
 import { Database } from '../db/database.js';
@@ -16,15 +16,15 @@ import {
   activities,
   documentApprovals,
   documents,
-  payouts,
   payoutShares,
+  payouts,
   sales,
   sessions,
   users,
   wishContacts,
   wishes,
 } from '../db/schema.js';
-import { ACTIVITY_AREAS, formatPhone, normalizeIban, weekStart, type ActivityArea } from '../domain/rules.js';
+import { ACTIVITY_AREAS, type ActivityArea, formatPhone, normalizeIban, weekStart } from '../domain/rules.js';
 import { MailQuota } from '../mail/mail-quota.js';
 import { InviteMail } from './invite.mail.js';
 

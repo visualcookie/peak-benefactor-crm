@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   catalogPrice,
@@ -11,14 +11,14 @@ import {
   weekPrice,
 } from '../../../src/domain/rules.ts';
 import {
-  api,
   ApiError,
-  refresh,
-  uploadImage,
-  useApi,
+  api,
   type CatalogCar,
   type Category,
+  refresh,
   type Settings,
+  uploadImage,
+  useApi,
 } from '../lib/api.ts';
 import { costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';

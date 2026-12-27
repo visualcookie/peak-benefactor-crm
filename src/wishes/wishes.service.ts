@@ -10,20 +10,20 @@ import { isUniqueViolation } from '../db/errors.js';
 import { cars, customers, users, wishCars, wishContacts, wishes } from '../db/schema.js';
 import {
   berlinDay,
+  type Category,
   CHANNEL_LABEL,
+  type ContactChannel,
+  type ContactOutcome,
   carAvailable,
   contactEffect,
   moneyText,
   OUTCOME_LABEL,
   SMS_NO_ANSWER,
   SMS_WAIT_MS,
-  wishCarDue,
   WISH_STATUS_LABEL,
-  wishOpen,
-  type Category,
-  type ContactChannel,
-  type ContactOutcome,
   type WishStatus,
+  wishCarDue,
+  wishOpen,
 } from '../domain/rules.js';
 
 /** One wished car of an entry, with its own state. */

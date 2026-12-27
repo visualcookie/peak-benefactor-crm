@@ -1,3 +1,4 @@
+import { MagicLinkService, Public } from '@nestjs/authentication';
 import {
   BadGatewayException,
   BadRequestException,
@@ -17,20 +18,19 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { Mailer } from '@nestjs/mail';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { minutes, Throttle } from '@nestjs/throttler';
 import { IsEmail, IsInt, IsOptional, IsUrl, MaxLength } from 'class-validator';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import type { Request } from 'express';
-import { MailQuota } from '../mail/mail-quota.js';
 import { Database } from '../db/database.js';
 import { settings, users } from '../db/schema.js';
+import { MailQuota } from '../mail/mail-quota.js';
 import { assertAllowedEmail } from '../users/users.service.js';
+import { InstallCodeGuard } from './install-code.guard.js';
 import { clearInstallDir, listFiles, saveFile } from './install-files.js';
+import { INSTALL_DONE } from './install-flag.js';
 import { InstallImport } from './install-import.service.js';
 import { InstallTestMail } from './install-mails.js';
-import { MagicLinkService, Public } from '@nestjs/authentication';
-import { minutes, Throttle } from '@nestjs/throttler';
-import { InstallCodeGuard } from './install-code.guard.js';
-import { INSTALL_DONE } from './install-flag.js';
 import { InstallState } from './install-state.service.js';
 
 class TestMailDto {

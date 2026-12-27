@@ -1,3 +1,4 @@
+import { CurrentUser } from '@nestjs/authentication';
 import {
   BadRequestException,
   Body,
@@ -29,12 +30,11 @@ import {
 } from 'class-validator';
 import { and, eq, notExists } from 'drizzle-orm';
 import { ActivityService } from './activity/activity.service.js';
-import type { SessionUser } from './auth/session-user.js';
-import { CurrentUser } from '@nestjs/authentication';
 import { Management } from './auth/management.js';
-import { isUniqueViolation } from './db/errors.js';
+import type { SessionUser } from './auth/session-user.js';
 import { CatalogService, listed, sellableBySalesman, unsoldUnit } from './catalog.service.js';
 import { Database } from './db/database.js';
+import { isUniqueViolation } from './db/errors.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
 import {
   type Category,

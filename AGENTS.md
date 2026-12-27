@@ -30,8 +30,9 @@ Other imported placeholder addresses are replaced by management in Team (member 
 Trial and import refuse Stammdaten without an active Leitung (`src/install/active-management.ts`); `@benefactor.invalid`
 is refused as a new address (`assertAllowedEmail`). Web: `web/src/pages/Install.tsx`, `InstallSteps.tsx`, pure helpers in `web/src/lib/install.ts`,
 requests with the `x-install-code` header in `web/src/lib/installApi.ts`.
-Formatting: Biome (`npm run format`, config `biome.json`; 2 spaces, single quotes, width 120). No ESLint or Prettier.
-`npm run lint` runs Biome's linter (`useImportType` is off: Nest DI needs real class imports).
+Formatting: Biome (config `biome.json`; 2 spaces, single quotes, width 120). No ESLint or Prettier. `npm run format` is
+`biome check --write .` (formats, applies lint fixes and sorts imports); `npm run lint` is `biome check .`
+(`useImportType` is off: Nest DI needs real class imports). Plain `biome format`/`biome lint` never sort imports.
 Prices are calculated from EK and margin (tenths of a percent) in `src/domain/rules.ts`, also used by the web.
 
 ## Rules that must hold

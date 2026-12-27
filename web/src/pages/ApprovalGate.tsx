@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, refresh, type OpenDocument } from '../lib/api.ts';
+import { api, type OpenDocument, refresh } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox } from '../ui/display.tsx';

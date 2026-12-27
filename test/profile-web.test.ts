@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ACTIVITY_AREAS } from '../src/domain/rules.ts';
-import { activityTime, AREA_LABEL } from '../web/src/lib/profile.ts';
+import { AREA_LABEL, activityTime } from '../web/src/lib/profile.ts';
 
 test('activityTime gives day, month and the Berlin time', () => {
   assert.equal(activityTime('2026-12-24T13:05:00.000Z'), '24.12. 14:05');

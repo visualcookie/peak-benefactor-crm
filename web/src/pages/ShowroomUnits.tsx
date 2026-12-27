@@ -8,7 +8,7 @@ import { Checkbox, Empty } from '../ui/display.tsx';
 import { AddIcon, CheckIcon, DeleteIcon, EditIcon, ShowroomIcon } from '../ui/icons.ts';
 import { Dialog, useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
-import { UnitFields, UnitTags, unitBody, validateUnit, type UnitDraft, type UnitErrors } from './UnitParts.tsx';
+import { type UnitDraft, type UnitErrors, UnitFields, UnitTags, unitBody, validateUnit } from './UnitParts.tsx';
 
 /**
  * What a unit sells at: Sondermodelle from its own EK and the model's margin, regular cars at the model's

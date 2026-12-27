@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
 import { AuthenticationRegistry, SessionCookieProvider, type SessionRecord } from '@nestjs/authentication';
+import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq } from 'drizzle-orm';
 import { Database } from '../db/database.js';

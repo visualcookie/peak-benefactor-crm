@@ -1,7 +1,8 @@
 // Reads a CSV export of the sheet tab "Reservierungen 2.0" (the Merkliste). Columns are found by header name,
 // so title and counter rows above the header and extra columns (Aktion, Verfügbarkeit, Wartet seit) do not matter.
-import { fixPhone, parseCsv, parseDay, parseMoney, type Problem } from './cars-sheet.js';
+
 import type { WishStatus } from '../domain/rules.js';
+import { fixPhone, type Problem, parseCsv, parseDay, parseMoney } from './cars-sheet.js';
 
 export interface WishRow {
   line: number; // line in the CSV file, for messages

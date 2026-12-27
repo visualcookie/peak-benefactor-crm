@@ -1,8 +1,8 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
-import { api, useApi, type CatalogCar, type Settings } from '../lib/api.ts';
+import { api, type CatalogCar, type Settings, useApi } from '../lib/api.ts';
 import { CAR_GROUP, CAR_GROUPS, type CarGroup, carGroup, costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';

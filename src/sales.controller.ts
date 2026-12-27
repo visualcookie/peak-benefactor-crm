@@ -1,3 +1,4 @@
+import { CurrentUser } from '@nestjs/authentication';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
@@ -14,11 +15,10 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import type { SessionUser } from './auth/session-user.js';
-import { CurrentUser } from '@nestjs/authentication';
 import { Management } from './auth/management.js';
-import { SalesService } from './sales.service.js';
+import type { SessionUser } from './auth/session-user.js';
 import { EXCEPTION_REASON_MAX, SALE_STATUSES, type SaleStatus } from './domain/rules.js';
+import { SalesService } from './sales.service.js';
 import { MaxMoney } from './validation.js';
 
 class SaleDto {

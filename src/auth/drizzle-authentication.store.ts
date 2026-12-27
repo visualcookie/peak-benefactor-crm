@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import {
   AuthenticationStorage,
   type MagicLinkRecord,
@@ -6,6 +5,7 @@ import {
   type SessionRecord,
   type SessionStore,
 } from '@nestjs/authentication';
+import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, lt, lte, or } from 'drizzle-orm';
 import { Database } from '../db/database.js';

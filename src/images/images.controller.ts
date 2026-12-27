@@ -1,3 +1,4 @@
+import { CurrentUser } from '@nestjs/authentication';
 import {
   BadRequestException,
   Controller,
@@ -13,9 +14,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq } from 'drizzle-orm';
 import type { Request } from 'express';
 import { ActivityService } from '../activity/activity.service.js';
-import type { SessionUser } from '../auth/session-user.js';
-import { CurrentUser } from '@nestjs/authentication';
 import { Management } from '../auth/management.js';
+import type { SessionUser } from '../auth/session-user.js';
 import { imageUrl, listed } from '../catalog.service.js';
 import { Database } from '../db/database.js';
 import { cars } from '../db/schema.js';

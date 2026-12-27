@@ -1,7 +1,7 @@
 // Reads a CSV export of the sheet tab "Autobörse". Columns are found by header name, so title,
 // note and summary rows above the header and extra columns do not matter. Two header versions
 // exist: "Fahrzeugname … Preis EK" (until 2026-12-24) and "Fahrzeug … EK" (from then on).
-import { parseCsv, parseMoney, type Problem } from './cars-sheet.js';
+import { type Problem, parseCsv, parseMoney } from './cars-sheet.js';
 
 export interface BoerseCar {
   line: number; // line in the CSV file, for messages

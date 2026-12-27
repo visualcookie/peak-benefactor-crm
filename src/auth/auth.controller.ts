@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { CurrentUser, MagicLinkError, MagicLinkService, Public, SignInService } from '@nestjs/authentication';
+import { Body, Controller, Get, HttpCode, Post, UnauthorizedException } from '@nestjs/common';
 import { minutes, Throttle } from '@nestjs/throttler';
 import { IsEmail, IsString } from 'class-validator';
 import { AllowedBeforeApproval } from '../documents/approval-gate.guard.js';

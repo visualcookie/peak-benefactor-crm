@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reconcile, type ReconcileInput } from '../dist/import/reconcile.js';
+import { type ReconcileInput, reconcile } from '../dist/import/reconcile.js';
 
 const base = (): ReconcileInput => ({
   counts: [

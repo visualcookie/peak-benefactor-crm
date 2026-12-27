@@ -4,8 +4,8 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { after, test } from 'node:test';
+import { promisify } from 'node:util';
 import { resolveTarget } from '../dist/import/import-all.js';
 import { files, writeSheet } from './fixtures/sheet.ts';
 

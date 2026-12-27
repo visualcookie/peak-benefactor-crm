@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import 'reflect-metadata';
 import { Public } from '@nestjs/authentication';
 import { Reflector } from '@nestjs/core';
-import { ApprovalGateGuard, AllowedBeforeApproval } from '../dist/documents/approval-gate.guard.js';
+import { AllowedBeforeApproval, ApprovalGateGuard } from '../dist/documents/approval-gate.guard.js';
 
 class Routes {
   open() {}

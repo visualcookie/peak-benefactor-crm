@@ -12,7 +12,7 @@ import { AddIcon, PhoneIcon, WishIcon } from '../ui/icons.ts';
 import { panel, row, table, td, th } from '../ui/styles.ts';
 import { ContactDialog } from './ContactDialog.tsx';
 import { WishDialog } from './WishDialog.tsx';
-import { CarActions, LastContact, waitingText, WishCarRows } from './WishParts.tsx';
+import { CarActions, LastContact, WishCarRows, waitingText } from './WishParts.tsx';
 
 type Filter = 'open' | 'all';
 

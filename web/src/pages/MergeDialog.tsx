@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { api, useApi, type Customer, type CustomerDetail } from '../lib/api.ts';
+import { api, type Customer, type CustomerDetail, useApi } from '../lib/api.ts';
 import { Button } from '../ui/Button.tsx';
 import { MergeIcon } from '../ui/icons.ts';
 import { Dialog, useAct } from '../ui/overlays.tsx';

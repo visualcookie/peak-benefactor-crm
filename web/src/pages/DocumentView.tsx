@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router';
-import { api, useApi, type DocumentApprovals, type DocumentDetail } from '../lib/api.ts';
+import { api, type DocumentApprovals, type DocumentDetail, useApi } from '../lib/api.ts';
 import { approvalText } from '../lib/documents.ts';
 import { ROLE } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';

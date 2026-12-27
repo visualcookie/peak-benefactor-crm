@@ -4,12 +4,12 @@
 // name, and the category "exchange" if it had none; its EK and margin stay.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
-import { eq } from 'drizzle-orm';
 import { type Database, runAtomically } from '../db/database.js';
 import { cars } from '../db/schema.js';
-import { parseBoerseCsv, type BoerseCar } from './boerse-sheet.js';
+import { type BoerseCar, parseBoerseCsv } from './boerse-sheet.js';
 import { isMain } from './cli.js';
 
 /** Writes the Börse cars (unless dryRun) and returns what changed plus the report lines. */

@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router';
 import { unpaid } from '../../../src/domain/rules.ts';
-import { useApi, type Sale, type WishList } from '../lib/api.ts';
+import { type Sale, useApi, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { dueCount } from '../lib/wishes.ts';

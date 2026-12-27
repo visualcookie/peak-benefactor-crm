@@ -4,12 +4,12 @@
 // A customer who already has an entry (in the database or earlier in the file) gets the new cars merged into it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { eq, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
-import { eq, isNull } from 'drizzle-orm';
+import { nameKey } from '../customers/customers.service.js';
 import type { Database } from '../db/database.js';
 import { cars, customers, users, wishCars, wishes } from '../db/schema.js';
-import { nameKey } from '../customers/customers.service.js';
 import { formatPhone } from '../domain/rules.js';
 import { isMain } from './cli.js';
 import { parseWishesCsv, type WishRow } from './wishes-sheet.js';

@@ -13,6 +13,7 @@ import { installApi, uploadCsv } from '../lib/installApi.ts';
 import { Button, buttonClass } from '../ui/Button.tsx';
 import { Badge, ErrorState, Loading } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
+import { Icon } from '../ui/Icon.tsx';
 import {
   BackIcon,
   CheckIcon,
@@ -23,7 +24,6 @@ import {
   SendLinkIcon,
   SuccessIcon,
 } from '../ui/icons.ts';
-import { Icon } from '../ui/Icon.tsx';
 import { toast, useConfirm } from '../ui/overlays.tsx';
 
 /** What every step gets from the page: the code, and the shared error handling. */

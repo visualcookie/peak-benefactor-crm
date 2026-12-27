@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { weekStart } from '../../../src/domain/rules.ts';
-import { useApi, type CatalogCar } from '../lib/api.ts';
+import { type CatalogCar, useApi } from '../lib/api.ts';
 import { isoWeek, weekRange } from '../lib/format.ts';
 import { Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';

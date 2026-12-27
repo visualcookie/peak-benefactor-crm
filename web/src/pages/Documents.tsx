@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { useApi, type DocumentSummary } from '../lib/api.ts';
+import { type DocumentSummary, useApi } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { BUTTON_ICON, buttonClass } from '../ui/Button.tsx';

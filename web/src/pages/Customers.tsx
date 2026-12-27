@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { phoneLooksWrong } from '../../../src/domain/rules.ts';
-import { useApi, type Customer, type CustomerDetail } from '../lib/api.ts';
+import { type Customer, type CustomerDetail, useApi } from '../lib/api.ts';
 import { findDuplicates } from '../lib/duplicates.ts';
 import { date, money } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';

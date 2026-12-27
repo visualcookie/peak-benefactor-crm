@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
 import {
   AuthenticationRegistry,
   type MagicLink,
   type MagicLinkAccount,
   MagicLinkHandler,
 } from '@nestjs/authentication';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { type Mailable, Mailer } from '@nestjs/mail';
 import { and, eq } from 'drizzle-orm';

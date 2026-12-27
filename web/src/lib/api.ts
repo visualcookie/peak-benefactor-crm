@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { isApprovalRequired } from './documents.ts';
 import { INSTALL_PATH, isInstallRequired } from './install.ts';
-import { loadError, type LoadState, view } from './loadState.ts';
+import { type LoadState, loadError, view } from './loadState.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -112,12 +112,19 @@ export function useApi<T>(path: string | null) {
 export type Role = 'sales' | 'management';
 export type Category = 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchange';
 export type { Tuning } from '../../../src/domain/rules.ts';
+
 import type { Tuning } from '../../../src/domain/rules.ts';
+
 export type { SaleStatus } from '../../../src/domain/rules.ts';
+
 import type { SaleStatus } from '../../../src/domain/rules.ts';
+
 export type { WishStatus } from '../../../src/domain/rules.ts';
+
 import type { WishStatus } from '../../../src/domain/rules.ts';
+
 export type { SaleTo } from '../../../src/domain/rules.ts';
+
 import type { SaleTo } from '../../../src/domain/rules.ts';
 export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
@@ -141,6 +148,7 @@ export interface Member {
 }
 
 export type { ActivityArea } from '../../../src/domain/rules.ts';
+
 import type { ActivityArea } from '../../../src/domain/rules.ts';
 
 /** One line of a member's timeline. link is an app path, or null. */
@@ -368,6 +376,7 @@ export interface CustomerDetail extends Customer {
 }
 
 export type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
+
 import type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
 
 /**

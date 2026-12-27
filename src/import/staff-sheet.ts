@@ -1,6 +1,6 @@
 // Reads a CSV export of the sheet tab "Stammdaten": the staff list "Personalliste Aktuell + Ehemalige".
 // Other columns on the tab (car names) are ignored.
-import { parseCsv, parseDay, type Problem } from './cars-sheet.js';
+import { type Problem, parseCsv, parseDay } from './cars-sheet.js';
 
 export interface StaffRow {
   line: number; // line in the CSV file, for messages

@@ -1,20 +1,20 @@
-import { useState, type FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
 import {
-  api,
+  type Activity,
   ApiError,
+  api,
+  type Figures,
+  type ProfileApproval,
+  type Profile as ProfileData,
+  type Role,
   refresh,
   useApi,
-  type Activity,
-  type Figures,
-  type Profile as ProfileData,
-  type ProfileApproval,
-  type Role,
 } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
-import { activityTime, AREA_LABEL } from '../lib/profile.ts';
+import { AREA_LABEL, activityTime } from '../lib/profile.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';

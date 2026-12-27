@@ -1,10 +1,10 @@
+import { CurrentUser } from '@nestjs/authentication';
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
-import type { SessionUser } from '../auth/session-user.js';
-import { CurrentUser } from '@nestjs/authentication';
 import { Management } from '../auth/management.js';
-import { UsersService, type Role } from './users.service.js';
+import type { SessionUser } from '../auth/session-user.js';
+import { type Role, UsersService } from './users.service.js';
 
 const given = (_: unknown, v: unknown) => v !== undefined;
 

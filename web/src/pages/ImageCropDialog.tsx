@@ -1,5 +1,5 @@
 import { Slider } from '@base-ui/react/slider';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui/Button.tsx';
 import { CheckIcon } from '../ui/icons.ts';
 import { Dialog, toast } from '../ui/overlays.tsx';

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { api, useApi, type CatalogCar, type Sale } from '../lib/api.ts';
+import { api, type CatalogCar, type Sale, useApi } from '../lib/api.ts';
 import { costLabel } from '../lib/carGroups.ts';
 import { date, dateTime, money, percent, timeLeft } from '../lib/format.ts';
 import { Button } from '../ui/Button.tsx';

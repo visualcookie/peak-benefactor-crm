@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { weekStart } from '../../../src/domain/rules.ts';
-import { useApi, type Sale } from '../lib/api.ts';
+import { type Sale, useApi } from '../lib/api.ts';
 import { berlinDay, isoWeek, weekRange } from '../lib/format.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { addWeeks, inWeek } from '../lib/weeks.ts';

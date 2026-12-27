@@ -1,5 +1,5 @@
 // Reads a CSV export of the sheet tab "Kunden" (name, phone and the purchase count). Extra columns and notes are ignored.
-import { fixPhone, parseCsv, parseMoney, type Problem } from './cars-sheet.js';
+import { fixPhone, type Problem, parseCsv, parseMoney } from './cars-sheet.js';
 
 export interface ClientRow {
   line: number; // line in the CSV file, for messages

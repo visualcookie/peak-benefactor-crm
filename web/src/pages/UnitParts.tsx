@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TUNINGS, unitOnly, weekPrice, type Tuning } from '../../../src/domain/rules.ts';
+import { TUNINGS, type Tuning, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
 import type { CatalogCar, ShowroomUnit } from '../lib/api.ts';
 import { money, TUNING } from '../lib/format.ts';
 import { NumberField, Select, TextField } from '../ui/fields.tsx';

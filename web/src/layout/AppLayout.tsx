@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { APPROVAL_REQUIRED, useApi, type OpenDocument } from '../lib/api.ts';
+import { APPROVAL_REQUIRED, type OpenDocument, useApi } from '../lib/api.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Loading } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { InstallCodeGuard } from './install-code.guard.js';
 import { InstallController } from './install.controller.js';
+import { InstallCodeGuard } from './install-code.guard.js';
 import { InstallImport } from './install-import.service.js';
 import { InstallState } from './install-state.service.js';
 

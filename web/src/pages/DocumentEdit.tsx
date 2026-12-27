@@ -1,6 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api, ApiError, useApi, type DocumentDetail } from '../lib/api.ts';
+import { ApiError, api, type DocumentDetail, useApi } from '../lib/api.ts';
 import { fillPlaceholders, NAME_PLACEHOLDER, needsVersionChoice, textChanged } from '../lib/documents.ts';
 import { useSession } from '../lib/session.tsx';
 import { Button, buttonClass } from '../ui/Button.tsx';
