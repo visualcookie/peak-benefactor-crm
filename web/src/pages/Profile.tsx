@@ -14,8 +14,8 @@ import {
 import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { AREA_LABEL, activityTime } from '../lib/profile.ts';
-import { apiQuery, refresh } from '../lib/query.ts';
-import { isManagement, signedIn, useSession } from '../lib/session.ts';
+import { apiQuery, queryClient, refresh } from '../lib/query.ts';
+import { isManagement, meQuery, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
@@ -149,7 +149,8 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
       toast.success('Gespeichert.');
       refresh();
       // The sidebar shows the session's name.
-      if (own && mode === 'management' && name.trim() !== user.name) void signedIn();
+      if (own && mode === 'management' && name.trim() !== user.name)
+        void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     } catch (err) {
       const message = (err as Error).message;
       if (err instanceof ApiError && message.startsWith('IBAN')) setIbanError(message);

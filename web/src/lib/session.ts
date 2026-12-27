@@ -16,13 +16,14 @@ export const meQuery = queryOptions({
     }),
   retry: (count, e) => count < 30 && isTransientError(e),
   retryDelay: 2000,
+  staleTime: 60_000,
 });
 
 /** undefined while loading, null when signed out. */
 export function useUser(): User | null | undefined {
   const { data, isError } = useQuery(meQuery);
-  // A failure that stays (an answer of the API, or the retries used up) shows sign-in.
-  return isError ? null : data;
+  // No user and a failure that stays (an answer of the API, or the retries used up) shows sign-in; a failed refetch keeps the user.
+  return data === undefined && isError ? null : data;
 }
 
 /** Inside the signed-in layout: the user is always there. */
