@@ -20,6 +20,7 @@ export {
   Cancel01Icon as CloseIcon,
   CancelCircleIcon as CancelIcon,
   Car01Icon as CarIcon,
+  ChartBarLineIcon as ReportIcon,
   CheckmarkBadge01Icon as ApprovalIcon,
   CheckmarkCircle02Icon as SuccessIcon,
   Clock01Icon as ExtendIcon,

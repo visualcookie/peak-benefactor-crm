@@ -76,3 +76,13 @@ export function expensesSearch(raw: Record<string, unknown>): {
     status: text(raw.status),
   });
 }
+
+/** Auswertung: `by` is "kw" (default) or "monat"; `range` the number of KW shown ("4", "12" default, "26", "alle"). */
+export function reportSearch(raw: Record<string, unknown>): { by?: string; range?: string } {
+  const by = text(raw.by);
+  const range = text(raw.range);
+  return clean({
+    by: by === 'monat' ? by : undefined,
+    range: range === '4' || range === '26' || range === 'alle' ? range : undefined,
+  });
+}

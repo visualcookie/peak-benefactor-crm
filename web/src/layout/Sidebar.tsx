@@ -19,6 +19,7 @@ import {
   ExpenseIcon,
   LogoutIcon,
   ProfileIcon,
+  ReportIcon,
   SellIcon,
   TeamIcon,
   WeekIcon,
@@ -57,6 +58,7 @@ const INTERN: Item[] = [
 ];
 const MANAGEMENT: Item[] = [
   { to: '/freigaben', label: 'Freigaben', icon: ApprovalIcon },
+  { to: '/auswertung', label: 'Auswertung', icon: ReportIcon },
   { to: '/buchhaltung', label: 'Buchhaltung', icon: AccountingIcon },
   { to: '/wochensortiment', label: 'Wochensortiment', icon: WeekIcon },
 ];

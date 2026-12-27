@@ -14,6 +14,7 @@ import {
   expensesSearch,
   loginSearch,
   parseSearch,
+  reportSearch,
   sellSearch,
   stringifySearch,
 } from './lib/navigation.ts';
@@ -154,6 +155,12 @@ const approvalsRoute = createRoute({
   path: '/freigaben',
   component: lazyRouteComponent(() => import('./pages/Approvals.tsx'), 'Approvals'),
 });
+const reportRoute = createRoute({
+  getParentRoute: () => managementRoute,
+  path: '/auswertung',
+  component: lazyRouteComponent(() => import('./pages/Report.tsx'), 'Report'),
+  validateSearch: reportSearch,
+});
 const accountingRoute = createRoute({
   getParentRoute: () => managementRoute,
   path: '/buchhaltung',
@@ -207,6 +214,7 @@ const routeTree = rootRoute.addChildren([
     profileRoute,
     managementRoute.addChildren([
       approvalsRoute,
+      reportRoute,
       accountingRoute,
       newCarRoute,
       editCarRoute,

@@ -458,3 +458,40 @@ export interface Expense {
   createdBy: number;
   mine: boolean;
 }
+
+/** GET /api/report?by=week|month (management): periods newest first. Mirrors `Report` in `src/domain/report.ts`. */
+export interface ReportPeriod {
+  /** Monday (week) or YYYY-MM (month). */
+  key: string;
+  label: string;
+  start: string;
+  end: string;
+  running: boolean;
+  revenue: number;
+  cost: number;
+  gross: number;
+  /** Fractions (0.2 is 20 %). */
+  grossPct: number;
+  provision: number;
+  base: number;
+  bonus: number;
+  baseEstimated: boolean;
+  expenses: number;
+  result: number;
+  resultPct: number;
+  cumulative: number;
+  sales: number;
+  bySeller: { name: string; count: number }[];
+  expensesByCategory: Record<string, number>;
+}
+export interface ReportKpis {
+  grossPerCar: number | null;
+  avgSalesPerWeek: number;
+  neededSalesPerWeek: number | null;
+  tiedCapital: number;
+  unitsInStock: number;
+}
+export interface Report {
+  periods: ReportPeriod[];
+  kpis: ReportKpis;
+}
