@@ -450,6 +450,7 @@ const MANAGEMENT_ROUTES: [string, string][] = [
   ['PATCH', '/api/sales/:id/approval'],
   ['DELETE', '/api/sales/:id'],
   ['POST', '/api/payouts'],
+  ['GET', '/api/report'],
   ['POST', '/api/cars'],
   ['PUT', '/api/cars/:id'],
   ['PATCH', '/api/cars/:id'],
@@ -5202,5 +5203,82 @@ describe('spesen', () => {
     client.close();
     assert.equal(row.text, 'Spesen eingetragen: Tuning 2.150 $');
     assert.equal(row.link, '/spesen');
+  });
+});
+
+describe('auswertung', () => {
+  const fetchReport = async (by = 'week') => {
+    const res = await call(admin, 'GET', `/api/report?by=${by}`);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body as { periods: any[]; kpis: any };
+  };
+  const floor100 = (n: number) => Math.floor(n / 100) * 100;
+
+  test('a salesman gets 403, a bad grouping 400', async () => {
+    assert.equal((await call(anna, 'GET', '/api/report')).status, 403);
+    assert.equal((await call(admin, 'GET', '/api/report?by=year')).status, 400);
+    assert.equal((await call(admin, 'GET', '/api/report')).status, 200);
+  });
+
+  test('a sale, a Spesen and a payout base show up in the current KW and month', async () => {
+    const week = weekStart();
+    const month = berlinDay().slice(0, 7);
+    const beforeWeek = (await fetchReport('week')).periods.find((p) => p.key === week);
+    const beforeMonth = (await fetchReport('month')).periods.find((p) => p.key === month);
+    assert.ok(beforeWeek?.running);
+    assert.ok(beforeMonth?.running);
+
+    const carId = await addCar({ name: 'Auswertung Car', category: 'core', costPrice: 100_000, margin: 200 });
+    assert.equal((await addUnit(carId, 100_000)).status, 204);
+    const unit = ((await call(admin, 'GET', '/api/catalog')).body as any[]).find((c) => c.id === carId).units[0];
+    const sold = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unit.id, salePrice: 120_000 }));
+    assert.equal(sold.status, 201, JSON.stringify(sold.body));
+    const exp = await call(admin, 'POST', '/api/expenses', {
+      day: berlinDay(),
+      category: 'Tuning',
+      description: 'Auswertung',
+      amount: 1_000,
+      paidBy: null,
+    });
+    assert.equal(exp.status, 201, JSON.stringify(exp.body));
+    // A member nobody has paid yet this KW.
+    assert.equal(
+      (await call(admin, 'POST', '/api/users', { email: 'ausw@example.test', name: 'Ausw', role: 'sales' })).status,
+      204,
+    );
+    const member = ((await call(admin, 'GET', '/api/users')).body as any[]).find(
+      (u) => u.email === 'ausw@example.test',
+    );
+    const payout = await call(
+      admin,
+      'POST',
+      '/api/payouts',
+      payoutBody(0, [{ userId: member.id, kind: 'base', weekStart: week, amount: 5_000 }], { payPool: false }),
+    );
+    assert.equal(payout.status, 201, JSON.stringify(payout.body));
+
+    for (const [by, key, was] of [
+      ['week', week, beforeWeek],
+      ['month', month, beforeMonth],
+    ] as const) {
+      const now = (await fetchReport(by)).periods.find((p) => p.key === key);
+      assert.equal(now.revenue - was.revenue, 120_000, by);
+      assert.equal(now.cost - was.cost, 100_000, by);
+      assert.equal(now.gross - was.gross, 20_000, by);
+      assert.equal(now.expenses - was.expenses, 1_000, by);
+      // The estimated base of the running KW is replaced by the real line.
+      assert.equal(now.baseEstimated, false, by);
+      assert.ok(now.provision - was.provision >= 4_900 && now.provision - was.provision <= 5_100, by);
+      assert.equal(now.result, now.gross - now.provision - now.base - now.bonus - now.expenses, by);
+      assert.equal(now.provision, floor100(now.provision));
+      assert.equal(now.expensesByCategory.Tuning - was.expensesByCategory.Tuning, 1_000, by);
+      assert.ok(
+        now.bySeller.some((s: any) => s.name === 'Anna'),
+        by,
+      );
+    }
+    const { kpis } = await fetchReport();
+    assert.equal(typeof kpis.tiedCapital, 'number');
+    assert.equal(typeof kpis.unitsInStock, 'number');
   });
 });
