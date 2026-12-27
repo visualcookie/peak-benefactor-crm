@@ -88,6 +88,8 @@ Earlier app choices: a Python app and PocketBase were dropped in favour of NestJ
 - Shares start equal among everyone with a counting sale, rounded down to 100.
   Management can adjust them; the total cannot exceed the pool.
 - "Paid out" stores a snapshot and marks those sales as settled.
+- The weekly payout (Grundgehalt, Provision, Bonus), Spesen and the Auswertung are specified in
+  `2026-12-27-auswertung-spesen-design.md`.
 
 ## Management screens
 Sales and profit per person with date filter, pool and shares, payout history,
