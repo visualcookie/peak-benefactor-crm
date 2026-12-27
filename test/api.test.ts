@@ -763,8 +763,8 @@ describe('approval and payout', () => {
     // Settle everything from earlier tests so the pool starts empty.
     const open = await provision(admin);
     if (open.pool > 0) {
-      // A zero line is dropped, so a bonus of 1 $ is what makes the payout valid.
-      const lines = [{ userId: annaId, kind: 'bonus', amount: 1 }];
+      // The whole pool goes to the first seller: a payout that settles the pool must pay it out.
+      const lines = [provisionLine(open.sellers[0].userId, open.pool)];
       const res = await call(admin, 'POST', '/api/payouts', payoutBody(open.pool, lines));
       assert.equal(res.status, 201, JSON.stringify(res.body));
     }
@@ -958,14 +958,19 @@ describe('weekly payout, ranks and rates', () => {
       db.close();
     }
   };
+  let isoWeek: (week: string) => { label: string };
   let wandaId = 0;
   let williId = 0;
   let poolCarId = 0;
 
   before(async () => {
+    ({ isoWeek } = await import('../dist/domain/report.js'));
     // Settle what earlier tests left open, so the pool starts at 0.
     const open = (await get(admin)).body;
-    if (open.pool > 0) assert.equal((await post(payoutBody(open.pool, [bonus(annaId, 1)]))).status, 201);
+    if (open.pool > 0) {
+      const lines = [provisionLine(open.sellers[0].userId, open.pool)];
+      assert.equal((await post(payoutBody(open.pool, lines))).status, 201);
+    }
     assert.equal((await get(admin)).body.pool, 0);
     await invite('wanda@example.test', 'Wanda');
     await invite('willi@example.test', 'Willi');
@@ -1070,7 +1075,6 @@ describe('weekly payout, ranks and rates', () => {
       ],
     );
     const [log] = await query("select text, link from activities where kind = 'payout' order by id desc limit 1");
-    const { isoWeek } = await import('../dist/domain/report.js');
     assert.equal(String(log.text), `Auszahlung ${isoWeek(lastWeek).label}: 5.000 $ an 1 Mitglied`);
     assert.equal(String(log.link), '/buchhaltung');
   });
@@ -1094,6 +1098,40 @@ describe('weekly payout, ranks and rates', () => {
       ],
     );
     assert.equal(first.weekStart, thisWeek);
+  });
+
+  test('a KW is paid once: the same payout twice is refused with 409 and writes nothing', async () => {
+    await invite('twice@example.test', 'Twice');
+    const id = await idOf('twice@example.test');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { employedFrom: lastWeek })).status, 204);
+    const body = payoutBody(0, [base(id, lastWeek, 5_000), bonus(id, 100)]);
+    assert.equal((await post(body)).status, 201);
+    const history = (await get(admin)).body.history.length;
+    const again = await post(body);
+    assert.equal(again.status, 409);
+    assert.equal(again.body.message, `Grundgehalt für Twice in ${isoWeek(lastWeek).label} ist schon ausgezahlt.`);
+    // Also from another payout, and for a later KW of the same request.
+    const other = payoutBody(0, [base(id, thisWeek, 5_000), base(id, lastWeek, 5_000)], { payPool: false });
+    assert.equal((await post(other)).status, 409);
+    const after = (await get(admin)).body;
+    assert.equal(after.history.length, history, 'nothing written');
+    assert.deepEqual((await memberOf(id)).dueWeeks, [thisWeek]);
+  });
+
+  test('a base line needs the member to be employed in that KW', async () => {
+    await invite('short@example.test', 'Short');
+    const id = await idOf('short@example.test');
+    const patch = { employedFrom: lastWeek, employedUntil: addDays(lastWeek, 2) };
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, patch)).status, 204);
+    const history = (await get(admin)).body.history.length;
+    const late = await post(payoutBody(0, [base(id, thisWeek, 5_000)]));
+    assert.equal(late.status, 400);
+    assert.equal(late.body.message, `Short war in ${isoWeek(thisWeek).label} nicht angestellt.`);
+    const early = await post(payoutBody(0, [base(id, addDays(lastWeek, -7), 5_000)]));
+    assert.equal(early.status, 400);
+    assert.equal((await get(admin)).body.history.length, history);
+    // A week the member is employed in on one day only counts in full.
+    assert.equal((await post(payoutBody(0, [base(id, lastWeek, 5_000)]))).status, 201);
   });
 
   test('a deleted member who left mid-way is still paid for the weeks of their employment', async () => {
@@ -1158,6 +1196,19 @@ describe('weekly payout, ranks and rates', () => {
     const member = await memberOf(annaId);
     assert.equal(member.provision, 2_500);
     assert.equal((await memberOf(benId))?.provision ?? 0, 0);
+  });
+
+  test('the pool is not paid out without a Provision line', async () => {
+    await invite('fred@example.test', 'Fred');
+    const fred = await idOf('fred@example.test');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${fred}`, { employedFrom: thisWeek })).status, 204);
+    const res = await post(payoutBody(2_500, [base(fred, thisWeek, 5_000)]));
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Der Topf wird ohne Provisionsanteile ausgezahlt.');
+    assert.equal((await get(admin)).body.pool, 2_500, 'nothing settled');
+    assert.deepEqual((await memberOf(fred)).dueWeeks, [thisWeek], 'nothing stored');
+    // Without the pool the same base line is fine.
+    assert.equal((await post(payoutBody(0, [base(fred, thisWeek, 5_000)], { payPool: false }))).status, 201);
   });
 
   test("a salesman sees their own payout lines on the profile, not other members'", async () => {
@@ -5006,6 +5057,14 @@ describe('spesen', () => {
   };
   const find = async (cookie: string, id: number) =>
     ((await call(cookie, 'GET', '/api/expenses')).body as any[]).find((e) => e.id === id);
+
+  test('a day that does not exist is 400, not a server error', async () => {
+    for (const day of ['2026-13-01', '2026-02-30', '10.11.2026']) {
+      assert.equal((await call(anna, 'POST', '/api/expenses', expense({ day }))).status, 400, day);
+    }
+    const id = await create(anna);
+    assert.equal((await call(anna, 'PATCH', `/api/expenses/${id}`, { day: '2026-13-01' })).status, 400);
+  });
 
   test('a seller creates their own entry (open); another payer or Firmenkasse is refused', async () => {
     const before = await activityCount();

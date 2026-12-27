@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
@@ -169,11 +169,26 @@ export class PayoutsService {
 
       const ids = [...new Set(lines.map((l) => l.userId))];
       const people = await this.db
-        .select({ id: users.id, name: users.name, email: users.email, deletedAt: users.deletedAt })
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          deletedAt: users.deletedAt,
+          employedFrom: users.employedFrom,
+          employedUntil: users.employedUntil,
+        })
         .from(users)
         .where(inArray(users.id, ids));
       if (people.length !== ids.length || people.some(isFormerAccount)) {
         throw new BadRequestException('Mitarbeiter nicht gefunden.');
+      }
+      const baseLines = lines.filter((l) => l.kind === 'base');
+      for (const l of baseLines) {
+        const person = people.find((p) => p.id === l.userId)!;
+        // The same rule as the weeks due: employed on any day of the KW.
+        if (baseWeeksDue(person, new Set(), l.weekStart, l.weekStart).length === 0) {
+          throw new BadRequestException(`${person.name} war in ${isoWeek(l.weekStart).label} nicht angestellt.`);
+        }
       }
 
       const open = await this.openSales();
@@ -185,6 +200,24 @@ export class PayoutsService {
         }
         if (provisionLines.reduce((sum, l) => sum + l.amount, 0) > pool) {
           throw new BadRequestException('Summe der Anteile ist größer als der Topf.');
+        }
+        // Paying the pool settles its sales: never without handing the money out.
+        if (pool > 0 && !provisionLines.length) {
+          throw new BadRequestException('Der Topf wird ohne Provisionsanteile ausgezahlt.');
+        }
+      }
+      if (baseLines.length) {
+        // A KW is paid once; a stale list or a double click must not pay it again (a correction is a bonus line).
+        const paid = await this.db
+          .select({ userId: payoutLines.userId, weekStart: payoutLines.weekStart })
+          .from(payoutLines)
+          .where(and(eq(payoutLines.kind, 'base'), inArray(payoutLines.userId, ids)));
+        const dup = baseLines.find((l) => paid.some((p) => p.userId === l.userId && p.weekStart === l.weekStart));
+        if (dup) {
+          const name = people.find((p) => p.id === dup.userId)?.name;
+          throw new ConflictException(
+            `Grundgehalt für ${name} in ${isoWeek(dup.weekStart).label} ist schon ausgezahlt.`,
+          );
         }
       }
 

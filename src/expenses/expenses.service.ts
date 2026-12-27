@@ -11,7 +11,14 @@ import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
 import { Database, Tx } from '../db/database.js';
 import { expenses, users } from '../db/schema.js';
-import { berlinDay, EXPENSE_CATEGORIES, type ExpenseCategory, type ExpenseStatus, moneyText } from '../domain/rules.js';
+import {
+  berlinDay,
+  EXPENSE_CATEGORIES,
+  type ExpenseCategory,
+  type ExpenseStatus,
+  isDay,
+  moneyText,
+} from '../domain/rules.js';
 
 /** The first day Spesen can be entered for (the history of the app starts with KW 46/2026). */
 export const EXPENSES_FROM = '2026-11-09';
@@ -33,8 +40,6 @@ const NOT_FOUND = 'Ausgabe nicht gefunden.';
 const ONLY_OWN = 'Nur eigene Ausgaben können geändert werden.';
 const ONLY_SELF_PAYER = 'Du kannst nur Ausgaben eintragen, die du selbst bezahlt hast.';
 const LOCKED = 'Diese Ausgabe ist schon erstattet und kann nicht mehr geändert werden.';
-
-const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 function checkDay(day: string) {
   if (!isDay(day)) throw new BadRequestException('Bitte ein gültiges Datum angeben.');
