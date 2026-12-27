@@ -1,6 +1,6 @@
 # Benefactor CRM
 
-NestJS 12, Drizzle 0.45 with libSQL, React 19 with React Router 8, Tailwind CSS 4 and Base UI, Vite 8,
+NestJS 12, Drizzle 0.45 with libSQL, React 19 with TanStack Router and Query, Tailwind CSS 4 and Base UI, Vite 8,
 TypeScript 7, Node 26 in Docker.
 
 ## Run locally

@@ -9,7 +9,9 @@ Docker image (Node 26) work. `npm test` builds the API, then runs `test/rules.te
 `test/api.test.ts` (API tests against `dist/` on a temporary database, because Node's type
 stripping cannot run decorators). App setup shared by `main.ts` and the tests is in `src/setup.ts`.
 Drizzle stays on the stable 0.x line (the design rules out the 1.0 release candidate).
-Front end (`web/`): React Router 8, Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
+Front end (`web/`): TanStack Router (code-based, `web/src/router.tsx`; search values stay plain strings, helpers in
+`web/src/lib/navigation.ts`) and TanStack Query (`web/src/lib/query.ts`, key `['api', path]`, `useAct` invalidates all after a
+change; the session is in `web/src/lib/session.ts`), Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
 `web/src/ui/` and `web/src/lib/`. Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
 `src/users/` holds the user and profile routes, `src/activity/` the activity log (`ActivityModule`).
 Documents: `src/documents/` (`DocumentsModule`, imported after `AuthenticationModule`: its global `ApprovalGateGuard`
