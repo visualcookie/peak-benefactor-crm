@@ -18,7 +18,8 @@ export function stringifySearch(search: Record<string, unknown>): string {
 export function safeRedirect(value: unknown): string {
   if (typeof value !== 'string' || !value.startsWith('/')) return '/';
   if (value.startsWith('//') || value.startsWith('/\\') || value.startsWith('/anmelden')) return '/';
-  if (/[\u0000-\u0020]/.test(value)) return '/';
+  // Control characters and spaces: browsers drop some of them, so "/\t/evil" could become "//evil".
+  if ([...value].some((c) => c.charCodeAt(0) <= 0x20)) return '/';
   return value;
 }
 
