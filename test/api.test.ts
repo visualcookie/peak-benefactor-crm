@@ -461,6 +461,9 @@ const MANAGEMENT_ROUTES: [string, string][] = [
   ['POST', '/api/documents'],
   ['PUT', '/api/documents/:id'],
   ['DELETE', '/api/documents/:id'],
+  ['POST', '/api/expenses/reimburse'],
+  ['PATCH', '/api/expenses/:id/reject'],
+  ['POST', '/api/expenses/:id/reopen'],
   ['GET', '/api/documents/:id/approvals'],
 ];
 
@@ -4659,5 +4662,171 @@ describe('deleting a locked member', () => {
     );
     assert.ok(standIn);
     assert.equal((await call(admin, 'DELETE', `/api/users/${standIn.id}`)).status, 400);
+  });
+});
+
+describe('spesen', () => {
+  const DAY = '2026-11-10';
+  const expense = (o: Record<string, unknown> = {}) => ({
+    day: DAY,
+    category: 'Tuning',
+    description: 'Tuning Sultan',
+    amount: 2150,
+    ...o,
+  });
+  const activityCount = async () => {
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    const n = Number(
+      (await client.execute("select count(*) as n from activities where kind like 'expense.%'")).rows[0].n,
+    );
+    client.close();
+    return n;
+  };
+  const withIban = async (cookie: string, iban: string) =>
+    assert.equal((await call(cookie, 'PATCH', '/api/profile', { iban })).status, 204);
+  const create = async (cookie: string, o: Record<string, unknown> = {}) => {
+    const res = await call(cookie, 'POST', '/api/expenses', expense(o));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+  const find = async (cookie: string, id: number) =>
+    ((await call(cookie, 'GET', '/api/expenses')).body as any[]).find((e) => e.id === id);
+
+  test('a seller creates their own entry (open); another payer or Firmenkasse is refused', async () => {
+    const before = await activityCount();
+    const id = await create(anna);
+    const row = await find(anna, id);
+    assert.equal(row.status, 'open');
+    assert.equal(row.paidBy.id, annaId);
+    assert.equal(row.mine, true);
+    assert.equal(row.amount, 2150);
+    assert.equal(await activityCount(), before + 1);
+    // Explicit own id is fine.
+    await create(anna, { paidBy: annaId });
+    assert.equal((await call(anna, 'POST', '/api/expenses', expense({ paidBy: benId }))).status, 403);
+    assert.equal((await call(anna, 'POST', '/api/expenses', expense({ paidBy: null }))).status, 403);
+  });
+
+  test('management enters for Firmenkasse (company) or a member (open); unknown payer is 400', async () => {
+    const company = await create(admin, { paidBy: null });
+    assert.equal((await find(admin, company)).status, 'company');
+    assert.equal((await find(admin, company)).paidBy, null);
+    const open = await create(admin, { paidBy: benId });
+    assert.equal((await find(admin, open)).status, 'open');
+    assert.equal((await call(admin, 'POST', '/api/expenses', expense({ paidBy: 999_999 }))).status, 400);
+  });
+
+  test('validation: future day, before the history, category, description, amount', async () => {
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    for (const bad of [
+      { day: future },
+      { day: '2026-11-08' },
+      { day: '10.11.2026' },
+      { day: '2026-02-30' },
+      { category: 'Miete' },
+      { description: '' },
+      { description: 'x'.repeat(201) },
+      { amount: 0 },
+      { amount: 1.5 },
+      { amount: 100_000_001 },
+    ]) {
+      const res = await call(anna, 'POST', '/api/expenses', expense(bad));
+      assert.equal(res.status, 400, JSON.stringify(bad));
+    }
+  });
+
+  test('everyone lists all; IBAN only for management and the payer', async () => {
+    await withIban(anna, '123456');
+    await withIban(ben, '654321');
+    const a = await create(anna);
+    const b = await create(ben);
+    const asAnna = (await call(anna, 'GET', '/api/expenses')).body as any[];
+    assert.ok(asAnna.some((e) => e.id === b));
+    assert.equal(asAnna.find((e) => e.id === a).paidBy.iban, (await call(anna, 'GET', '/api/profile')).body.iban);
+    assert.equal(asAnna.find((e) => e.id === b).mine, false);
+    assert.ok(!('iban' in asAnna.find((e) => e.id === b).paidBy));
+    const asAdmin = (await call(admin, 'GET', '/api/expenses')).body as any[];
+    assert.ok(asAdmin.find((e) => e.id === b).paidBy.iban);
+    const days = asAdmin.map((e) => e.day);
+    assert.deepEqual(days, [...days].sort().reverse());
+  });
+
+  test('a seller edits and deletes only their own open or rejected entries', async () => {
+    const mine = await create(anna);
+    const theirs = await create(ben);
+    const before = await activityCount();
+    assert.equal((await call(anna, 'PATCH', `/api/expenses/${theirs}`, { amount: 5 })).status, 403);
+    assert.equal((await call(anna, 'DELETE', `/api/expenses/${theirs}`)).status, 403);
+    assert.equal((await call(anna, 'PATCH', `/api/expenses/${mine}`, { paidBy: benId })).status, 403);
+    assert.equal((await call(anna, 'PATCH', `/api/expenses/${mine}`, { amount: 3000, note: 'neu' })).status, 204);
+    const row = await find(anna, mine);
+    assert.deepEqual([row.amount, row.note], [3000, 'neu']);
+    assert.equal(await activityCount(), before + 1);
+    assert.equal((await call(anna, 'DELETE', `/api/expenses/${mine}`)).status, 204);
+    assert.equal(await find(anna, mine), undefined);
+    assert.equal((await call(anna, 'DELETE', `/api/expenses/${mine}`)).status, 404);
+    assert.equal(await activityCount(), before + 2);
+  });
+
+  test('a reimbursed entry is locked for the seller (409); management may still edit', async () => {
+    const id = await create(anna);
+    assert.equal((await call(admin, 'POST', '/api/expenses/reimburse', { ids: [id] })).status, 204);
+    const res = await call(anna, 'PATCH', `/api/expenses/${id}`, { amount: 1 });
+    assert.equal(res.status, 409);
+    assert.equal((await call(anna, 'DELETE', `/api/expenses/${id}`)).status, 409);
+    assert.equal((await call(admin, 'PATCH', `/api/expenses/${id}`, { note: 'ok' })).status, 204);
+  });
+
+  test('management reimburses several at once; all must be open', async () => {
+    const one = await create(anna);
+    const two = await create(ben);
+    const company = await create(admin, { paidBy: null });
+    const before = await activityCount();
+    assert.equal((await call(anna, 'POST', '/api/expenses/reimburse', { ids: [one] })).status, 403);
+    assert.equal((await call(admin, 'POST', '/api/expenses/reimburse', { ids: [one, company] })).status, 409);
+    assert.equal((await find(admin, one)).status, 'open');
+    assert.equal((await call(admin, 'POST', '/api/expenses/reimburse', { ids: [] })).status, 400);
+    assert.equal((await call(admin, 'POST', '/api/expenses/reimburse', { ids: [one, two] })).status, 204);
+    for (const id of [one, two]) {
+      const row = await find(admin, id);
+      assert.equal(row.status, 'reimbursed');
+      assert.ok(row.reimbursedAt);
+    }
+    assert.equal(await activityCount(), before + 1);
+    assert.equal((await call(admin, 'POST', '/api/expenses/reimburse', { ids: [one] })).status, 409);
+  });
+
+  test('management rejects with a reason and reopens; the seller may edit a rejected one back to open', async () => {
+    const id = await create(anna);
+    assert.equal((await call(anna, 'PATCH', `/api/expenses/${id}/reject`, { reason: 'x' })).status, 403);
+    assert.equal((await call(admin, 'PATCH', `/api/expenses/${id}/reject`, {})).status, 400);
+    assert.equal((await call(admin, 'PATCH', `/api/expenses/${id}/reject`, { reason: '  ' })).status, 400);
+    const before = await activityCount();
+    assert.equal((await call(admin, 'PATCH', `/api/expenses/${id}/reject`, { reason: 'Kein Beleg' })).status, 204);
+    const row = await find(anna, id);
+    assert.deepEqual([row.status, row.rejectReason], ['rejected', 'Kein Beleg']);
+    assert.equal(await activityCount(), before + 1);
+    assert.equal((await call(anna, 'POST', `/api/expenses/${id}/reopen`)).status, 403);
+    assert.equal((await call(admin, 'POST', `/api/expenses/${id}/reopen`)).status, 204);
+    assert.equal((await find(anna, id)).status, 'open');
+    assert.equal((await call(admin, 'POST', `/api/expenses/${id}/reopen`)).status, 409);
+    await call(admin, 'PATCH', `/api/expenses/${id}/reject`, { reason: 'Nochmal' });
+    assert.equal((await call(anna, 'PATCH', `/api/expenses/${id}`, { description: 'Beleg dabei' })).status, 204);
+    assert.equal((await find(anna, id)).status, 'open');
+    assert.equal((await call(admin, 'POST', '/api/expenses/reimburse', { ids: [id] })).status, 204);
+    assert.equal((await call(admin, 'PATCH', `/api/expenses/${id}/reject`, { reason: 'spät' })).status, 409);
+    assert.equal((await call(admin, 'PATCH', '/api/expenses/999999/reject', { reason: 'x' })).status, 404);
+  });
+
+  test('the log line names category and amount and links to /spesen', async () => {
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    const row = (
+      await client.execute(
+        "select text, link, user_id from activities where kind = 'expense.create' order by id limit 1",
+      )
+    ).rows[0];
+    client.close();
+    assert.equal(row.text, 'Spesen eingetragen: Tuning 2.150 $');
+    assert.equal(row.link, '/spesen');
   });
 });

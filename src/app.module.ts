@@ -17,6 +17,7 @@ import { CatalogService } from './catalog.service.js';
 import { CustomersController } from './customers/customers.controller.js';
 import { CustomersService } from './customers/customers.service.js';
 import { DocumentsModule } from './documents/documents.module.js';
+import { ExpensesModule } from './expenses/expenses.module.js';
 import { HealthController } from './health.controller.js';
 import { ImagesController } from './images/images.controller.js';
 import { InstallModule } from './install/install.module.js';
@@ -84,6 +85,7 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
     InstallModule,
     // After AuthenticationModule: its global guard (the approval gate) runs after sign-in, with the user.
     DocumentsModule,
+    ExpensesModule,
   ],
   controllers: [
     AuthController,

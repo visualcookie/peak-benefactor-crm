@@ -393,6 +393,7 @@ const AREA_OF_PREFIX: Record<string, ActivityArea> = {
   user: 'team',
   profile: 'team',
   document: 'team',
+  expense: 'team',
 };
 /** The area of an activity kind is the part before the dot. */
 export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split('.')[0]] ?? 'team';
