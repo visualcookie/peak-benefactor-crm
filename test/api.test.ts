@@ -457,6 +457,7 @@ const MANAGEMENT_ROUTES: [string, string][] = [
   ['DELETE', '/api/merkliste/:id'],
   ['POST', '/api/users'],
   ['PATCH', '/api/users/:id'],
+  ['DELETE', '/api/users/:id'],
   ['POST', '/api/documents'],
   ['PUT', '/api/documents/:id'],
   ['DELETE', '/api/documents/:id'],
@@ -760,25 +761,35 @@ describe('approval and payout', () => {
     await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 10 });
   });
 
-  test('approved sales count at any delivery step; pool is 25 % rounded down to 100', async () => {
+  test('only delivered sales count; pool is 25 % rounded down to 100', async () => {
     // Anna: profit 10 000 (paid). Ben: profit 9 999 (delivered, 0.005 % under the list price) and 10 000 (at the port).
-    assert.equal(
-      (await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'paid' }))).status,
-      201,
-    );
+    const paid = await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'paid' }));
+    assert.equal(paid.status, 201);
     assert.equal(
       (await call(ben, 'POST', '/api/sales', sale(carId, { salePrice: 19_999, status: 'delivered' }))).status,
       201,
     );
-    assert.equal(
-      (await call(ben, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'port' }))).status,
-      201,
-    );
+    const port = await call(ben, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'port' }));
+    assert.equal(port.status, 201);
     // 10 % discount: pending, does not count yet.
     const d = await call(anna, 'POST', '/api/sales', sale(carId, { salePrice: 18_000, status: 'paid' }));
     assert.equal(d.status, 201);
     assert.equal(d.body.approval, 'pending');
     discounted = d.body.id;
+
+    // Paid or at the port is not enough: only Ben's delivered sale counts.
+    const before = await provision(admin);
+    assert.equal(before.pool, 2_400); // floor100(9 999 * 0.25 = 2 499.75)
+    assert.deepEqual(
+      before.sellers.map((s: any) => [s.name, s.count]),
+      [['Ben', 1]],
+    );
+    for (const [cookie, id] of [
+      [anna, paid.body.id],
+      [ben, port.body.id],
+    ]) {
+      assert.equal((await call(cookie, 'PATCH', `/api/sales/${id}/status`, { status: 'delivered' })).status, 204);
+    }
 
     const p = await provision(admin);
     assert.equal(p.pool, 7_400); // floor100(29 999 * 0.25 = 7 499.75)
@@ -810,9 +821,11 @@ describe('approval and payout', () => {
       (await call(admin, 'PATCH', `/api/sales/${discounted}/approval`, { approval: 'rejected' })).status,
       404,
     );
-    // Approved but still reserved: counts only once the customer has paid.
+    // Approved but still reserved, then paid: counts only once the car is delivered.
     assert.equal((await provision(admin)).pool, 7_400);
     assert.equal((await call(anna, 'PATCH', `/api/sales/${discounted}/status`, { status: 'paid' })).status, 204);
+    assert.equal((await provision(admin)).pool, 7_400);
+    assert.equal((await call(anna, 'PATCH', `/api/sales/${discounted}/status`, { status: 'delivered' })).status, 204);
     assert.equal((await provision(admin)).pool, 9_400); // floor100(37 999 * 0.25 = 9 499.75)
   });
 
@@ -899,17 +912,18 @@ describe('approval and payout', () => {
     const settled = sales.filter((s: any) => s.payoutId === last.id);
     assert.equal(settled.length, 4);
 
-    // Settled sales cannot be deleted, but the car still moves on: the port sale reaches the dealership.
+    // Settled sales cannot be deleted, but their status still changes (set back and delivered again).
     assert.equal((await call(admin, 'DELETE', `/api/sales/${settled[0].id}`)).status, 404);
-    const atPort = settled.find((s: any) => s.status === 'port');
-    assert.equal((await call(ben, 'PATCH', `/api/sales/${atPort.id}/status`, { status: 'dealer' })).status, 204);
+    for (const status of ['ordered', 'delivered']) {
+      assert.equal((await call(ben, 'PATCH', `/api/sales/${settled[0].id}/status`, { status })).status, 204);
+    }
     assert.equal((await provision(ben)).pool, 0, 'a status change does not count a settled sale again');
 
-    // A new sale counts from the start.
-    assert.equal(
-      (await call(ben, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'paid' }))).status,
-      201,
-    );
+    // A new sale counts once delivered.
+    const next = await call(ben, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'paid' }));
+    assert.equal(next.status, 201);
+    assert.equal((await provision(ben)).pool, 0);
+    assert.equal((await call(ben, 'PATCH', `/api/sales/${next.body.id}/status`, { status: 'delivered' })).status, 204);
     assert.equal((await provision(ben)).pool, 2_500);
   });
 });
@@ -1298,8 +1312,10 @@ describe('reservations', () => {
     assert.equal((await call(admin, 'PATCH', `/api/sales/${id}/approval`, { approval: 'approved' })).status, 204);
     assert.equal(await pool(), before, 'approved but unpaid does not count');
     assert.equal((await status(anna, id, { status: 'paid' })).status, 204);
-    assert.equal(await pool(), before + 200); // profit 800 * 25 %
     assert.equal((await saleOf(anna, id)).status, 'paid');
+    assert.equal(await pool(), before, 'paid but not delivered does not count');
+    assert.equal((await status(anna, id, { status: 'delivered' })).status, 204);
+    assert.equal(await pool(), before + 200); // profit 800 * 25 %
   });
 
   test('a seller may reserve without approval; the reservation holds the car', async () => {
@@ -3747,7 +3763,9 @@ describe('vans: order only, Zurückgestellt', () => {
     assert.equal(approved.status, 'paid', 'the Freigabe makes it paid');
     assert.equal(approved.approval, 'approved');
     assert.ok(approved.paidAt && Date.parse(approved.paidAt) >= t0);
-    assert.equal(await provision(), before + 800, 'paid: in the pool');
+    assert.equal(await provision(), before, 'paid, not delivered: not in the pool yet');
+    assert.equal((await call(ben, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'delivered' })).status, 204);
+    assert.equal(await provision(), before + 800, 'delivered: in the pool');
 
     const db = createClient({ url: process.env.DATABASE_URL! });
     const { rows } = await db.execute(
@@ -3789,7 +3807,7 @@ describe('vans: order only, Zurückgestellt', () => {
     assert.ok(paid.paidAt);
   });
 
-  test('a rejected van asked again without a big discount is paid at once and counts in the pool', async () => {
+  test('a rejected van asked again without a big discount is paid at once and counts in the pool once delivered', async () => {
     const id = await newVan();
     const res = await call(anna, 'POST', '/api/sales', sale(id, { salePrice: 40_000 }));
     assert.equal(res.body.approval, 'pending');
@@ -3807,13 +3825,15 @@ describe('vans: order only, Zurückgestellt', () => {
     assert.ok(paid.paidAt && Date.parse(paid.paidAt) >= t0);
     assert.equal(paid.reservedUntil, null);
     assert.equal(paid.salePrice, 44_000);
-    assert.equal(await provision(), before + 1_000, 'paid: in the pool');
+    assert.equal(await provision(), before, 'paid, not delivered: not in the pool yet');
+    assert.equal((await call(ben, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'delivered' })).status, 204);
+    assert.equal(await provision(), before + 1_000, 'delivered: in the pool');
 
     const db = createClient({ url: process.env.DATABASE_URL! });
     const { rows } = await db.execute("select text from activities where kind = 'sale.price' order by id desc limit 1");
     db.close();
     assert.equal(String(rows[0].text), `Verkauf #${res.body.id}: neuer Preis 44.000 $, bezahlt`);
-    // It moves on like any paid van.
+    // It moves on like any van (back from delivered to ordered too).
     assert.equal((await call(ben, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'ordered' })).status, 204);
   });
 
@@ -3831,6 +3851,8 @@ describe('vans: order only, Zurückgestellt', () => {
     assert.equal(paid.approval, 'approved');
     assert.equal(paid.status, 'paid');
     assert.ok(paid.paidAt);
+    assert.equal(await provision(), before, 'paid, not delivered: not in the pool yet');
+    assert.equal((await call(ben, 'PATCH', `/api/sales/${res.body.id}/status`, { status: 'delivered' })).status, 204);
     assert.equal(await provision(), before + 100, 'profit 400, a quarter is 100');
   });
 
@@ -4567,5 +4589,75 @@ describe('rule guards before release', () => {
     assert.equal(res.status, 204, JSON.stringify(res.body));
     assert.ok(Date.now() - t0 >= 150, 'the write waited for the lock');
     assert.equal(await exited, 0);
+  });
+});
+
+describe('deleting a locked member', () => {
+  test('only a locked member is deleted: gone from the team, the sales stay flagged, the address is free again', async () => {
+    const dora = await invite('dora@example.test', 'Dora');
+    const doraId = (await call(dora, 'GET', '/api/auth/me')).body.id;
+    const carId = await addCar({ name: 'Dora Car', category: 'core', costPrice: 10_000, margin: 1000 });
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, { quota: 5 })).status, 204);
+    const sold = await call(dora, 'POST', '/api/sales', sale(carId, { status: 'delivered' }));
+    assert.equal(sold.status, 201, JSON.stringify(sold.body));
+    const meId = (await call(admin, 'GET', '/api/auth/me')).body.id;
+
+    assert.equal((await call(anna, 'DELETE', `/api/users/${doraId}`)).status, 403);
+    const active = await call(admin, 'DELETE', `/api/users/${doraId}`);
+    assert.equal(active.status, 409);
+    assert.equal(active.body.message, 'Nur gesperrte Mitarbeiter können gelöscht werden.');
+    assert.equal((await call(admin, 'DELETE', `/api/users/${meId}`)).status, 400);
+
+    assert.equal((await call(admin, 'PATCH', `/api/users/${doraId}`, { active: false })).status, 204);
+    // A locked member is no longer asked to approve: not in any document's Zustimmungen.
+    const docs = (await call(admin, 'GET', '/api/documents')).body as any[];
+    const locked = new Set(
+      ((await call(admin, 'GET', '/api/users')).body as any[]).filter((u) => !u.active).map((u) => u.id),
+    );
+    assert.ok(locked.has(doraId));
+    for (const d of docs) {
+      const members = (await call(admin, 'GET', `/api/documents/${d.id}/approvals`)).body.members as any[];
+      assert.ok(!members.some((m) => locked.has(m.userId)), d.title);
+    }
+
+    assert.equal((await call(admin, 'DELETE', `/api/users/${doraId}`)).status, 204);
+    assert.equal((await call(admin, 'DELETE', `/api/users/${doraId}`)).status, 404);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${doraId}`, { active: true })).status, 404);
+    assert.equal((await call(admin, 'GET', `/api/users/${doraId}/profile`)).status, 404);
+    for (const cookie of [admin, anna]) {
+      const team = (await call(cookie, 'GET', '/api/users')).body as any[];
+      assert.ok(!team.some((u) => u.id === doraId));
+      assert.ok(team.every((u) => !('deletedAt' in u)));
+    }
+
+    const sales = (await call(anna, 'GET', '/api/sales')).body as any[];
+    const kept = sales.find((s) => s.id === sold.body.id);
+    assert.deepEqual([kept.sellerName, kept.sellerDeleted], ['Dora', true]);
+    assert.ok(sales.filter((s) => s.sellerId !== doraId).every((s) => s.sellerDeleted === false));
+    // Their delivered sale still counts; management sees the seller flagged in Buchhaltung.
+    const seller = (await call(admin, 'GET', '/api/provision')).body.sellers.find((s: any) => s.userId === doraId);
+    assert.equal(seller.deleted, true);
+
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    const { rows } = await db.execute({ sql: 'select email, phone from users where id = ?', args: [doraId] });
+    const { rows: log } = await db.execute("select text from activities where kind = 'user.delete' order by id desc");
+    db.close();
+    assert.equal(String(rows[0].email), `geloescht-${doraId}@benefactor.invalid`);
+    assert.equal(String(rows[0].phone), '');
+    assert.equal(String(log[0].text), 'Gelöscht: Dora');
+
+    // The address can be invited again, as a new account.
+    assert.equal(
+      (await call(admin, 'POST', '/api/users', { email: 'dora@example.test', name: 'Dora', role: 'sales' })).status,
+      204,
+    );
+  });
+
+  test('the stand-in account for former sellers cannot be deleted', async () => {
+    const standIn = ((await call(admin, 'GET', '/api/users')).body as any[]).find((u) =>
+      u.email.endsWith('@benefactor.invalid'),
+    );
+    assert.ok(standIn);
+    assert.equal((await call(admin, 'DELETE', `/api/users/${standIn.id}`)).status, 400);
   });
 });

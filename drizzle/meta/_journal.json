@@ -22,6 +22,13 @@
       "when": 1798386274703,
       "tag": "0002_install_done",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798391618945,
+      "tag": "0003_user_deleted",
+      "breakpoints": true
     }
   ]
 }

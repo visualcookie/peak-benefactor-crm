@@ -50,7 +50,7 @@ const sale = (o: Partial<PoolSale>): PoolSale => ({
 });
 
 test('pool is 25 % of profit, rounded down, split equally', () => {
-  const r = computePool([sale({ salePrice: 100_000, costPrice: 57_000 }), sale({ sellerId: 2, status: 'paid' })]);
+  const r = computePool([sale({ salePrice: 100_000, costPrice: 57_000 }), sale({ sellerId: 2 })]);
   assert.deepEqual(r, { pool: 11_200, sellerIds: [1, 2], equalShare: 5_600 });
 });
 
@@ -59,10 +59,10 @@ test('unapproved and settled sales do not count', () => {
   assert.deepEqual(r, { pool: 0, sellerIds: [], equalShare: 0 });
 });
 
-test('every sale is paid, so it counts at any delivery step', () => {
-  const statuses = ['paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
-  const r = computePool(statuses.map((status) => sale({ status })));
-  assert.equal(r.pool, floor100(5 * 2_000 * 0.25));
+test('only a delivered sale counts; paid alone is not enough', () => {
+  const statuses = ['reserved', 'onHold', 'paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
+  const r = computePool(statuses.map((status, i) => sale({ status, sellerId: i + 1 })));
+  assert.deepEqual(r, { pool: floor100(2_000 * 0.25), sellerIds: [7], equalShare: 500 });
 });
 
 test('the calendar day is the one in Berlin', () => {
@@ -209,7 +209,7 @@ test('Zurückgestellt: a van waits on hold, never expires, holds nothing and is 
   assert.equal(reservationExpired({ status: 'reserved', approval: 'none', reservedUntil: past }), true);
   assert.equal(holdsCar({ status: 'onHold', approval: 'none', reservedUntil: null }), false);
   assert.equal(computePool([sale({ status: 'onHold' })]).pool, 0);
-  assert.equal(computePool([sale({ status: 'onHold' }), sale({ status: 'paid' })]).pool, 500);
+  assert.equal(computePool([sale({ status: 'onHold' }), sale({ status: 'delivered' })]).pool, 500);
 });
 
 test('the Benefactor Läufer can be ordered mit Panel', () => {

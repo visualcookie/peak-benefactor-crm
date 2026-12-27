@@ -5,7 +5,7 @@ import { api } from '../lib/api.ts';
 import { APPROVAL, date, money, VAN_REFUND } from '../lib/format.ts';
 import { deliveryDue } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
-import { Badge } from '../ui/display.tsx';
+import { Badge, DeletedBadge } from '../ui/display.tsx';
 import { CancelIcon, CheckIcon, DeleteIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { row, table, td, th } from '../ui/styles.ts';
@@ -95,7 +95,12 @@ export function SalesTable({
                 className={`${row} group ${isNew ? 'animate-[pulse_1s_ease-in-out_3] bg-gold/15 ring-1 ring-inset ring-gold/60' : ''}`}
               >
                 <td className={`${cell} whitespace-nowrap text-white/60 tabular-nums`}>{date(s.createdAt)}</td>
-                {showSeller && <td className={cell}>{s.sellerName}</td>}
+                {showSeller && (
+                  <td className={cell}>
+                    {s.sellerName}
+                    {s.sellerDeleted && <DeletedBadge />}
+                  </td>
+                )}
                 {showCustomer && (
                   <td className={cell}>
                     <div>

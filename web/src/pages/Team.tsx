@@ -3,13 +3,14 @@ import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { api, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
+import { deleteQuestion } from '../lib/profile.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
-import { InviteIcon, LockIcon, PhoneIcon, TeamIcon, UnlockIcon } from '../ui/icons.ts';
+import { DeleteIcon, InviteIcon, LockIcon, PhoneIcon, TeamIcon, UnlockIcon } from '../ui/icons.ts';
 import { useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel } from '../ui/styles.ts';
 
@@ -50,6 +51,11 @@ export function Team() {
       () => api(`users/${u.id}`, 'PATCH', { active: !active }),
       active ? `${u.name} gesperrt.` : `${u.name} entsperrt.`,
     );
+  };
+
+  const remove = async (u: Member) => {
+    if (!(await confirm(deleteQuestion(u.name), { danger: true, confirmLabel: 'Löschen' }))) return;
+    await lock.act(() => api(`users/${u.id}`, 'DELETE'), `${u.name} gelöscht.`);
   };
 
   return (
@@ -130,6 +136,11 @@ export function Team() {
                     onClick={() => toggle(u)}
                   >
                     {active ? 'Sperren' : 'Entsperren'}
+                  </Button>
+                )}
+                {management && !active && !u.email?.endsWith('@benefactor.invalid') && (
+                  <Button size="sm" variant="danger" icon={DeleteIcon} disabled={lock.busy} onClick={() => remove(u)}>
+                    Löschen
                   </Button>
                 )}
               </li>

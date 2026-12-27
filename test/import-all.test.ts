@@ -132,7 +132,8 @@ test('imports everything into the target database', async () => {
   assert.equal(klausCustomer.phone, '015-111');
   assert.equal((await query('select * from wishes')).length, 1);
 
-  assert.match(r.out, /Topf.*5\.500 \$/);
+  // The open sales are paid, not delivered: none is in the pool yet (only delivered sales count).
+  assert.match(r.out, /Topf: 0 \$ aus 0 offenen Verkäufen/);
   assert.match(r.out, /davon auf dem deaktivierten Konto Gerd: 1\n/);
   assert.match(r.out, /davon auf „Ehemalige“: 1\n/);
   assert.match(r.out, /Old Man/);

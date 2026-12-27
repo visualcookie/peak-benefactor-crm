@@ -63,7 +63,7 @@ Earlier app choices: a Python app and PocketBase were dropped in favour of NestJ
 - Expired (deadline passed while still reserved): shown as "Abgelaufen", frees the car, can no
   longer be paid, approved or extended. A new sale is needed. Checked on every request, no job.
 - "Zahlung erhalten" (reserved → paid, or → Am Autohaus for a showroom unit) needs approval none
-  or approved. Provision counts from paid on. No way back to Reserviert.
+  or approved. Provision counts once delivered (Ausgeliefert). No way back to Reserviert.
 - Rejected: frees the car. While the 48 h run, the seller may change the price and ask again; it
   then needs the car to be available again, is checked like a new sale and gets a new 48 h.
   No counter-offer. A rejected or expired reservation is shown faded in the tables.
@@ -84,7 +84,7 @@ Earlier app choices: a Python app and PocketBase were dropped in favour of NestJ
 - Pool = 25% of (sale price - purchase price) over all sales not yet paid out,
   total rounded down to 100. Showroom sales use that unit's purchase price
   (for an Ankauf the price we paid); special purchase prices are kept.
-- Every sale is paid, so every approved, unsettled sale counts, whatever its delivery status.
+- Only delivered (Ausgeliefert), approved, unsettled sales count (decided 2026-12-27; paid alone is not enough).
 - Shares start equal among everyone with a counting sale, rounded down to 100.
   Management can adjust them; the total cannot exceed the pool.
 - "Paid out" stores a snapshot and marks those sales as settled.
@@ -115,7 +115,8 @@ Folder layout, component library, styling, exact table design.
 ## Decided by the owner
 1. Lagerfahrzeuge (cars with a free showroom unit) can be ordered without a quota,
    also when they are not in the weekly catalogue.
-2. Every sale is paid; every approved, unsettled sale counts towards the pool (decided 2026-12-24).
+2. Every sale is paid; an approved, unsettled sale counts towards the pool once delivered (decided 2026-12-27,
+   before: from paid on).
 
 ## Categories, units and Ankauf (decided 2026-12-24)
 Details: `2026-12-24-special-and-exchange-cars-design.md`.

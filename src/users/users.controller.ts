@@ -1,5 +1,5 @@
 import { CurrentUser } from '@nestjs/authentication';
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { Management } from '../auth/management.js';
@@ -55,6 +55,14 @@ export class UsersController {
   @HttpCode(204)
   async update(@CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number, @Body() body: UserChangesDto) {
     await this.users.update(me, id, body);
+  }
+
+  /** Only a locked member; their sales stay (see UsersService.remove). */
+  @Management()
+  @Delete('users/:id')
+  @HttpCode(204)
+  async remove(@CurrentUser() me: SessionUser, @Param('id', ParseIntPipe) id: number) {
+    await this.users.remove(me, id);
   }
 
   @Get('profile')

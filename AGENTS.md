@@ -54,7 +54,8 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
   Vans are no catalogue order and get no delivery date.
 - "mit Panel" is on the sale (`sales.panel`), offered for cars with `panelOption` (vans; Läufer): Nur Gewerbe,
   Privat only as the approved exception with a Grund.
-- Pool: 25 % of profit on approved, unsettled, paid sales (any status but reserved or onHold); rounded down to 100.
+- Pool: 25 % of profit on approved, unsettled, delivered sales (Ausgeliefert only; paid alone is not enough, decided
+  2026-12-27); rounded down to 100.
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
 - A showroom (Aussteller) sale never counts towards the week quota, unlike the sheet (decided 2026-12-25); the import report's quota
   differences on such cars are expected. Lagerfahrzeuge and Aussteller get no delivery date, only catalogue orders do.

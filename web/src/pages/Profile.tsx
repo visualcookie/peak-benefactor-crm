@@ -13,14 +13,14 @@ import {
 } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
-import { AREA_LABEL, activityTime } from '../lib/profile.ts';
+import { AREA_LABEL, activityTime, deleteQuestion } from '../lib/profile.ts';
 import { apiQuery, queryClient, refresh } from '../lib/query.ts';
 import { isManagement, meQuery, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
-import { CheckIcon, IbanIcon, LockIcon, PhoneIcon, UnlockIcon } from '../ui/icons.ts';
+import { CheckIcon, DeleteIcon, IbanIcon, LockIcon, PhoneIcon, UnlockIcon } from '../ui/icons.ts';
 import { toast, useAct, useConfirm } from '../ui/overlays.tsx';
 import { panel, table, td, th } from '../ui/styles.ts';
 import { NotFound } from './NotFound.tsx';
@@ -99,6 +99,7 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   const { user } = data;
   const confirm = useConfirm();
   const lock = useAct();
+  const navigate = useNavigate();
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [role, setRole] = useState<Role>(user.role);
@@ -166,6 +167,19 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
       () => api(`users/${user.id}`, 'PATCH', { active: !user.active }),
       user.active ? `${user.name} gesperrt.` : `${user.name} entsperrt.`,
     );
+  };
+
+  const remove = async () => {
+    if (!(await confirm(deleteQuestion(user.name), { danger: true, confirmLabel: 'Löschen' }))) return;
+    try {
+      await api(`users/${user.id}`, 'DELETE');
+      toast.success(`${user.name} gelöscht.`);
+      // Away first: the profile is gone (404) once the data reloads.
+      await navigate({ to: '/team', replace: true });
+      refresh();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
   };
 
   return (
@@ -240,6 +254,11 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
             onClick={toggle}
           >
             {user.active ? 'Sperren' : 'Entsperren'}
+          </Button>
+        )}
+        {mode === 'management' && !own && !user.active && (
+          <Button type="button" variant="danger" icon={DeleteIcon} disabled={lock.busy} onClick={remove}>
+            Löschen
           </Button>
         )}
         <Button type="submit" icon={CheckIcon} disabled={busy || !changed || (mode === 'management' && !name.trim())}>

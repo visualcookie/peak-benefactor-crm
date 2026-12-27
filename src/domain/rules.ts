@@ -108,7 +108,7 @@ export function contactEffect(
  */
 export const SALE_STATUSES = ['reserved', 'onHold', 'paid', 'ordered', 'port', 'dealer', 'delivered'] as const;
 export type SaleStatus = (typeof SALE_STATUSES)[number];
-/** Not paid yet: a reservation, or a van sale on hold. Neither counts as a purchase or for the pool. */
+/** Not paid yet: a reservation, or a van sale on hold. Neither counts as a purchase. */
 export const unpaid = (status: SaleStatus) => status === 'reserved' || status === 'onHold';
 /** How a sale waits for approval: a van is put on hold (already paid), any other car is reserved. */
 export const waitingStatus = (orderOnlyCar: boolean): SaleStatus => (orderOnlyCar ? 'onHold' : 'reserved');
@@ -188,8 +188,9 @@ export interface PoolSale {
   payoutId: number | null;
 }
 
+/** Only a car delivered to the customer counts (decided 2026-12-27); paid alone is not enough. */
 export const countsForPool = (s: PoolSale) =>
-  s.payoutId === null && !unpaid(s.status) && (s.approval === 'none' || s.approval === 'approved');
+  s.payoutId === null && s.status === 'delivered' && (s.approval === 'none' || s.approval === 'approved');
 
 export function computePool(sales: PoolSale[]) {
   const counting = sales.filter(countsForPool);

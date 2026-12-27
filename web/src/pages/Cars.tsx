@@ -1,11 +1,12 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar, type Settings } from '../lib/api.ts';
 import { CAR_GROUP, CAR_GROUPS, type CarGroup, carGroup, costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
+import { CARS_GROUPS, type CarsGroupSlug } from '../lib/navigation.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
@@ -40,8 +41,14 @@ export function Cars() {
   const { data: cars, error, isLoading } = useQuery(apiQuery<CatalogCar[]>('catalog?all=1'));
   const { data: settings } = useQuery(apiQuery<Settings>(management ? 'settings' : null));
   const markup = settings?.catalogMarkup ?? DEFAULT_CATALOG_MARKUP;
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  // Group and search live in the address (as on Verkaufen), so a reload or a shared link keeps them.
+  const { gruppe, q: query = '' } = useSearch({ from: '/app/fahrzeuge' });
+  const filter: Filter = gruppe ? CARS_GROUPS[gruppe] : 'all';
+  const setSearch = (next: { gruppe?: CarsGroupSlug; q?: string }) =>
+    navigate({ to: '.', search: (s) => ({ ...s, ...next }), replace: true, resetScroll: false });
+  const setQuery = (q: string) => setSearch({ q: q || undefined });
+  const setFilter = (f: Filter) =>
+    setSearch({ gruppe: (Object.keys(CARS_GROUPS) as CarsGroupSlug[]).find((g) => CARS_GROUPS[g] === f) });
   const [markupOpen, setMarkupOpen] = useState(false);
   const confirm = useConfirm();
   const { act, busy } = useAct();
@@ -81,7 +88,9 @@ export function Cars() {
       );
   }, [cars, filter, query, margins]);
 
-  const open = (car: CatalogCar) => navigate({ to: '/fahrzeuge/$id', params: { id: String(car.id) } });
+  // fromList: "Zurück" on the car goes back here, with the group and search kept.
+  const open = (car: CatalogCar) =>
+    navigate({ to: '/fahrzeuge/$id', params: { id: String(car.id) }, state: { fromList: true } });
 
   const saveMargin = async (car: CatalogCar, margin: number) => {
     setMargins((m) => ({ ...m, [car.id]: margin }));

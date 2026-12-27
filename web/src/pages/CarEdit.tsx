@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   catalogPrice,
@@ -104,6 +104,13 @@ export function CarEdit() {
   const id = idParam === undefined ? null : Number(idParam);
   const isNew = id === null;
   const navigate = useNavigate();
+  const router = useRouter();
+  // Opened from the list: back returns there (group and search kept, the browser's back button agrees).
+  const fromList = useLocation({ select: (l) => l.state.fromList });
+  const toList = (replace = false) => {
+    if (fromList) router.history.back();
+    else navigate({ to: '/fahrzeuge', replace });
+  };
 
   const { data: cars, error: loadError, isLoading } = useQuery(apiQuery<CatalogCar[]>(isNew ? null : 'catalog'));
   const { data: settings } = useQuery(apiQuery<Settings>('settings'));
@@ -193,14 +200,22 @@ export function CarEdit() {
       await api(`cars/${car.id}`, 'DELETE');
       toast.success(`${car.name} entfernt.`);
       refresh();
-      navigate({ to: '/fahrzeuge', replace: true });
+      toList(true);
     } catch (err) {
       toast.error((err as Error).message);
     }
   };
 
   const back = (
-    <Link to="/fahrzeuge" className="text-sm text-white/55 hover:text-gold">
+    <Link
+      to="/fahrzeuge"
+      onClick={(e) => {
+        if (!fromList) return;
+        e.preventDefault();
+        toList();
+      }}
+      className="text-sm text-white/55 hover:text-gold"
+    >
       ← Alle Fahrzeuge
     </Link>
   );
@@ -472,7 +487,7 @@ export function CarEdit() {
                   Fahrzeug entfernen
                 </Button>
               )}
-              <Button variant="ghost" onClick={() => navigate({ to: '/fahrzeuge' })}>
+              <Button variant="ghost" onClick={() => toList()}>
                 Zurück
               </Button>
               <Button type="submit" icon={isNew ? AddIcon : CheckIcon} disabled={saving}>

@@ -8,7 +8,14 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { AppLayout } from './layout/AppLayout.tsx';
-import { customersSearch, loginSearch, parseSearch, sellSearch, stringifySearch } from './lib/navigation.ts';
+import {
+  carsSearch,
+  customersSearch,
+  loginSearch,
+  parseSearch,
+  sellSearch,
+  stringifySearch,
+} from './lib/navigation.ts';
 import { queryClient } from './lib/query.ts';
 import { isManagement, meQuery } from './lib/session.ts';
 import { Login } from './pages/Login.tsx';
@@ -96,6 +103,7 @@ const carsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/fahrzeuge',
   component: lazyRouteComponent(() => import('./pages/Cars.tsx'), 'Cars'),
+  validateSearch: carsSearch,
 });
 const documentsRoute = createRoute({
   getParentRoute: () => appRoute,

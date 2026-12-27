@@ -42,6 +42,15 @@ export function sellSearch(raw: Record<string, unknown>): { filter?: SellFilter;
   return clean({ filter, q: text(raw.q), stueck: positiveInt(raw.stueck) });
 }
 
+/** Fahrzeuge: the group in German in the address (`?gruppe=van`), mapped to the display group. */
+export const CARS_GROUPS = { sortiment: 'sortiment', van: 'van', sondermodell: 'special', boerse: 'exchange' } as const;
+export type CarsGroupSlug = keyof typeof CARS_GROUPS;
+
+export function carsSearch(raw: Record<string, unknown>): { gruppe?: CarsGroupSlug; q?: string } {
+  const gruppe = (Object.keys(CARS_GROUPS) as CarsGroupSlug[]).find((g) => g === raw.gruppe);
+  return clean({ gruppe, q: text(raw.q) });
+}
+
 export function customersSearch(raw: Record<string, unknown>): { kunde?: number } {
   return clean({ kunde: positiveInt(raw.kunde) });
 }

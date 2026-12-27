@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  carsSearch,
   customersSearch,
   loginSearch,
   parseSearch,
@@ -30,6 +31,10 @@ test('safeRedirect keeps app paths only', () => {
 test('sellSearch checks each key', () => {
   assert.deepEqual(sellSearch({ filter: 'lager', q: '123', stueck: '7' }), { filter: 'lager', q: '123', stueck: 7 });
   assert.deepEqual(sellSearch({ filter: 'x', q: '', stueck: '-1' }), {});
+});
+test('carsSearch takes a known group and the search text', () => {
+  assert.deepEqual(carsSearch({ gruppe: 'sondermodell', q: 'Adder' }), { gruppe: 'sondermodell', q: 'Adder' });
+  assert.deepEqual(carsSearch({ gruppe: 'special', q: '' }), {});
 });
 test('customersSearch takes a positive id', () => {
   assert.deepEqual(customersSearch({ kunde: '12' }), { kunde: 12 });

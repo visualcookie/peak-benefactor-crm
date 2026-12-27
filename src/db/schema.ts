@@ -20,6 +20,8 @@ export const users = sqliteTable('users', {
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   phone: text('phone').notNull().default(''),
   iban: text('iban').notNull().default(''),
+  /** Deleted by management (only a locked member): gone from the team, their sales stay with a "Gelöscht" flag. */
+  deletedAt: text('deleted_at'),
 });
 
 /** The log of every change, shown as a member's timeline. */

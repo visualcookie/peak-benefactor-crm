@@ -25,3 +25,7 @@ export function activityTime(at: string): string {
   );
   return `${parts.day}.${parts.month}. ${parts.hour}:${parts.minute}`;
 }
+
+/** Only a locked member can be deleted; Team and the profile ask the same. */
+export const deleteQuestion = (name: string) =>
+  `${name} endgültig löschen? Das Konto verschwindet aus dem Team, die Verkäufe bleiben mit dem Namen (markiert „Gelöscht“).`;

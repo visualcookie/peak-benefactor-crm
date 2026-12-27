@@ -5,7 +5,7 @@ import { date, money } from '../lib/format.ts';
 import { distribute, type Entry, entryAmount, percentOf, type Unit } from '../lib/payout.ts';
 import { apiQuery } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
-import { Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { DeletedBadge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { NumberField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { IbanIcon, PayoutIcon, ResetIcon } from '../ui/icons.ts';
@@ -121,6 +121,7 @@ function Payout({ data }: { data: ProvisionData }) {
                     <tr key={s.userId} className={row}>
                       <td className={td}>
                         {s.name}
+                        {s.deleted && <DeletedBadge />}
                         <p
                           className={`flex items-center gap-1 text-xs tabular-nums ${s.iban ? 'text-white/60' : 'text-white/35'}`}
                         >

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { Mailer } from '@nestjs/mail';
-import { and, desc, eq, gte, lt, ne, notInArray, SQL, sql, sum } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, isNull, lt, ne, notInArray, SQL, sql, sum } from 'drizzle-orm';
 import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
 import { Database } from '../db/database.js';
@@ -16,6 +16,7 @@ import {
   activities,
   documentApprovals,
   documents,
+  magicLinks,
   payoutShares,
   payouts,
   sales,
@@ -59,6 +60,7 @@ export interface UserChanges {
 
 export const PAGE_SIZE = 50;
 const ROLE_LABEL: Record<Role, string> = { sales: 'Verkauf', management: 'Leitung' };
+const NOT_FOUND = 'Mitarbeiter nicht gefunden.';
 const EMAIL_TAKEN = 'Diese E-Mail-Adresse hat schon ein anderes Konto.';
 const IBAN_ERROR = 'IBAN: 5 oder 6 Ziffern.';
 /** The stand-in account for former sellers of the import. */
@@ -96,12 +98,16 @@ export class UsersService {
     private readonly activity: ActivityService,
   ) {}
 
-  /** The team. Only management sees e-mail addresses and IBANs. */
+  /** The team, without deleted members. Only management sees e-mail addresses and IBANs. */
   list(me: SessionUser) {
-    if (me.role === 'management') return this.db.select().from(users).orderBy(users.name);
+    const { deletedAt: _, ...columns } = getTableColumns(users);
+    if (me.role === 'management') {
+      return this.db.select(columns).from(users).where(isNull(users.deletedAt)).orderBy(users.name);
+    }
     return this.db
       .select({ id: users.id, name: users.name, role: users.role, phone: users.phone, active: users.active })
       .from(users)
+      .where(isNull(users.deletedAt))
       .orderBy(users.name);
   }
 
@@ -125,7 +131,7 @@ export class UsersService {
   async update(me: SessionUser, id: number, body: UserChanges) {
     if (body.active === false && id === me.id) throw new BadRequestException('Du kannst dich nicht selbst sperren.');
     const [target] = await this.db.select().from(users).where(eq(users.id, id));
-    if (!target) throw new NotFoundException('Mitarbeiter nicht gefunden.');
+    if (!target || target.deletedAt) throw new NotFoundException(NOT_FOUND);
     if (isStandIn(target.email)) {
       if (body.active === true) throw new BadRequestException('Dieses Konto kann nicht entsperrt werden.');
       const others = (['name', 'email', 'role', 'phone', 'iban'] as const).some((k) => body[k] !== undefined);
@@ -205,6 +211,29 @@ export class UsersService {
     }
   }
 
+  /**
+   * Management deletes a locked member. The row stays (their sales, payouts and log lines refer to it), but the
+   * member leaves the team for good: the address is freed for a new account, the phone is cleared. The IBAN stays
+   * for a payout still owed from their sales.
+   */
+  async remove(me: SessionUser, id: number) {
+    if (id === me.id) throw new BadRequestException('Du kannst dich nicht selbst löschen.');
+    const [target] = await this.db.select().from(users).where(eq(users.id, id));
+    if (!target || target.deletedAt) throw new NotFoundException(NOT_FOUND);
+    if (isStandIn(target.email)) throw new BadRequestException('Dieses Konto kann nicht gelöscht werden.');
+    if (target.active) throw new ConflictException('Nur gesperrte Mitarbeiter können gelöscht werden.');
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({ deletedAt: new Date().toISOString(), email: `geloescht-${id}@benefactor.invalid`, phone: '' })
+        .where(eq(users.id, id));
+      // Locking ended the sessions already; a link requested before the lock dies with the address.
+      await tx.delete(sessions).where(eq(sessions.userId, String(id)));
+      await tx.delete(magicLinks).where(eq(magicLinks.email, target.email));
+      await this.activity.log(tx, me.id, 'user.delete', `Gelöscht: ${target.name}`);
+    });
+  }
+
   async ownProfile(me: SessionUser) {
     const [row] = await this.db
       .select({
@@ -263,8 +292,8 @@ export class UsersService {
         iban: users.iban,
       })
       .from(users)
-      .where(eq(users.id, id));
-    if (!user) throw new NotFoundException('Mitarbeiter nicht gefunden.');
+      .where(and(eq(users.id, id), isNull(users.deletedAt)));
+    if (!user) throw new NotFoundException(NOT_FOUND);
     return user;
   }
 

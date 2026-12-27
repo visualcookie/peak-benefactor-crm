@@ -238,6 +238,8 @@ export interface Sale {
   id: number;
   sellerId: number;
   sellerName: string;
+  /** The seller's account was deleted by management. */
+  sellerDeleted: boolean;
   carId: number;
   carName: string;
   showroomUnitId: number | null;
@@ -283,6 +285,8 @@ export interface Provision {
     userId: number;
     name: string;
     iban: string;
+    /** The member's account was deleted; their sales still count. */
+    deleted: boolean;
     count: number;
     revenue: number;
     profit: number;

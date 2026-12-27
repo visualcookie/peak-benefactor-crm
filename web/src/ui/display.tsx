@@ -177,6 +177,15 @@ export function Checkbox({
   );
 }
 
+/** Next to the name of a member management deleted (their sales stay). */
+export function DeletedBadge() {
+  return (
+    <Badge tone="red" className="ml-2 align-middle">
+      Gelöscht
+    </Badge>
+  );
+}
+
 export function Switch({
   checked,
   onCheckedChange,
@@ -192,9 +201,10 @@ export function Switch({
       <BaseSwitch.Root
         checked={checked}
         onCheckedChange={(c) => onCheckedChange(c)}
-        className="relative h-5 w-9 rounded-full border border-white/20 bg-white/10 transition data-[checked]:border-gold data-[checked]:bg-gold/80"
+        className="inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-white/20 bg-white/10 p-px transition data-[checked]:border-gold data-[checked]:bg-gold/80"
       >
-        <BaseSwitch.Thumb className="block size-4 translate-x-0.5 rounded-full bg-white transition data-[checked]:translate-x-[17px]" />
+        {/* Track 36 × 20 px with a 1 px border and 1 px padding: the 16 px thumb moves 16 px. */}
+        <BaseSwitch.Thumb className="block size-4 rounded-full bg-white shadow transition-transform data-[checked]:translate-x-4" />
       </BaseSwitch.Root>
       {children}
     </label>

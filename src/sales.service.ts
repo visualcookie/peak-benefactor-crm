@@ -206,6 +206,7 @@ export class SalesService {
         carCategory: cars.category,
         carVan: cars.van,
         sellerName: users.name,
+        sellerDeletedAt: users.deletedAt,
         pickedUpByName: picker.name,
       })
       .from(sales)
@@ -214,19 +215,23 @@ export class SalesService {
       .leftJoin(picker, eq(sales.pickedUpBy, picker.id))
       .where(filter.customerId !== undefined ? eq(sales.customerId, filter.customerId) : undefined)
       .orderBy(desc(sales.createdAt));
-    return rows.map(({ sale, carName, carCategory, carVan, sellerName: accountName, pickedUpByName }) => {
-      const { pickedUpBy, pickedUpAt, ...rest } = sale;
-      const management = user.role === 'management';
-      return {
-        ...rest,
-        carName,
-        /** A van: put on hold instead of reserved, ordered by management. */
-        orderOnly: orderOnly(carCategory, carVan),
-        sellerName: sale.sellerName || accountName,
-        reservationExpired: reservationExpired(sale),
-        ...(management ? { pickedUpBy, pickedUpByName, pickedUpAt } : {}),
-      };
-    });
+    return rows.map(
+      ({ sale, carName, carCategory, carVan, sellerName: accountName, sellerDeletedAt, pickedUpByName }) => {
+        const { pickedUpBy, pickedUpAt, ...rest } = sale;
+        const management = user.role === 'management';
+        return {
+          ...rest,
+          carName,
+          /** A van: put on hold instead of reserved, ordered by management. */
+          orderOnly: orderOnly(carCategory, carVan),
+          sellerName: sale.sellerName || accountName,
+          /** The seller's account was deleted (the web flags the name). */
+          sellerDeleted: sellerDeletedAt !== null,
+          reservationExpired: reservationExpired(sale),
+          ...(management ? { pickedUpBy, pickedUpByName, pickedUpAt } : {}),
+        };
+      },
+    );
   }
 
   /**
@@ -492,6 +497,7 @@ export class SalesService {
         userId: id,
         name: people.find((p) => p.id === id)?.name ?? '?',
         iban: people.find((p) => p.id === id)?.iban ?? '',
+        deleted: Boolean(people.find((p) => p.id === id)?.deletedAt),
         count: mine.length,
         revenue: mine.reduce((sum, s) => sum + s.salePrice, 0),
         profit: mine.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
