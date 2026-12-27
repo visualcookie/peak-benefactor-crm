@@ -37,8 +37,10 @@ import { CatalogService, listed, sellableBySalesman, unsoldUnit } from './catalo
 import { Database } from './db/database.js';
 import { isUniqueViolation } from './db/errors.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
+import { REPORT_START } from './domain/report.js';
 import {
   type Category,
+  isDay,
   moneyText,
   orderOnly,
   percentText,
@@ -93,6 +95,8 @@ class SettingsDto {
   @ValidateIf(given) @IsInt() @Min(0) @Max(10_000) catalogMarkup?: number;
   /** The weekly Grundgehalt per rank (a rank left out keeps its rate); checked in the handler. */
   @ValidateIf(given) @IsObject() salaryRates?: Record<string, unknown>;
+  /** The Monday the Auswertung starts at; checked in the handler. */
+  @ValidateIf(given) @IsString() reportFrom?: string;
 }
 
 type CarKind = { category: Category; van: boolean };
@@ -305,7 +309,11 @@ export class AdminController {
   @Management()
   @Get('settings')
   async getSettings() {
-    return { catalogMarkup: await this.settings.catalogMarkup(), salaryRates: await this.settings.salaryRates() };
+    return {
+      catalogMarkup: await this.settings.catalogMarkup(),
+      salaryRates: await this.settings.salaryRates(),
+      reportFrom: await this.settings.reportFrom(),
+    };
   }
 
   @Management()
@@ -319,11 +327,18 @@ export class AdminController {
         throw new BadRequestException(`Gehalt für ${RANK_LABEL[rank as Rank]}: ganze Zahl von 0 bis 1.000.000.`);
       }
     }
-    if (body.catalogMarkup === undefined && !rates.length)
+    if (body.reportFrom !== undefined) {
+      if (!isDay(body.reportFrom) || new Date(`${body.reportFrom}T00:00:00Z`).getUTCDay() !== 1) {
+        throw new BadRequestException('Auswertung ab: Bitte den Montag einer Kalenderwoche angeben.');
+      }
+      if (body.reportFrom < REPORT_START) throw new BadRequestException('Auswertung ab: Frühestens KW 46 (2026).');
+    }
+    if (body.catalogMarkup === undefined && !rates.length && body.reportFrom === undefined)
       throw new BadRequestException('Keine Einstellung angegeben.');
     await this.db.transaction(async (tx) => {
       if (body.catalogMarkup !== undefined) await this.settings.setCatalogMarkup(body.catalogMarkup, tx);
       for (const [rank, value] of rates) await this.settings.setSalaryRate(rank as Rank, value as number, tx);
+      if (body.reportFrom !== undefined) await this.settings.setReportFrom(body.reportFrom, tx);
       await this.activity.log(tx, user.id, 'settings', 'Einstellungen geändert');
     });
   }

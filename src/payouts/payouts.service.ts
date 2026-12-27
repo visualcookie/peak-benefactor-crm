@@ -48,8 +48,16 @@ function checkWeek(day: unknown, what: string): string {
   return day;
 }
 
-/** The first KW with Grundgehalt due; the tests move it (`PAYOUT_FROM` in the environment), as they cannot move the clock. */
-const payoutFrom = () => process.env.PAYOUT_FROM ?? PAYOUT_FROM;
+const isMonday = (day: unknown): day is string => isDay(day) && new Date(`${day}T00:00:00Z`).getUTCDay() === 1;
+
+/**
+ * The first KW with Grundgehalt due. Only under `NODE_ENV=test` may `PAYOUT_FROM` in the environment move it (the tests
+ * cannot move the clock); it must be a Monday, else it is ignored.
+ */
+const payoutFrom = () => {
+  const override = process.env.PAYOUT_FROM;
+  return process.env.NODE_ENV === 'test' && isMonday(override) ? override : PAYOUT_FROM;
+};
 
 /** The stand-in account for former sellers (a deleted member's address is of the same domain, but they are paid). */
 const isFormerAccount = (p: { email: string; deletedAt: string | null }) => p.deletedAt === null && isStandIn(p.email);
@@ -122,7 +130,8 @@ export class PayoutsService {
           employed: employedThen(p),
         };
       })
-      .filter((m) => m.dueWeeks.length > 0 || m.inPool || m.employed)
+      // A deleted member is listed only with something due (Grundgehalt or a share); the others while employed that week.
+      .filter((m) => m.dueWeeks.length > 0 || m.inPool || (m.employed && !m.deleted))
       .map(({ inPool: _, employed: __, ...m }) => m);
     return {
       pool,

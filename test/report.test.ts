@@ -33,6 +33,7 @@ const input = (over: Partial<ReportInput> = {}): ReportInput => ({
   expenses: [],
   members: [],
   rates: DEFAULT_SALARY,
+  from: '2026-11-09',
   freeUnits: [],
   ...over,
 });
@@ -394,4 +395,69 @@ test('Kennzahlen are the same in the month view', () => {
   assert.deepEqual(month, week);
   assert.equal(week.avgSalesPerWeek, 0.25);
   assert.equal(week.neededSalesPerWeek, 0);
+});
+
+test('periods before `from` are dropped, and so are their sales, Spesen and base lines', () => {
+  const sales = [
+    sale({ createdAt: '2026-12-15T12:00:00.000Z' }), // before from
+    sale({ createdAt: '2026-12-23T12:00:00.000Z' }),
+  ];
+  const expenses = [
+    { day: '2026-12-16', category: 'Tuning' as const, amount: 900, status: 'open' as const },
+    { day: '2026-12-24', category: 'Tuning' as const, amount: 100, status: 'open' as const },
+  ];
+  const payouts = [{ id: 1, weekStart: '2026-12-14', lines: [base('2026-12-14', 700), base('2026-12-21', 300)] }];
+  const r = buildReport(input({ sales, expenses, payouts, from: '2026-12-21' }), 'week', '2026-12-30');
+  assert.deepEqual(
+    r.periods.map((p) => p.key),
+    ['2026-12-28', '2026-12-21'],
+  );
+  const w = period(r, '2026-12-21');
+  assert.equal(w.sales, 1);
+  assert.equal(w.expenses, 100);
+  assert.equal(w.base, 300);
+  assert.equal(w.cumulative, w.result, 'the cumulative starts at 0 at from');
+});
+
+test('a start after today gives no periods and no Kennzahlen', () => {
+  const r = buildReport(input({ sales: [sale()], from: '2027-01-04' }), 'week', '2026-12-30');
+  assert.deepEqual(r.periods, []);
+  assert.equal(buildReport(input({ from: '2027-01-04' }), 'month', '2026-12-30').periods.length, 0);
+  assert.equal(r.kpis.grossPerCar, null);
+  assert.equal(r.kpis.avgSalesPerWeek, null);
+  assert.equal(r.kpis.neededSalesPerWeek, null);
+});
+
+test('month view with a start in mid-month counts only the days from `from`', () => {
+  const sales = [
+    sale({ createdAt: '2026-12-10T12:00:00.000Z', salePrice: 9000 }), // before from
+    sale({ createdAt: '2026-12-22T12:00:00.000Z', salePrice: 5000 }),
+  ];
+  const expenses = [
+    { day: '2026-12-14', category: 'Tuning' as const, amount: 800, status: 'open' as const },
+    { day: '2026-12-29', category: 'Tuning' as const, amount: 100, status: 'open' as const },
+  ];
+  const r = buildReport(input({ sales, expenses, from: '2026-12-21' }), 'month', '2027-01-05');
+  assert.deepEqual(
+    r.periods.map((p) => p.key),
+    ['2027-01', '2026-12'],
+  );
+  const dec = period(r, '2026-12');
+  assert.equal(dec.revenue, 5000);
+  assert.equal(dec.sales, 1);
+  assert.equal(dec.expenses, 100);
+});
+
+test('Kennzahlen with only 2 full KW since `from` divide by 2', () => {
+  const sales = [
+    sale({ createdAt: '2026-12-08T12:00:00.000Z', salePrice: 90000 }), // before from
+    sale({ createdAt: '2026-12-22T12:00:00.000Z', salePrice: 6000, costPrice: 4000 }),
+    sale({ createdAt: '2026-12-29T12:00:00.000Z', salePrice: 6000, costPrice: 4000 }),
+  ];
+  const expenses = [{ day: '2026-12-23', category: 'Tuning' as const, amount: 3000, status: 'open' as const }];
+  const { kpis } = buildReport(input({ sales, expenses, from: '2026-12-21' }), 'week', '2027-01-06');
+  assert.equal(kpis.grossPerCar, 2000);
+  assert.equal(kpis.avgSalesPerWeek, 1);
+  // 3000 Spesen / 2 = 1500; / (2000 * 0.75) = 1 -> 1
+  assert.equal(kpis.neededSalesPerWeek, 1);
 });

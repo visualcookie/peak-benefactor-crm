@@ -62,7 +62,6 @@ export function Expenses() {
   const withAll = (options: { value: string; label: string }[], label: string) => [{ value: ALL, label }, ...options];
   const pick = (key: keyof ExpenseFilters) => (v: string) => setFilter({ [key]: v === ALL ? undefined : v });
 
-  const showIban = management && filters.status === 'open';
   const canSelect = (x: Expense) => management && x.status === 'open';
   const selectedRows = shown.filter((x) => selected.includes(x.id) && canSelect(x));
   const selectedSum = selectedRows.reduce((sum, x) => sum + x.amount, 0);
@@ -236,7 +235,6 @@ export function Expenses() {
                     <th className={th}>Beschreibung</th>
                     <th className={`${th} text-right`}>Betrag</th>
                     <th className={th}>Bezahlt von</th>
-                    {showIban && <th className={th}>IBAN</th>}
                     <th className={th}>Status</th>
                     <th className={`${th} w-10`}>
                       <span className="sr-only">Aktionen</span>
@@ -271,15 +269,17 @@ export function Expenses() {
                           {x.note && <p className="text-xs text-white/45">{x.note}</p>}
                         </td>
                         <td className={`${td} whitespace-nowrap text-right tabular-nums`}>{money(x.amount)}</td>
-                        <td className={td}>{x.paidBy ? x.paidBy.name : 'Firmenkasse'}</td>
-                        {showIban && (
-                          <td className={`${td} whitespace-nowrap tabular-nums`}>
-                            <span className="inline-flex items-center gap-1 text-xs text-white/60">
+                        <td className={td}>
+                          {x.paidBy ? x.paidBy.name : 'Firmenkasse'}
+                          {x.paidBy && x.paidBy.iban !== undefined && (
+                            <p
+                              className={`flex items-center gap-1 text-xs tabular-nums ${x.paidBy.iban ? 'text-white/60' : 'text-white/35'}`}
+                            >
                               <Icon icon={IbanIcon} size={14} className="text-white/40" />
-                              {x.paidBy?.iban ? x.paidBy.iban : 'IBAN fehlt'}
-                            </span>
-                          </td>
-                        )}
+                              {x.paidBy.iban ? `IBAN ${x.paidBy.iban}` : 'IBAN fehlt'}
+                            </p>
+                          )}
+                        </td>
                         <td className={td}>
                           <Badge tone={TONE[x.status]}>{EXPENSE_STATUS_LABEL[x.status]}</Badge>
                           {x.status === 'rejected' && x.rejectReason && (

@@ -89,6 +89,7 @@ Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/
   sale (open, or the import's "Altdaten" payout with pool 0) counts 25 % of its Rohertrag. Grundgehalt counts in its KW,
   Bonus in the KW of the payout, Spesen in their date. Monat is the calendar month (Bonus: the month of the KW's Thursday).
   The running KW without a payout shows the expected Grundgehalt as "geschätzt".
+  The Auswertung starts at the setting `reportFrom` (default KW 1/2027; set to KW 46/2026 to test with the imported history); nothing before it counts, also not in the month view.
 - `/auswertung` and `GET /api/report`: management only.
 - No Miete: no Miete setting or row in the app. Past rent comes in only as Spesen "Miete & Gebühren" (the import).
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.

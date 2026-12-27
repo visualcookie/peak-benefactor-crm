@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { lazy, Suspense, useMemo } from 'react';
-import type { Report as ReportData } from '../lib/api.ts';
+import { api, type Report as ReportData, type Settings } from '../lib/api.ts';
+import { kwLabel } from '../lib/expenses.ts';
 import { money } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { limitPeriods, type Range } from '../lib/report.ts';
+import { limitPeriods, type Range, startOptions } from '../lib/report.ts';
 import { Empty, ErrorState, Loading, PageHeader, Segmented, StatCard } from '../ui/display.tsx';
+import { Select } from '../ui/fields.tsx';
+import { useAct } from '../ui/overlays.tsx';
 import { ReportTable } from './ReportTable.tsx';
 
 // Recharts is large: load it only with this page.
@@ -20,6 +23,10 @@ export function Report() {
   const by = search.by === 'monat' ? 'monat' : 'kw';
   const range = (search.range ?? '12') as Range;
   const { data, error, isLoading } = useQuery(apiQuery<ReportData>(`report?by=${by === 'monat' ? 'month' : 'week'}`));
+  const { data: settings } = useQuery(apiQuery<Settings>('settings'));
+  const { act, busy } = useAct();
+  const from = settings?.reportFrom;
+  const fromOptions = useMemo(() => (from ? startOptions(new Date().toISOString().slice(0, 10), from) : []), [from]);
   const shown = useMemo(
     () => (data ? (by === 'kw' ? limitPeriods(data.periods, range) : data.periods) : []),
     [data, by, range],
@@ -34,6 +41,15 @@ export function Report() {
         subtitle="Was vom Rohertrag übrig bleibt, nach Provision, Grundgehalt, Bonus und Spesen."
         actions={
           <>
+            {from && (
+              <Select
+                label="Auswertung ab"
+                value={from}
+                disabled={busy}
+                onValueChange={(v) => void act(() => api('settings', 'PUT', { reportFrom: v }), 'Start gespeichert.')}
+                options={fromOptions}
+              />
+            )}
             <Segmented
               label="Zeitraum"
               value={by}
@@ -65,7 +81,7 @@ export function Report() {
       ) : isLoading || !data ? (
         <Loading />
       ) : data.periods.length === 0 ? (
-        <Empty text="Noch keine Daten für die Auswertung." />
+        <Empty text={from ? `Die Auswertung beginnt mit ${kwLabel(from)}.` : 'Noch keine Daten für die Auswertung.'} />
       ) : (
         <>
           <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -74,7 +90,11 @@ export function Report() {
               value={data.kpis.grossPerCar === null ? '–' : money(data.kpis.grossPerCar)}
               hint="Letzte 4 volle KW"
             />
-            <StatCard label="Ø Verkäufe pro Woche" value={number(data.kpis.avgSalesPerWeek)} hint="Letzte 4 volle KW" />
+            <StatCard
+              label="Ø Verkäufe pro Woche"
+              value={data.kpis.avgSalesPerWeek === null ? '–' : number(data.kpis.avgSalesPerWeek)}
+              hint="Letzte 4 volle KW"
+            />
             <StatCard
               label="Nötige Verkäufe pro Woche"
               value={data.kpis.neededSalesPerWeek === null ? '–' : number(data.kpis.neededSalesPerWeek)}

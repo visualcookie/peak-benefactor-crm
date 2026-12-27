@@ -17,7 +17,7 @@ export class ReportService {
   ) {}
 
   async build(by: 'week' | 'month'): Promise<Report> {
-    const [saleRows, payoutRows, lineRows, expenseRows, people, rates, free] = await Promise.all([
+    const [saleRows, payoutRows, lineRows, expenseRows, people, rates, free, reportFrom] = await Promise.all([
       this.db.select().from(sales),
       this.db.select().from(payouts),
       this.db.select().from(payoutLines),
@@ -25,6 +25,7 @@ export class ReportService {
       this.db.select().from(users),
       this.settings.salaryRates(),
       this.catalog.freeUnits(),
+      this.settings.reportFrom(),
     ]);
     const names = new Map(people.map((p) => [p.id, p.name]));
     return buildReport(
@@ -57,6 +58,7 @@ export class ReportService {
             deleted: Boolean(p.deletedAt),
           })),
         rates,
+        from: reportFrom,
         freeUnits: free.map((u) => ({ costPrice: u.costPrice })),
       },
       by,

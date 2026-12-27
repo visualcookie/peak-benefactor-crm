@@ -323,6 +323,7 @@ async function compare(db: Database, auswertung: AuswertungWeek[], today: string
           deleted: Boolean(p.deletedAt),
         })),
       rates,
+      from: REPORT_START,
       freeUnits: [],
     },
     'week',

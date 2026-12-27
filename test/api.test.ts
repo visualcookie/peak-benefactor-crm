@@ -1237,6 +1237,25 @@ describe('weekly payout, ranks and rates', () => {
     assert.equal(await memberOf(id, `?week=${lastWeek}`), undefined, 'not employed in the week before');
   });
 
+  test('a member deleted during the chosen KW with nothing due is not listed; a live member still is', async () => {
+    const day = addDays(lastWeek, 2);
+    await query(
+      "insert into users (email, name, role, active, rank, deleted_at, employed_until) values ('gone-nothing@example.test', 'GoneNothing', 'sales', 0, 'angestellt', ?, ?)",
+      `${day}T09:30:00.000Z`,
+      day,
+    );
+    const [{ id }] = await query<{ id: number }>("select id from users where email = 'gone-nothing@example.test'");
+    const real = process.env.PAYOUT_FROM;
+    process.env.PAYOUT_FROM = thisWeek; // nothing before this KW is due
+    try {
+      assert.equal(await memberOf(id, `?week=${lastWeek}`), undefined, 'deleted, nothing due');
+      assert.ok(await memberOf(williId, `?week=${lastWeek}`), 'a live member employed that week stays');
+    } finally {
+      process.env.PAYOUT_FROM = real;
+    }
+    await query('delete from users where id = ?', id);
+  });
+
   test('a bonus for a past KW that is fully paid: the employed members are listed and a bonus-only payout works', async () => {
     const week = lastWeek;
     const listed = (await members(`?week=${week}`)).filter((m) => m.dueWeeks.length === 0);
@@ -5318,6 +5337,32 @@ describe('auswertung', () => {
     return res.body as { periods: any[]; kpis: any };
   };
   const floor100 = (n: number) => Math.floor(n / 100) * 100;
+
+  test('the Auswertung starts at the setting reportFrom (default KW 1/2027), only management sets it', async () => {
+    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, '2027-01-04');
+    if (berlinDay() < '2027-01-04')
+      assert.deepEqual((await fetchReport('week')).periods, [], 'nothing before the start');
+    assert.equal((await call(anna, 'PUT', '/api/settings', { reportFrom: '2026-11-09' })).status, 403);
+    for (const bad of ['2026-11-10', '2026-11-02', 'montag', '2026-02-30']) {
+      assert.equal((await call(admin, 'PUT', '/api/settings', { reportFrom: bad })).status, 400, bad);
+    }
+    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, '2027-01-04');
+    const settingsLines = async () => {
+      const client = createClient({ url: process.env.DATABASE_URL! });
+      try {
+        return Number((await client.execute("select count(*) as n from activities where kind = 'settings'")).rows[0].n);
+      } finally {
+        client.close();
+      }
+    };
+    const logged = await settingsLines();
+    assert.equal((await call(admin, 'PUT', '/api/settings', { reportFrom: '2026-11-09' })).status, 204);
+    assert.equal((await call(admin, 'GET', '/api/settings')).body.reportFrom, '2026-11-09');
+    assert.equal(await settingsLines(), logged + 1);
+    // The tests below need the imported history.
+    const periods = (await fetchReport('week')).periods;
+    assert.equal(periods.at(-1).key, '2026-11-09');
+  });
 
   test('a salesman gets 403, a bad grouping 400', async () => {
     assert.equal((await call(anna, 'GET', '/api/report')).status, 403);

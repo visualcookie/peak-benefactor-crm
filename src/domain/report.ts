@@ -11,7 +11,7 @@ import {
   type SaleStatus,
 } from './rules.js';
 
-/** The first KW of the Auswertung: Monday 2026-11-09 (KW 46/2026). */
+/** The earliest KW the Auswertung (and Grundgehalt history) may start at: Monday 2026-11-09 (KW 46/2026). */
 export const REPORT_START = '2026-11-09';
 
 /** Share of the Rohertrag per car the weekly costs are measured against (as the sheet). */
@@ -42,6 +42,8 @@ export type ReportInput = {
   expenses: ReportExpense[];
   members: ReportMember[];
   rates: Record<Rank, number>;
+  /** Monday the Auswertung starts at (the setting `reportFrom`, at least REPORT_START): nothing before it counts. */
+  from: string;
   /** Showroom units no sale refers to (today). */
   freeUnits: { costPrice: number }[];
 };
@@ -75,7 +77,8 @@ export type Period = {
 export type Kpis = {
   /** Rohertrag per counted sale; null without sales. */
   grossPerCar: number | null;
-  avgSalesPerWeek: number;
+  /** null without a full KW since the start of the Auswertung. */
+  avgSalesPerWeek: number | null;
   /** null while grossPerCar is null or not above 0. */
   neededSalesPerWeek: number | null;
   tiedCapital: number;
@@ -204,16 +207,16 @@ const emptyByCategory = () =>
 type PeriodScheme = {
   keyOfDay: (day: string) => string;
   keyOfWeek: (week: string) => string;
-  keys: (today: string) => string[];
+  keys: (today: string, from: string) => string[];
   bounds: (key: string) => { start: string; end: string; label: string };
 };
 
 const WEEKS: PeriodScheme = {
   keyOfDay: mondayOf,
   keyOfWeek: (week) => week,
-  keys(today) {
+  keys(today, from) {
     const keys: string[] = [];
-    for (let week = REPORT_START; week <= today; week = addDays(week, 7)) keys.push(week);
+    for (let week = from; week <= today; week = addDays(week, 7)) keys.push(week);
     return keys;
   },
   bounds: (key) => ({ start: key, end: addDays(key, 6), label: isoWeek(key).label }),
@@ -222,10 +225,11 @@ const WEEKS: PeriodScheme = {
 const MONTHS: PeriodScheme = {
   keyOfDay: (day) => day.slice(0, 7),
   keyOfWeek: monthOfWeek,
-  keys(today) {
+  keys(today, from) {
     const keys: string[] = [];
+    if (today < from) return keys;
     const last = today.slice(0, 7);
-    for (let [y, m] = REPORT_START.slice(0, 7).split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= last; ) {
+    for (let [y, m] = from.slice(0, 7).split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= last; ) {
       keys.push(`${y}-${String(m).padStart(2, '0')}`);
       m += 1;
       if (m > 12) {
@@ -275,16 +279,20 @@ function weekTotals(input: ReportInput, weeks: Set<string>): Totals {
   return t;
 }
 
-function kpis(input: ReportInput, today: string): Kpis {
+function kpis(input: ReportInput, today: string, from: string): Kpis {
   const thisWeek = mondayOf(today);
-  const weeks = new Set(Array.from({ length: KPI_WEEKS }, (_, i) => addDays(thisWeek, -7 * (i + 1))));
+  // The last full KW, but none before the start of the Auswertung (fewer than 4 divide by their count).
+  const weeks = new Set(
+    Array.from({ length: KPI_WEEKS }, (_, i) => addDays(thisWeek, -7 * (i + 1))).filter((week) => week >= from),
+  );
+  const n = weeks.size;
   const t = weekTotals(input, weeks);
   const gross = t.revenue - t.cost;
   const grossPerCar = t.sales > 0 ? gross / t.sales : null;
-  const weeklyCosts = (t.base + t.bonus + t.expenses) / KPI_WEEKS;
+  const weeklyCosts = n > 0 ? (t.base + t.bonus + t.expenses) / n : 0;
   return {
     grossPerCar,
-    avgSalesPerWeek: t.sales / KPI_WEEKS,
+    avgSalesPerWeek: n > 0 ? t.sales / n : null,
     neededSalesPerWeek:
       grossPerCar !== null && grossPerCar > 0 ? Math.ceil(weeklyCosts / (grossPerCar * NEEDED_SALES_FACTOR)) : null,
     tiedCapital: input.freeUnits.reduce((sum, u) => sum + u.costPrice, 0),
@@ -300,12 +308,14 @@ function estimatedBase(input: ReportInput, week: string): number {
 }
 
 /**
- * The result per KW or month, newest first, from KW 46/2026 up to the period containing `today` (a Berlin day).
- * Sales count in the day they were paid; Provision per period is rounded down to 100.
+ * The result per KW or month, newest first, from `input.from` up to the period containing `today` (a Berlin day);
+ * nothing before `from` counts (a month view starting mid-month holds only the days from `from`), and none before
+ * `from` is reached. Sales count in the day they were paid; Provision per period is rounded down to 100.
  */
 export function buildReport(input: ReportInput, by: 'week' | 'month', today: string): Report {
   const scheme = by === 'week' ? WEEKS : MONTHS;
-  const keys = scheme.keys(today);
+  const from = mondayOf(input.from);
+  const keys = scheme.keys(today, from);
   const acc = new Map<
     string,
     {
@@ -340,7 +350,7 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
 
   const provisions = provisionBySale(input.sales, input.payouts);
   for (const s of input.sales) {
-    if (!saleCounts(s)) continue;
+    if (!saleCounts(s) || saleDay(s) < from) continue;
     const a = acc.get(scheme.keyOfDay(saleDay(s)));
     if (!a) continue;
     a.revenue += s.salePrice;
@@ -355,9 +365,10 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
     for (const l of p.lines) {
       if (l.kind === 'base') {
         baseWeeks.add(mondayOf(l.weekStart));
+        if (mondayOf(l.weekStart) < from) continue;
         const a = acc.get(scheme.keyOfWeek(mondayOf(l.weekStart)));
         if (a) a.base += l.amount;
-      } else if (l.kind === 'bonus') {
+      } else if (l.kind === 'bonus' && mondayOf(p.weekStart) >= from) {
         const a = acc.get(scheme.keyOfWeek(mondayOf(p.weekStart)));
         if (a) a.bonus += l.amount;
       }
@@ -365,7 +376,7 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
   }
 
   const thisWeek = mondayOf(today);
-  if (thisWeek >= REPORT_START && !baseWeeks.has(thisWeek)) {
+  if (thisWeek >= from && !baseWeeks.has(thisWeek)) {
     const a = acc.get(scheme.keyOfWeek(thisWeek));
     if (a) {
       a.base += estimatedBase(input, thisWeek);
@@ -374,7 +385,7 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
   }
 
   for (const e of input.expenses) {
-    if (e.status === 'rejected') continue;
+    if (e.status === 'rejected' || e.day < from) continue;
     const a = acc.get(scheme.keyOfDay(e.day));
     if (!a) continue;
     a.expenses += e.amount;
@@ -415,5 +426,5 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
     };
   });
 
-  return { periods: periods.reverse(), kpis: kpis(input, today) };
+  return { periods: periods.reverse(), kpis: kpis(input, today, from) };
 }

@@ -441,6 +441,8 @@ export interface WishList {
 export interface Settings {
   catalogMarkup: number;
   salaryRates: Record<Rank, number>;
+  /** Monday the Auswertung starts at, YYYY-MM-DD. */
+  reportFrom: string;
 }
 
 /** GET /api/expenses: one Spesen entry. `paidBy` is null for the Firmenkasse; its `iban` only for management and the payer. */
@@ -486,7 +488,7 @@ export interface ReportPeriod {
 }
 export interface ReportKpis {
   grossPerCar: number | null;
-  avgSalesPerWeek: number;
+  avgSalesPerWeek: number | null;
   neededSalesPerWeek: number | null;
   tiedCapital: number;
   unitsInStock: number;
