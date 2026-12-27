@@ -81,3 +81,13 @@ export function payoutTotals(
   }
   return { perMember, total };
 }
+
+/** The lines of a payout grouped per person: by account and name, since the one "Ehemalige" account holds many names. */
+export function groupLines<T extends { userId: number; name: string }>(lines: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const l of lines) {
+    const key = `${l.userId}|${l.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), l]);
+  }
+  return [...groups];
+}

@@ -1,11 +1,14 @@
 // Runs the Spesen import (dist/import/import-spesen.js) on a temporary database filled by importSheet.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { drizzle } from 'drizzle-orm/libsql';
+import { migrate } from 'drizzle-orm/libsql/migrator';
 import { freshDatabase, importSheet, readFolder } from '../dist/import/import-all.js';
-import { runSpesen, salesByWeekOf } from '../dist/import/import-spesen.js';
+import { runSpesen, salesByWeekOf, targetProblem } from '../dist/import/import-spesen.js';
 import { files, writeSheet } from './fixtures/sheet.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'benefactor-import-spesen-'));
@@ -183,4 +186,71 @@ test('a database with expenses already refuses before writing anything', async (
   );
   await assert.rejects(runSpesen(db, input), /nur einmal/);
   assert.equal((await rows(db, 'select count(*) n from payout_lines'))[0].n, 0);
+});
+
+test('deleted members are matched by name: Letzter Tag, their own Grundgehalt lines and as Spesen payer', async () => {
+  const { db, input } = await seeded('c.db');
+  await db.$client.execute(
+    `update users set deleted_at = '2026-12-26T10:00:00.000Z', active = 0 where name in ('Gerd', 'Pepe', 'Brian')`,
+  );
+  const { lines, mismatches } = await runSpesen(db, input, { now: new Date('2026-12-27T10:00:00Z') });
+  assert.equal(mismatches, 0, lines.join('\n'));
+  const [gerd] = await rows(db, `select rank, employed_until from users where name = 'Gerd'`);
+  assert.deepEqual(gerd, { rank: 'ceo', employed_until: '2026-12-24' }, 'Letzter Tag from the sheet');
+  const [pepe] = await rows(db, `select employed_until from users where name = 'Pepe'`);
+  assert.equal(pepe.employed_until, null, 'no last day in the sheet: nothing invented');
+  const own = await rows(
+    db,
+    `select l.name, u.name account from payout_lines l join users u on u.id = l.user_id where l.name in ('Gerd', 'Pepe', 'Brian', 'Hank') group by l.name, u.name order by l.name`,
+  );
+  assert.deepEqual(own, [
+    { name: 'Brian', account: 'Brian' },
+    { name: 'Gerd', account: 'Gerd' },
+    { name: 'Hank', account: 'Ehemalige' },
+    { name: 'Pepe', account: 'Pepe' },
+  ]);
+  const [payer] = await rows(
+    db,
+    `select u.name payer from expenses e join users u on u.id = e.paid_by where e.amount = 2150`,
+  );
+  assert.equal(payer.payer, 'Brian');
+});
+
+/** The database as it was before the Spesen migration 0004: the real migrations with the journal cut to 0-3. */
+async function oldDatabase(path: string) {
+  const before = join(dir, 'drizzle-before');
+  cpSync(join(process.cwd(), 'drizzle'), before, { recursive: true, force: true });
+  const journalFile = join(before, 'meta', '_journal.json');
+  const journal = JSON.parse(readFileSync(journalFile, 'utf8'));
+  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx <= 3);
+  writeFileSync(journalFile, JSON.stringify(journal));
+  const db = drizzle(`file:${path.replaceAll('\\', '/')}`);
+  await migrate(db, { migrationsFolder: before });
+  db.$client.close();
+}
+
+const cli = (...args: string[]) =>
+  spawnSync(process.execPath, ['dist/import/import-spesen.js', folder, ...args], { encoding: 'utf8' });
+
+test('a --db file that does not exist is refused and not created', () => {
+  const path = dbPath('no-such.db');
+  const res = cli('--db', path);
+  assert.equal(res.status, 2, res.stderr);
+  assert.match(res.stderr, /gibt es nicht/);
+  assert.equal(existsSync(path), false);
+});
+
+test('a dry run never migrates: a database that is behind is refused and left as it was', async () => {
+  const path = dbPath('old.db');
+  await oldDatabase(path);
+  assert.match((await targetProblem(path, true))!, /noch nicht auf dem neuen Stand/);
+  assert.equal(await targetProblem(path, false), null, 'the real run may migrate');
+  const res = cli('--db', path, '--dry-run');
+  assert.equal(res.status, 2, res.stderr);
+  assert.match(res.stderr, /Zuerst die neue App einmal starten/);
+  const db = drizzle(`file:${path.replaceAll('\\', '/')}`);
+  const tables = await db.$client.execute("select name from sqlite_master where name = 'payout_lines'");
+  assert.equal(tables.rows.length, 0, 'not migrated');
+  db.$client.close();
+  assert.equal(await targetProblem(dbPath('a.db'), true), null, 'a migrated database passes');
 });

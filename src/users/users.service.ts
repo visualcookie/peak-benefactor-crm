@@ -135,7 +135,7 @@ export class UsersService {
     const email = body.email.toLowerCase();
     const [row] = await this.db
       .insert(users)
-      .values({ ...body, email, rank: rankForRole(body.role) })
+      .values({ ...body, email, rank: rankForRole(body.role), employedFrom: berlinDay() })
       .onConflictDoNothing()
       .returning();
     if (!row) throw new ConflictException('E-Mail ist schon eingeladen.');

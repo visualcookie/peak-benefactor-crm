@@ -33,6 +33,9 @@ test('0004 moves payout shares to provision lines and fills week, rank and emplo
     await client.execute("INSERT INTO users (id, email, name, role) VALUES (1, 'chef@x.test', 'Chefin', 'management')");
     await client.execute("INSERT INTO users (id, email, name, role) VALUES (2, 'verk@x.test', 'Verkäufer', 'sales')");
     await client.execute(
+      "INSERT INTO users (id, email, name, role, deleted_at) VALUES (3, 'weg@x.test', 'Weg', 'sales', '2026-12-02T09:30:00.000Z')",
+    );
+    await client.execute(
       "INSERT INTO payouts (id, created_at, created_by, pool) VALUES (1, '2026-12-23T18:00:00.000Z', 1, 3000)",
     );
     await client.execute('INSERT INTO payout_shares (payout_id, user_id, amount) VALUES (1, 1, 3000)');
@@ -58,6 +61,7 @@ test('0004 moves payout shares to provision lines and fills week, rank and emplo
       [
         [1, 'leitung', null, null],
         [2, 'angestellt', null, null],
+        [3, 'angestellt', null, '2026-12-02'], // deleted before: the day of deletion is the last day
       ],
     );
 

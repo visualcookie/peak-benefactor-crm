@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { distribute, entryAmount, payoutTotals, splitBase } from '../web/src/lib/payout.ts';
+import { distribute, entryAmount, groupLines, payoutTotals, splitBase } from '../web/src/lib/payout.ts';
 import { recentWeeks } from '../web/src/lib/weeks.ts';
 
 test('distribute keeps hand-set shares and splits the rest equally, rounded down to 100', () => {
@@ -71,4 +71,22 @@ test('recentWeeks lists the current KW and the previous ones, newest first, not 
     '2026-12-07',
   ]);
   assert.deepEqual(recentWeeks('2026-11-16', 8, '2026-11-09'), ['2026-11-16', '2026-11-09']);
+});
+
+test('groupLines keeps the former members of the one Ehemalige account apart', () => {
+  const lines = [
+    { userId: 9, name: 'Gerd', amount: 1 },
+    { userId: 9, name: 'Alfred', amount: 2 },
+    { userId: 9, name: 'Gerd', amount: 3 },
+    { userId: 4, name: 'Brian', amount: 4 },
+  ];
+  const groups = groupLines(lines);
+  assert.deepEqual(
+    groups.map(([key, g]) => [key, g.map((l) => l.amount)]),
+    [
+      ['9|Gerd', [1, 3]],
+      ['9|Alfred', [2]],
+      ['4|Brian', [4]],
+    ],
+  );
 });

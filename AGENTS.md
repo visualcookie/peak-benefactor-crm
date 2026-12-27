@@ -78,7 +78,10 @@ Sheet import: `npm run import:spesen -- <folder> [--dry-run] --db <file>` (`src/
 - Saved payouts never change: past lines, rates and ranks stay as paid. Salary rates (`settings`, `salary.<rank>`) and
   the rank only prefill new payouts. Ranks: CEO, Leitung, Stellv. Leitung, IT, Angestellt, Praktikant; default from the
   role (management → Leitung, sales → Angestellt). Management edits rank and dates in the member profile, not their own rank.
-  Deleting a member sets `employed_until` if it is empty; locking does not stop the Grundgehalt.
+  Deleting a member sets `employed_until` if it is empty (migration 0004 did so for those deleted before); locking does
+  not stop the Grundgehalt. An invited member's `employed_from` is the invite day. Grundgehalt is offered and accepted
+  from `PAYOUT_FROM` (KW 53/2026, `src/domain/rules.ts`; KW 46-52 come from the sheet import); the payout list also
+  shows everyone employed in the chosen KW, so a late bonus can be entered. Payouts without lines are hidden.
 - Result per period (`src/domain/report.ts`): Umsatz − EK = Rohertrag; − Provision − Grundgehalt − Bonus − Spesen (not
   Abgelehnt) = Betriebsergebnis. Counted sales: status paid, ordered, port, dealer or delivered, approval none or approved
   (not reserved, onHold, rejected, expired or deleted). A sale counts in the period of `paidAt`, else `createdAt`, and only once (Berlin time; KW = ISO week Monday to Sunday, 2026 has a KW 53; a period's Provision is rounded down to 100).

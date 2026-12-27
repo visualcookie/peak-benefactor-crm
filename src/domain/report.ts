@@ -170,7 +170,7 @@ export function provisionBySale(sales: ReportSale[], payouts: ReportPayout[]): M
 type Employment = { employedFrom: string | null; employedUntil: string | null };
 
 /** Employed on any day of the KW starting `week` (a member who leaves on Thursday is in that whole week). */
-const employedInWeek = (m: Employment, week: string) =>
+export const employedInWeek = (m: Employment, week: string) =>
   (m.employedFrom === null || m.employedFrom <= addDays(week, 6)) &&
   (m.employedUntil === null || m.employedUntil >= week);
 

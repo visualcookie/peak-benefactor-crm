@@ -166,6 +166,8 @@ before(async () => {
     IMAGES_DIR: join(dir, 'images'),
     TRUST_PROXY: '1',
     MAIL_DAILY_LIMIT: '100000',
+    // Grundgehalt is due from KW 46 here (the app's default is KW 53); the tests cannot move the clock.
+    PAYOUT_FROM: '2026-11-09',
   });
   await seedInstalled(process.env.DATABASE_URL!, { email: ADMIN, name: 'Leitung' });
   await import('reflect-metadata');
@@ -1100,7 +1102,7 @@ describe('weekly payout, ranks and rates', () => {
   test('a payout with base lines for two KW stores both', async () => {
     const res = await post(payoutBody(0, [base(williId, lastWeek, 7_000), base(williId, thisWeek, 7_000)]));
     assert.equal(res.status, 201, JSON.stringify(res.body));
-    assert.equal(await memberOf(williId), undefined, 'nothing due, no share');
+    assert.deepEqual((await memberOf(williId)).dueWeeks, [], 'nothing due; still listed, employed this KW');
     const [first] = (await get(admin)).body.history;
     assert.deepEqual(
       first.lines.map((l: any) => [l.kind, l.weekStart, l.amount]),
@@ -1160,11 +1162,103 @@ describe('weekly payout, ranks and rates', () => {
     // An end date that was set stays.
     await invite('early@example.test', 'Early');
     const early = await idOf('early@example.test');
-    assert.equal((await call(admin, 'PATCH', `/api/users/${early}`, { employedUntil: '2026-12-01' })).status, 204);
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/users/${early}`, { employedFrom: '2026-11-20', employedUntil: '2026-12-01' }))
+        .status,
+      204,
+    );
     await call(admin, 'PATCH', `/api/users/${early}`, { active: false });
     assert.equal((await call(admin, 'DELETE', `/api/users/${early}`)).status, 204);
     const [kept] = await query('select employed_until from users where id = ?', early);
     assert.equal(String(kept.employed_until), '2026-12-01');
+  });
+
+  test('an invited member is owed Grundgehalt from the week of the invitation', async () => {
+    await invite('fresh@example.test', 'Fresh');
+    const id = await idOf('fresh@example.test');
+    const [row] = await query('select employed_from from users where id = ?', id);
+    assert.equal(String(row.employed_from), berlinDay());
+    assert.deepEqual((await memberOf(id)).dueWeeks, [thisWeek]);
+  });
+
+  test('Grundgehalt is only due from PAYOUT_FROM: older KW come from the import', async () => {
+    const id = await idOf('twice@example.test');
+    const real = process.env.PAYOUT_FROM;
+    delete process.env.PAYOUT_FROM; // the app's default: KW 53/2026
+    try {
+      const { PAYOUT_FROM } = await import('../src/domain/rules.ts');
+      assert.equal(PAYOUT_FROM, '2026-12-28');
+      for (const m of await members(`?week=${thisWeek}`)) {
+        assert.ok(
+          m.dueWeeks.every((w: string) => w >= PAYOUT_FROM),
+          m.name,
+        );
+      }
+      const old = await post(payoutBody(0, [base(wandaId, '2026-12-21', 5_000)], { weekStart: thisWeek }));
+      assert.equal(old.status, 400, JSON.stringify(old.body));
+      assert.match(old.body.message, /erst ab KW 53/);
+      const history = (await get(admin)).body.history.length;
+      assert.equal((await post(payoutBody(0, [base(id, '2026-11-09', 100)]))).status, 400);
+      assert.equal((await get(admin)).body.history.length, history);
+    } finally {
+      process.env.PAYOUT_FROM = real;
+    }
+  });
+
+  test('a member deleted before the migration (last day set from the deletion) is not offered anything after it', async () => {
+    const old = '2026-12-02T09:30:00.000Z';
+    await query(
+      "insert into users (email, name, role, active, rank, deleted_at, employed_until) values ('old-gone@example.test', 'OldGone', 'sales', 0, 'angestellt', ?, substr(?, 1, 10))",
+      old,
+      old,
+    );
+    const [{ id }] = await query<{ id: number }>("select id from users where email = 'old-gone@example.test'");
+    const real = process.env.PAYOUT_FROM;
+    process.env.PAYOUT_FROM = '2026-12-14'; // the history up to here is paid or imported
+    try {
+      assert.equal(await memberOf(id), undefined, 'not offered this KW');
+      assert.equal(await memberOf(id, '?week=2026-12-14'), undefined);
+      const refused = await post(payoutBody(0, [base(id, thisWeek, 100)]));
+      assert.equal(refused.status, 400);
+    } finally {
+      process.env.PAYOUT_FROM = real;
+    }
+    await query('delete from users where id = ?', id);
+  });
+
+  test('a member deleted this week is offered this KW and none after it', async () => {
+    await invite('midweek@example.test', 'Midweek');
+    const id = await idOf('midweek@example.test');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+    assert.equal((await call(admin, 'DELETE', `/api/users/${id}`)).status, 204);
+    const m = await memberOf(id);
+    assert.equal(m.deleted, true);
+    assert.deepEqual(m.dueWeeks, [thisWeek], 'invited and deleted this week: this KW only');
+    assert.equal(await memberOf(id, `?week=${lastWeek}`), undefined, 'not employed in the week before');
+  });
+
+  test('a bonus for a past KW that is fully paid: the employed members are listed and a bonus-only payout works', async () => {
+    const week = lastWeek;
+    const listed = (await members(`?week=${week}`)).filter((m) => m.dueWeeks.length === 0);
+    assert.ok(listed.length > 0, 'members without Grundgehalt due are listed for that KW');
+    assert.ok(listed.some((m) => m.userId === williId));
+    assert.equal(await memberOf(await idOf('fresh@example.test'), `?week=${week}`), undefined, 'not yet employed');
+    const res = await post(payoutBody(0, [bonus(williId, 300, 'Weihnachten')], { weekStart: week, payPool: false }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+  });
+
+  test('a payout without lines is not in the history and gives no week_has_payout warning', async () => {
+    const week = addDays(thisWeek, -14);
+    await query(
+      "insert into payouts (created_at, created_by, pool, week_start) values ('2026-12-01T00:00:00Z', 1, 0, ?)",
+      week,
+    );
+    const res = await post(payoutBody(0, [bonus(williId, 100)], { weekStart: week, payPool: false }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.warning, undefined, 'only an empty payout was there');
+    const history = (await get(admin)).body.history as any[];
+    assert.ok(history.every((p) => p.lines.length > 0));
+    assert.equal(history.filter((p) => p.weekStart === week).length, 1);
   });
 
   test('a payout pays the base of every member, a pool of 0 included', async () => {

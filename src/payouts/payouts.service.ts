@@ -6,13 +6,14 @@ import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
 import { Database, runAtomically } from '../db/database.js';
 import { payoutLines, payouts, sales, users } from '../db/schema.js';
-import { baseWeeksDue, isoWeek, REPORT_START } from '../domain/report.js';
+import { baseWeeksDue, employedInWeek, isoWeek, REPORT_START } from '../domain/report.js';
 import {
   computePool,
   countsForPool,
   weekStart as currentWeekStart,
   isDay,
   moneyText,
+  PAYOUT_FROM,
   type PayoutLineKind,
 } from '../domain/rules.js';
 import { exclusive } from '../exclusive.js';
@@ -46,6 +47,9 @@ function checkWeek(day: unknown, what: string): string {
   if (day > currentWeekStart()) throw new BadRequestException(`${what}: Die Woche liegt in der Zukunft.`);
   return day;
 }
+
+/** The first KW with Grundgehalt due; the tests move it (`PAYOUT_FROM` in the environment), as they cannot move the clock. */
+const payoutFrom = () => process.env.PAYOUT_FROM ?? PAYOUT_FROM;
 
 /** The stand-in account for former sellers (a deleted member's address is of the same domain, but they are paid). */
 const isFormerAccount = (p: { email: string; deletedAt: string | null }) => p.deletedAt === null && isStandIn(p.email);
@@ -91,16 +95,20 @@ export class PayoutsService {
         share: equalShare,
       };
     });
+    const from = payoutFrom();
     const paid = new Map<number, Set<string>>();
     for (const l of lines) {
       if (l.kind === 'base') paid.set(l.userId, (paid.get(l.userId) ?? new Set()).add(l.weekStart));
     }
     // Everyone employed in a week not yet paid (a member who left mid-way and was deleted too), also without a sale;
-    // and every seller with a share, so a deleted seller's Provision is not stranded.
+    // every seller with a share, so a deleted seller's Provision is not stranded; and everyone employed in the chosen
+    // week, so a bonus for a past KW can be entered.
+    const employedThen = (p: (typeof people)[number]) =>
+      employedInWeek(p, week) && !(p.deletedAt !== null && p.deletedAt.slice(0, 10) < week);
     const members = people
       .filter((p) => !isFormerAccount(p))
       .map((p) => {
-        const dueWeeks = baseWeeksDue(p, paid.get(p.id) ?? new Set(), week);
+        const dueWeeks = baseWeeksDue(p, paid.get(p.id) ?? new Set(), week, from);
         return {
           userId: p.id,
           name: p.name,
@@ -111,10 +119,11 @@ export class PayoutsService {
           base: rates[p.rank] * dueWeeks.length,
           provision: sellerIds.includes(p.id) ? equalShare : 0,
           inPool: sellerIds.includes(p.id),
+          employed: employedThen(p),
         };
       })
-      .filter((m) => m.dueWeeks.length > 0 || m.inPool)
-      .map(({ inPool: _, ...m }) => m);
+      .filter((m) => m.dueWeeks.length > 0 || m.inPool || m.employed)
+      .map(({ inPool: _, employed: __, ...m }) => m);
     return {
       pool,
       eligible: sellerIds.length,
@@ -122,22 +131,25 @@ export class PayoutsService {
       rates,
       sellers,
       members,
-      history: history.map((p) => ({
-        id: p.id,
-        weekStart: p.weekStart,
-        createdAt: p.createdAt,
-        pool: p.pool,
-        lines: lines
-          .filter((l) => l.payoutId === p.id)
-          .map((l) => ({
-            userId: l.userId,
-            name: l.name,
-            kind: l.kind,
-            weekStart: l.weekStart,
-            amount: l.amount,
-            note: l.note,
-          })),
-      })),
+      // A payout without lines (the migrated "Altdaten") says nothing.
+      history: history
+        .filter((p) => lines.some((l) => l.payoutId === p.id))
+        .map((p) => ({
+          id: p.id,
+          weekStart: p.weekStart,
+          createdAt: p.createdAt,
+          pool: p.pool,
+          lines: lines
+            .filter((l) => l.payoutId === p.id)
+            .map((l) => ({
+              userId: l.userId,
+              name: l.name,
+              kind: l.kind,
+              weekStart: l.weekStart,
+              amount: l.amount,
+              note: l.note,
+            })),
+        })),
     };
   }
 
@@ -187,7 +199,13 @@ export class PayoutsService {
       if (baseLines.some((l) => l.weekStart > week)) {
         throw new BadRequestException('Grundgehalt für eine Woche nach der Auszahlungswoche ist nicht möglich.');
       }
+      const from = payoutFrom();
       for (const l of baseLines) {
+        if (l.weekStart < from) {
+          throw new BadRequestException(
+            `Grundgehalt gibt es erst ab ${isoWeek(from).label}, davor stammt es aus der Liste.`,
+          );
+        }
         const person = people.find((p) => p.id === l.userId)!;
         // The same rule as the weeks due: employed on any day of the KW.
         if (baseWeeksDue(person, new Set(), l.weekStart, l.weekStart).length === 0) {
@@ -225,9 +243,11 @@ export class PayoutsService {
         }
       }
 
+      // A payout without lines (the migrated "Altdaten") is no payout for the warning.
       const [existing] = await this.db
         .select({ id: payouts.id })
         .from(payouts)
+        .innerJoin(payoutLines, eq(payoutLines.payoutId, payouts.id))
         .where(eq(payouts.weekStart, week))
         .limit(1);
       const [last] = await this.db.select({ id: payouts.id }).from(payouts).orderBy(desc(payouts.id)).limit(1);

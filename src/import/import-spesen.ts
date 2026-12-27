@@ -20,6 +20,30 @@ import { parseSalesCsv } from './sales-sheet.js';
 import { parseSpesenCsv, type SpesenRow } from './spesen-sheet.js';
 import { parseStaffCsv, type StaffRow } from './staff-sheet.js';
 
+/**
+ * Why the target database cannot be used, or null. It must exist (a mistyped path must not create an empty one) and,
+ * in a dry run, already have all migrations: a trial run never changes the target, the real run may migrate it.
+ */
+export async function targetProblem(path: string, dryRun: boolean): Promise<string | null> {
+  if (!existsSync(path)) return `Die Datenbank ${path} gibt es nicht. Bitte den Pfad bei --db prüfen.`;
+  if (!dryRun) return null;
+  const db = drizzle(`file:${path.replaceAll('\\', '/')}`);
+  try {
+    const journal = JSON.parse(readFileSync(join(process.cwd(), 'drizzle', 'meta', '_journal.json'), 'utf8')) as {
+      entries: unknown[];
+    };
+    const table = await db.$client.execute("SELECT name FROM sqlite_master WHERE name = '__drizzle_migrations'");
+    const applied = table.rows.length
+      ? Number((await db.$client.execute('SELECT count(*) AS n FROM __drizzle_migrations')).rows[0].n)
+      : 0;
+    return applied < journal.entries.length
+      ? 'Die Datenbank ist noch nicht auf dem neuen Stand. Zuerst die neue App einmal starten.'
+      : null;
+  } finally {
+    db.$client.close();
+  }
+}
+
 /** The KW the past Grundgehalt is carried over for: Monday 2026-11-09 (KW 46) to Monday 2026-12-21 (KW 52). */
 export const HISTORY_WEEKS = Array.from({ length: 7 }, (_, i) => addDays(REPORT_START, i * 7));
 /** The last KW with Miete in the sheet: from KW 52 on there is none. */
@@ -103,7 +127,14 @@ export async function runSpesen(
         );
 
       const people = await tx.select().from(users);
-      const byName = new Map(people.filter((p) => p.deletedAt === null).map((p) => [p.name.toLowerCase(), p]));
+      // Members by name; a deleted account (newest first wins) only when no active one has the name, so a former
+      // member keeps their own Letzter Tag, Grundgehalt lines and Spesen instead of landing on "Ehemalige".
+      const byName = new Map<string, (typeof people)[number]>();
+      for (const p of [...people].sort(
+        (a, b) => (a.deletedAt === null ? 1 : 0) - (b.deletedAt === null ? 1 : 0) || a.id - b.id,
+      )) {
+        byName.set(p.name.toLowerCase(), p);
+      }
       let former = people.find((p) => p.deletedAt === null && p.email === FORMER.email);
       const formerAccount = async () => {
         former ??= (
@@ -131,7 +162,11 @@ export async function runSpesen(
         }
         await tx
           .update(users)
-          .set({ rank: teamRank.get(s.name.toLowerCase()) ?? s.rank, employedUntil: s.lastDay })
+          .set({
+            rank: teamRank.get(s.name.toLowerCase()) ?? s.rank,
+            // A deleted member without a last day in the sheet keeps the one deleting (or the migration) gave them.
+            employedUntil: s.lastDay ?? (member.deletedAt === null ? null : member.employedUntil),
+          })
           .where(eq(users.id, member.id));
         updated++;
       }
@@ -375,6 +410,12 @@ if (isMain(import.meta.url)) {
     }
   }
 
+  const problem = await targetProblem(target.path, dryRun);
+  if (problem) {
+    console.error(problem);
+    process.exit(2);
+  }
+
   const spesen = parseSpesenCsv(readFileSync(path('spesen'), 'utf8'));
   const staff = parseStaffCsv(readFileSync(path('staff'), 'utf8'));
   const auswertung = existsSync(path('auswertung'))
@@ -384,7 +425,7 @@ if (isMain(import.meta.url)) {
   const salesSheet = parseSalesCsv(readFileSync(path('sales'), 'utf8'));
 
   const db = drizzle(`file:${target.path.replaceAll('\\', '/')}`);
-  await migrate(db, { migrationsFolder: join(process.cwd(), 'drizzle') });
+  if (!dryRun) await migrate(db, { migrationsFolder: join(process.cwd(), 'drizzle') });
   try {
     const { lines, mismatches } = await runSpesen(
       db,

@@ -47,4 +47,7 @@ JOIN `payouts` p ON p.`id` = s.`payout_id`
 JOIN `users` u ON u.`id` = s.`user_id`
 ORDER BY s.`payout_id`, s.`user_id`;--> statement-breakpoint
 UPDATE `users` SET `rank` = 'leitung' WHERE `role` = 'management';--> statement-breakpoint
+-- A member deleted before this migration left on the day of deletion (deleted_at is an ISO UTC instant): without a
+-- last day they would be owed Grundgehalt for ever.
+UPDATE `users` SET `employed_until` = substr(`deleted_at`, 1, 10) WHERE `deleted_at` IS NOT NULL AND `employed_until` IS NULL;--> statement-breakpoint
 DROP TABLE `payout_shares`;
