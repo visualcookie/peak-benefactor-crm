@@ -21,6 +21,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Max,
@@ -41,6 +42,9 @@ import {
   moneyText,
   orderOnly,
   percentText,
+  RANK_LABEL,
+  RANKS,
+  type Rank,
   SALE_TO,
   type SaleTo,
   TUNING_LABEL,
@@ -52,8 +56,10 @@ import {
   weekStart,
 } from './domain/rules.js';
 import { SalesService } from './sales.service.js';
-import { SettingsService } from './settings.service.js';
+import { SALARY_MAX, SettingsService } from './settings.service.js';
 import { MaxMoney } from './validation.js';
+
+const given = (_: unknown, v: unknown) => v !== undefined;
 
 /** The categories a car can be given; `none` is only for old placeholder cars from the import. */
 const CAR_CATEGORIES: Exclude<Category, 'none'>[] = ['core', 'upscale', 'top', 'special', 'exchange'];
@@ -84,7 +90,9 @@ class MarginDto {
   @IsInt() @Min(0) @Max(10_000) margin: number;
 }
 class SettingsDto {
-  @IsInt() @Min(0) @Max(10_000) catalogMarkup: number;
+  @ValidateIf(given) @IsInt() @Min(0) @Max(10_000) catalogMarkup?: number;
+  /** The weekly Grundgehalt per rank (a rank left out keeps its rate); checked in the handler. */
+  @ValidateIf(given) @IsObject() salaryRates?: Record<string, unknown>;
 }
 
 type CarKind = { category: Category; van: boolean };
@@ -297,15 +305,30 @@ export class AdminController {
   @Management()
   @Get('settings')
   async getSettings() {
-    return { catalogMarkup: await this.settings.catalogMarkup() };
+    return {
+      catalogMarkup: await this.settings.catalogMarkup(),
+      salaryRates: await this.settings.salaryRates(),
+    };
   }
 
   @Management()
   @Put('settings')
   @HttpCode(204)
   async putSettings(@CurrentUser() user: SessionUser, @Body() body: SettingsDto) {
-    await this.settings.setCatalogMarkup(body.catalogMarkup);
-    await this.activity.log(this.db, user.id, 'settings', 'Einstellungen geändert');
+    const rates = Object.entries(body.salaryRates ?? {});
+    for (const [rank, value] of rates) {
+      if (!(RANKS as readonly string[]).includes(rank)) throw new BadRequestException(`Unbekannter Rang: ${rank}.`);
+      if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > SALARY_MAX) {
+        throw new BadRequestException(`Gehalt für ${RANK_LABEL[rank as Rank]}: ganze Zahl von 0 bis 1.000.000.`);
+      }
+    }
+    if (body.catalogMarkup === undefined && !rates.length)
+      throw new BadRequestException('Keine Einstellung angegeben.');
+    await this.db.transaction(async (tx) => {
+      if (body.catalogMarkup !== undefined) await this.settings.setCatalogMarkup(body.catalogMarkup, tx);
+      for (const [rank, value] of rates) await this.settings.setSalaryRate(rank as Rank, value as number, tx);
+      await this.activity.log(tx, user.id, 'settings', 'Einstellungen geändert');
+    });
   }
 
   /** Adds a car to this week's catalogue, or changes its quota. The restock price follows from the category. */

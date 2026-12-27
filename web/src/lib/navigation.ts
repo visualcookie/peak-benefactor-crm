@@ -59,3 +59,30 @@ export function customersSearch(raw: Record<string, unknown>): { kunde?: number 
 export function loginSearch(raw: Record<string, unknown>): { redirect?: string; token?: string } {
   return clean({ redirect: text(raw.redirect), token: text(raw.token) });
 }
+
+/** Spesen filters: KW (the Monday, YYYY-MM-DD), Monat (YYYY-MM), Kategorie, Person (member id or "firma"), Status. */
+export function expensesSearch(raw: Record<string, unknown>): {
+  kw?: string;
+  monat?: string;
+  kategorie?: string;
+  person?: string;
+  status?: string;
+} {
+  return clean({
+    kw: text(raw.kw),
+    monat: text(raw.monat),
+    kategorie: text(raw.kategorie),
+    person: text(raw.person),
+    status: text(raw.status),
+  });
+}
+
+/** Auswertung: `by` is "kw" (default) or "monat"; `range` the number of KW shown ("4", "12" default, "26", "alle"). */
+export function reportSearch(raw: Record<string, unknown>): { by?: string; range?: string } {
+  const by = text(raw.by);
+  const range = text(raw.range);
+  return clean({
+    by: by === 'monat' ? by : undefined,
+    range: range === '4' || range === '26' || range === 'alle' ? range : undefined,
+  });
+}

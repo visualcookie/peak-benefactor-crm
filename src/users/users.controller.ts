@@ -1,11 +1,23 @@
 import { CurrentUser } from '@nestjs/authentication';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import { Management } from '../auth/management.js';
 import type { SessionUser } from '../auth/session-user.js';
+import { RANKS, type Rank } from '../domain/rules.js';
 import { type Role, UsersService } from './users.service.js';
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const given = (_: unknown, v: unknown) => v !== undefined;
 
 class UserDto {
@@ -26,6 +38,10 @@ class UserChangesDto {
   @ValidateIf(given) @IsIn(['sales', 'management']) role?: Role;
   @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
   @ValidateIf(given) @IsString() @MaxLength(30) iban?: string;
+  @ValidateIf(given) @IsIn(RANKS) rank?: Rank;
+  /** YYYY-MM-DD, or null to clear; real days are checked by the service. */
+  @IsOptional() @Matches(DAY, { message: 'Bitte ein gültiges Datum angeben.' }) employedFrom?: string | null;
+  @IsOptional() @Matches(DAY, { message: 'Bitte ein gültiges Datum angeben.' }) employedUntil?: string | null;
 }
 
 /** What a member may change on their own profile. Other fields are stripped by the whitelist. */

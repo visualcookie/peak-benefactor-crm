@@ -17,10 +17,42 @@ test('reads rank, leaver and email', () => {
   );
   assert.deepEqual(problems, []);
   assert.deepEqual(staff, [
-    { line: 2, name: 'Gerd', role: 'management', active: false, email: 'gerd@benefactor.test' },
-    { line: 3, name: 'Brian', role: 'management', active: true, email: 'brian@benefactor.test' },
-    { line: 4, name: 'Katelyn <3', role: 'sales', active: true, email: 'katelyn@benefactor.test' },
-    { line: 5, name: 'Pepe', role: 'sales', active: true, email: 'pepe@benefactor.test' },
+    {
+      line: 2,
+      name: 'Gerd',
+      role: 'management',
+      active: false,
+      email: 'gerd@benefactor.test',
+      rank: 'ceo',
+      lastDay: '2026-12-24',
+    },
+    {
+      line: 3,
+      name: 'Brian',
+      role: 'management',
+      active: true,
+      email: 'brian@benefactor.test',
+      rank: 'leitung',
+      lastDay: null,
+    },
+    {
+      line: 4,
+      name: 'Katelyn <3',
+      role: 'sales',
+      active: true,
+      email: 'katelyn@benefactor.test',
+      rank: 'angestellt',
+      lastDay: null,
+    },
+    {
+      line: 5,
+      name: 'Pepe',
+      role: 'sales',
+      active: true,
+      email: 'pepe@benefactor.test',
+      rank: 'praktikant',
+      lastDay: null,
+    },
   ]);
 });
 
@@ -38,4 +70,18 @@ test('two names with the same email: the second is dropped and reported', () => 
 
 test('a missing header is an error', () => {
   assert.throws(() => parseStaffCsv('a,b\n1,2'), /Personalliste/);
+});
+
+test('reads every rank text; an unknown one is Angestellt with a problem', () => {
+  const { staff, problems } = parseStaffCsv(
+    [HEADER, 'A,Stellv. Leitung,', 'B,Ceo,', 'C,IT,', 'D,Chef,', 'E,,'].join('\n'),
+  );
+  assert.deepEqual(
+    staff.map((s) => s.rank),
+    ['stellv_leitung', 'ceo', 'it', 'angestellt', 'angestellt'],
+  );
+  assert.equal(staff[0].role, 'sales');
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0].line, 5);
+  assert.equal(problems[0].kept, true);
 });

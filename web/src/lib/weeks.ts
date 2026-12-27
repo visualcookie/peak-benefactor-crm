@@ -29,3 +29,8 @@ export function deliveryDue(sale: { createdAt: string; catalogOrder: boolean; st
   if (!sale.catalogOrder || (sale.status !== 'paid' && sale.status !== 'ordered')) return null;
   return addDays(berlinDay(new Date(sale.createdAt)), CATALOG_DELIVERY_DAYS);
 }
+
+/** The Monday `current` and the `before` Mondays preceding it, newest first, none earlier than `from`. */
+export function recentWeeks(current: string, before: number, from: string): string[] {
+  return Array.from({ length: before + 1 }, (_, i) => addWeeks(current, -i)).filter((w) => w >= from);
+}

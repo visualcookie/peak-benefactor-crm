@@ -409,12 +409,18 @@ describe('trial run and import', () => {
       assert.equal(await countIn(t), Number(cli.n), t);
     }
     for (const q of [
-      'select email, name, role, active from users order by email, name',
+      'select email, name, role, rank, active from users order by email, name',
       'select customer_name, seller_name, sale_price, status, payout_id is null unpaid from sales order by customer_name, seller_name, sale_price, status',
     ]) {
       assert.deepEqual(norm(await appRows(q)), norm(await queryFile(cliDb, q)), q);
     }
     assert.ok((await countIn('sales')) > 0);
+
+    // Imported members get the rank of their role: Leitung for management, Angestellt for the rest.
+    const roles = await appRows("select distinct role, rank from users where email not like '%@benefactor.invalid'");
+    assert.ok(roles.some((r) => r.role === 'management'));
+    assert.ok(roles.some((r) => r.role === 'sales'));
+    for (const r of roles) assert.equal(r.rank, r.role === 'management' ? 'leitung' : 'angestellt', JSON.stringify(r));
 
     assert.equal((await call('GET', '/api/cars')).status, 503);
     assert.equal((await post('/api/install/import', body)).status, 409, 'no second import');

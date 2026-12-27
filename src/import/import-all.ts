@@ -31,6 +31,7 @@ import {
   countsForPool,
   formatPhone,
   orderOnly,
+  rankForRole,
   WEEKLY_QUOTA,
   weekStart,
 } from '../domain/rules.js';
@@ -196,7 +197,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   for (const s of sheet.staff.staff) {
     const [made] = await db
       .insert(users)
-      .values({ email: s.email, name: s.name, role: s.role, active: s.active })
+      .values({ email: s.email, name: s.name, role: s.role, rank: rankForRole(s.role), active: s.active })
       .onConflictDoNothing()
       .returning();
     if (!made) {
@@ -208,7 +209,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   }
   const [former] = await db
     .insert(users)
-    .values({ ...FORMER, role: 'sales', active: false })
+    .values({ ...FORMER, role: 'sales', rank: rankForRole('sales'), active: false })
     .returning();
 
   // 4. Clients from the Kunden tab.
@@ -415,7 +416,10 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   // 8. One payout "Altdaten" for the booked sales, so they stay out of today's pool.
   if (settledIds.length) {
     const createdBy = firstManager ?? former.id;
-    const [payout] = await db.insert(payouts).values({ createdAt: nowIso, createdBy, pool: 0 }).returning();
+    const [payout] = await db
+      .insert(payouts)
+      .values({ createdAt: nowIso, createdBy, pool: 0, weekStart: weekStart(now) })
+      .returning();
     await db.update(sales).set({ payoutId: payout.id }).where(inArray(sales.id, settledIds));
   }
 

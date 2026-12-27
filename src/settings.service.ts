@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq } from 'drizzle-orm';
-import { Database } from './db/database.js';
+import { Database, Tx } from './db/database.js';
 import { settings } from './db/schema.js';
-import { DEFAULT_CATALOG_MARKUP } from './domain/rules.js';
+import { DEFAULT_CATALOG_MARKUP, DEFAULT_SALARY, RANKS, type Rank } from './domain/rules.js';
 
 const CATALOG_MARKUP = 'catalogMarkup';
+const salaryKey = (rank: Rank) => `salary.${rank}`;
+/** The highest weekly salary a rate may be set to. */
+export const SALARY_MAX = 1_000_000;
 
 @Injectable()
 export class SettingsService {
@@ -17,10 +20,24 @@ export class SettingsService {
     return row?.value ?? DEFAULT_CATALOG_MARKUP;
   }
 
-  async setCatalogMarkup(value: number): Promise<void> {
-    await this.db
-      .insert(settings)
-      .values({ key: CATALOG_MARKUP, value })
-      .onConflictDoUpdate({ target: settings.key, set: { value } });
+  async setCatalogMarkup(value: number, db: Database | Tx = this.db): Promise<void> {
+    await this.set(db, CATALOG_MARKUP, value);
+  }
+
+  /** The weekly Grundgehalt of every rank; the default for a rank nobody has changed. */
+  async salaryRates(): Promise<Record<Rank, number>> {
+    const rows = await this.db.select().from(settings);
+    const stored = new Map(rows.map((r) => [r.key, r.value]));
+    return Object.fromEntries(
+      RANKS.map((rank) => [rank, stored.get(salaryKey(rank)) ?? DEFAULT_SALARY[rank]]),
+    ) as Record<Rank, number>;
+  }
+
+  async setSalaryRate(rank: Rank, value: number, db: Database | Tx = this.db): Promise<void> {
+    await this.set(db, salaryKey(rank), value);
+  }
+
+  private async set(db: Database | Tx, key: string, value: number) {
+    await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
   }
 }

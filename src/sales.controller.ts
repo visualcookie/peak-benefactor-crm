@@ -1,20 +1,6 @@
 import { CurrentUser } from '@nestjs/authentication';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import {
-  ArrayMinSize,
-  IsArray,
-  IsBoolean,
-  IsIn,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  MaxLength,
-  Min,
-  ValidateIf,
-  ValidateNested,
-} from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Management } from './auth/management.js';
 import type { SessionUser } from './auth/session-user.js';
 import { EXCEPTION_REASON_MAX, SALE_STATUSES, type SaleStatus } from './domain/rules.js';
@@ -48,18 +34,6 @@ class PriceDto {
 }
 class ApprovalDto {
   @IsIn(['approved', 'rejected']) approval: 'approved' | 'rejected';
-}
-class ShareDto {
-  @IsInt() userId: number;
-  @IsInt() @Min(0) @MaxMoney() amount: number;
-}
-class PayoutDto {
-  @IsInt() @MaxMoney() pool: number;
-  @IsArray()
-  @ArrayMinSize(1, { message: 'Bitte mindestens einen Anteil angeben.' })
-  @ValidateNested({ each: true })
-  @Type(() => ShareDto)
-  shares: ShareDto[];
 }
 
 @Controller('api')
@@ -107,17 +81,5 @@ export class SalesController {
   @HttpCode(204)
   async remove(@CurrentUser() user: SessionUser, @Param('id', ParseIntPipe) id: number) {
     await this.sales.remove(user, id);
-  }
-
-  @Get('provision')
-  provision(@CurrentUser() user: SessionUser) {
-    return this.sales.provision(user);
-  }
-
-  @Management()
-  @Post('payouts')
-  @HttpCode(204)
-  async payout(@CurrentUser() user: SessionUser, @Body() body: PayoutDto) {
-    await this.sales.payout(user, body.pool, body.shares);
   }
 }

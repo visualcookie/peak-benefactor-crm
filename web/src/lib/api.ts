@@ -1,3 +1,4 @@
+import type { Rank } from '../../../src/domain/rules.ts';
 import { isApprovalRequired } from './documents.ts';
 import { INSTALL_PATH, isInstallRequired } from './install.ts';
 
@@ -95,6 +96,8 @@ export interface Member {
   active: boolean;
   email?: string;
   iban?: string;
+  /** Management only. */
+  rank?: Rank;
 }
 
 export type { ActivityArea } from '../../../src/domain/rules.ts';
@@ -123,11 +126,25 @@ export interface Figures {
 
 /** GET /api/users/:id/profile: the member, the figures this week and all time, and the first timeline page. */
 export interface Profile {
-  user: { id: number; name: string; email: string; role: Role; active: boolean; phone: string; iban: string };
+  user: {
+    id: number;
+    name: string;
+    email: string;
+    role: Role;
+    active: boolean;
+    phone: string;
+    iban: string;
+    /** Rank and employment dates (YYYY-MM-DD or null). */
+    rank?: Rank;
+    employedFrom?: string | null;
+    employedUntil?: string | null;
+  };
   figures: { week: Figures; total: Figures };
   activities: Activity[];
   /** Document approvals, newest first; current while the document is still at that version. */
   approvals: ProfileApproval[];
+  /** The member's payout lines, newest payout first. */
+  payouts: ProfilePayout[];
 }
 
 export interface ProfileApproval {
@@ -277,10 +294,17 @@ export interface Sale {
   pickedUpAt?: string | null;
 }
 
+/** One line of a payout: Grundgehalt (`base`) for its KW, Provision or Bonus. */
+export type PayoutKind = 'base' | 'provision' | 'bonus';
+
+/** GET /api/provision. Everyone gets pool, eligible and myShare; the rest is management only. */
 export interface Provision {
   pool: number;
   eligible: number;
   myShare?: number;
+  /** The KW (Monday) the due Grundgehalt was calculated for. */
+  weekStart?: string;
+  rates?: Record<Rank, number>;
   sellers?: {
     userId: number;
     name: string;
@@ -292,13 +316,41 @@ export interface Provision {
     profit: number;
     share: number;
   }[];
+  /** Everyone with a Grundgehalt due or a share in the pool. */
+  members?: {
+    userId: number;
+    name: string;
+    iban: string;
+    rank: Rank;
+    deleted: boolean;
+    /** Mondays of the KW not paid yet. */
+    dueWeeks: string[];
+    base: number;
+    provision: number;
+  }[];
   history?: {
     id: number;
+    weekStart: string;
     createdAt: string;
-    createdBy: number;
     pool: number;
-    shares: { name: string; amount: number }[];
+    lines: { userId: number; name: string; kind: PayoutKind; weekStart: string; amount: number; note: string }[];
   }[];
+}
+
+/** POST /api/payouts */
+export interface PayoutBody {
+  weekStart: string;
+  payPool: boolean;
+  pool: number;
+  lines: { userId: number; kind: PayoutKind; weekStart?: string; amount: number; note?: string }[];
+}
+
+/** A payout line on a member's profile. */
+export interface ProfilePayout {
+  weekStart: string;
+  kind: PayoutKind;
+  amount: number;
+  note: string;
 }
 
 /** GET /api/customers: a customer with what they bought. Purchases are paid sales; open reservations count apart. */
@@ -388,4 +440,58 @@ export interface WishList {
 
 export interface Settings {
   catalogMarkup: number;
+  salaryRates: Record<Rank, number>;
+}
+
+/** GET /api/expenses: one Spesen entry. `paidBy` is null for the Firmenkasse; its `iban` only for management and the payer. */
+export interface Expense {
+  id: number;
+  day: string;
+  category: string;
+  description: string;
+  amount: number;
+  paidBy: { id: number; name: string; iban?: string } | null;
+  status: 'company' | 'open' | 'reimbursed' | 'rejected';
+  note: string;
+  rejectReason: string;
+  reimbursedAt: string | null;
+  createdBy: number;
+  mine: boolean;
+}
+
+/** GET /api/report?by=week|month (management): periods newest first. Mirrors `Report` in `src/domain/report.ts`. */
+export interface ReportPeriod {
+  /** Monday (week) or YYYY-MM (month). */
+  key: string;
+  label: string;
+  start: string;
+  end: string;
+  running: boolean;
+  revenue: number;
+  cost: number;
+  gross: number;
+  /** Fractions (0.2 is 20 %). */
+  grossPct: number;
+  provision: number;
+  base: number;
+  bonus: number;
+  baseEstimated: boolean;
+  expenses: number;
+  result: number;
+  resultPct: number;
+  cumulative: number;
+  sales: number;
+  bySeller: { name: string; count: number }[];
+  expensesByCategory: Record<string, number>;
+}
+export interface ReportKpis {
+  grossPerCar: number | null;
+  avgSalesPerWeek: number | null;
+  neededSalesPerWeek: number | null;
+  tiedCapital: number;
+  unitsInStock: number;
+}
+export interface Report {
+  periods: ReportPeriod[];
+  kpis: ReportKpis;
 }

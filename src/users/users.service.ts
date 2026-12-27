@@ -17,7 +17,7 @@ import {
   documentApprovals,
   documents,
   magicLinks,
-  payoutShares,
+  payoutLines,
   payouts,
   sales,
   sessions,
@@ -25,7 +25,18 @@ import {
   wishContacts,
   wishes,
 } from '../db/schema.js';
-import { ACTIVITY_AREAS, type ActivityArea, formatPhone, normalizeIban, weekStart } from '../domain/rules.js';
+import {
+  ACTIVITY_AREAS,
+  type ActivityArea,
+  berlinDay,
+  formatPhone,
+  isDay,
+  normalizeIban,
+  RANK_LABEL,
+  type Rank,
+  rankForRole,
+  weekStart,
+} from '../domain/rules.js';
 import { MailQuota } from '../mail/mail-quota.js';
 import { InviteMail } from './invite.mail.js';
 
@@ -56,6 +67,10 @@ export interface UserChanges {
   role?: Role;
   phone?: string;
   iban?: string;
+  rank?: Rank;
+  /** First and last day of the employment (YYYY-MM-DD); null clears it. */
+  employedFrom?: string | null;
+  employedUntil?: string | null;
 }
 
 export const PAGE_SIZE = 50;
@@ -64,12 +79,17 @@ const NOT_FOUND = 'Mitarbeiter nicht gefunden.';
 const EMAIL_TAKEN = 'Diese E-Mail-Adresse hat schon ein anderes Konto.';
 const IBAN_ERROR = 'IBAN: 5 oder 6 Ziffern.';
 /** The stand-in account for former sellers of the import. */
-const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
+export const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
 
 /** Refuses an address of the stand-in domain as a member's new address (the e-mail change, the install wizard). */
 export function assertAllowedEmail(email: string): void {
   if (isStandIn(email.trim().toLowerCase())) throw new BadRequestException('Diese E-Mail-Adresse ist nicht erlaubt.');
 }
+
+const dayOf = (raw: string | null, what: string) => {
+  if (raw !== null && !isDay(raw)) throw new BadRequestException(`${what}: Bitte ein gültiges Datum angeben.`);
+  return raw;
+};
 
 const ibanOf = (raw: string) => {
   const iban = normalizeIban(raw);
@@ -115,7 +135,7 @@ export class UsersService {
     const email = body.email.toLowerCase();
     const [row] = await this.db
       .insert(users)
-      .values({ ...body, email })
+      .values({ ...body, email, rank: rankForRole(body.role), employedFrom: berlinDay() })
       .onConflictDoNothing()
       .returning();
     if (!row) throw new ConflictException('E-Mail ist schon eingeladen.');
@@ -134,11 +154,16 @@ export class UsersService {
     if (!target || target.deletedAt) throw new NotFoundException(NOT_FOUND);
     if (isStandIn(target.email)) {
       if (body.active === true) throw new BadRequestException('Dieses Konto kann nicht entsperrt werden.');
-      const others = (['name', 'email', 'role', 'phone', 'iban'] as const).some((k) => body[k] !== undefined);
+      const others = (
+        ['name', 'email', 'role', 'phone', 'iban', 'rank', 'employedFrom', 'employedUntil'] as const
+      ).some((k) => body[k] !== undefined);
       if (others) throw new BadRequestException('Dieses Konto kann nicht bearbeitet werden.');
     }
     if (body.role !== undefined && id === me.id && body.role !== target.role) {
       throw new BadRequestException('Du kannst deine eigene Rolle nicht ändern.');
+    }
+    if (body.rank !== undefined && id === me.id && body.rank !== target.rank) {
+      throw new BadRequestException('Du kannst deinen eigenen Rang nicht ändern.');
     }
     const set: Partial<typeof users.$inferInsert> = {};
     const parts: string[] = [];
@@ -164,6 +189,23 @@ export class UsersService {
     if (body.role !== undefined && body.role !== target.role) {
       set.role = body.role;
       parts.push(`Rolle ${ROLE_LABEL[body.role]}`);
+    }
+    if (body.rank !== undefined && body.rank !== target.rank) {
+      set.rank = body.rank;
+      parts.push(`Rang ${RANK_LABEL[body.rank]}`);
+    }
+    const from = body.employedFrom === undefined ? target.employedFrom : dayOf(body.employedFrom, 'Eintritt');
+    const until = body.employedUntil === undefined ? target.employedUntil : dayOf(body.employedUntil, 'Austritt');
+    if (from !== null && until !== null && until < from) {
+      throw new BadRequestException('Der Austritt liegt vor dem Eintritt.');
+    }
+    if (from !== target.employedFrom) {
+      set.employedFrom = from;
+      parts.push(`Eintritt ${from ?? 'offen'}`);
+    }
+    if (until !== target.employedUntil) {
+      set.employedUntil = until;
+      parts.push(`Austritt ${until ?? 'offen'}`);
     }
     if (body.phone !== undefined) {
       const phone = formatPhone(body.phone);
@@ -225,7 +267,13 @@ export class UsersService {
     await this.db.transaction(async (tx) => {
       await tx
         .update(users)
-        .set({ deletedAt: new Date().toISOString(), email: `geloescht-${id}@benefactor.invalid`, phone: '' })
+        .set({
+          deletedAt: new Date().toISOString(),
+          email: `geloescht-${id}@benefactor.invalid`,
+          phone: '',
+          // The employment ends today, unless an end date was set; the weeks until then stay payable.
+          employedUntil: target.employedUntil ?? berlinDay(),
+        })
         .where(eq(users.id, id));
       // Locking ended the sessions already; a link requested before the lock dies with the address.
       await tx.delete(sessions).where(eq(sessions.userId, String(id)));
@@ -246,7 +294,21 @@ export class UsersService {
       })
       .from(users)
       .where(eq(users.id, me.id));
-    return row;
+    return { ...row, payouts: await this.payoutsOf(me.id) };
+  }
+
+  /** The member's payout lines, newest payout first. */
+  private payoutsOf(userId: number) {
+    return this.db
+      .select({
+        weekStart: payoutLines.weekStart,
+        kind: payoutLines.kind,
+        amount: payoutLines.amount,
+        note: payoutLines.note,
+      })
+      .from(payoutLines)
+      .where(eq(payoutLines.userId, userId))
+      .orderBy(desc(payoutLines.payoutId), payoutLines.id);
   }
 
   /** The member changes their own phone and IBAN. */
@@ -290,6 +352,9 @@ export class UsersService {
         active: users.active,
         phone: users.phone,
         iban: users.iban,
+        rank: users.rank,
+        employedFrom: users.employedFrom,
+        employedUntil: users.employedUntil,
       })
       .from(users)
       .where(and(eq(users.id, id), isNull(users.deletedAt)));
@@ -300,13 +365,14 @@ export class UsersService {
   async profile(me: SessionUser, id: number) {
     const user = await this.access(me, id);
     const since = weekStartInstant();
-    const [week, total, page, approvals] = await Promise.all([
+    const [week, total, page, approvals, payoutLines] = await Promise.all([
       this.figures(id, since),
       this.figures(id),
       this.page(id),
       this.approvals(id),
+      this.payoutsOf(id),
     ]);
-    return { user, figures: { week, total }, activities: page, approvals };
+    return { user, figures: { week, total }, activities: page, approvals, payouts: payoutLines };
   }
 
   /** The member's document approvals, newest first; `current` while the document is still at that version. */
@@ -393,10 +459,10 @@ export class UsersService {
         .from(sales)
         .where(and(eq(sales.pickedUpBy, userId), ...from(sales.pickedUpAt))),
       this.db
-        .select({ amount: sum(payoutShares.amount).mapWith(Number) })
-        .from(payoutShares)
-        .innerJoin(payouts, eq(payouts.id, payoutShares.payoutId))
-        .where(and(eq(payoutShares.userId, userId), ...from(payouts.createdAt))),
+        .select({ amount: sum(payoutLines.amount).mapWith(Number) })
+        .from(payoutLines)
+        .innerJoin(payouts, eq(payouts.id, payoutLines.payoutId))
+        .where(and(eq(payoutLines.userId, userId), eq(payoutLines.kind, 'provision'), ...from(payouts.createdAt))),
     ]);
     return {
       sales: sold.n,

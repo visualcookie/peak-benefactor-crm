@@ -3,6 +3,10 @@ import {
   ACTIVITY_AREAS,
   CONTACT_CHANNELS,
   CONTACT_OUTCOMES,
+  EXPENSE_CATEGORIES,
+  EXPENSE_STATUSES,
+  PAYOUT_LINE_KINDS,
+  RANKS,
   SALE_STATUSES,
   SALE_TO,
   TUNINGS,
@@ -22,6 +26,11 @@ export const users = sqliteTable('users', {
   iban: text('iban').notNull().default(''),
   /** Deleted by management (only a locked member): gone from the team, their sales stay with a "Gelöscht" flag. */
   deletedAt: text('deleted_at'),
+  /** Sets the default weekly Grundgehalt. */
+  rank: text('rank', { enum: RANKS }).notNull().default('angestellt'),
+  /** First and last day (YYYY-MM-DD) of the employment; null = not set. */
+  employedFrom: text('employed_from'),
+  employedUntil: text('employed_until'),
 });
 
 /** The log of every change, shown as a member's timeline. */
@@ -122,20 +131,53 @@ export const payouts = sqliteTable('payouts', {
     .notNull()
     .references(() => users.id),
   pool: integer('pool').notNull(),
+  /** Monday (YYYY-MM-DD, Berlin) of the KW the payout belongs to. */
+  weekStart: text('week_start').notNull(),
 });
 
-export const payoutShares = sqliteTable(
-  'payout_shares',
+/** One line of a payout. A base line pays for the KW in `weekStart`; other kinds carry the payout's KW. */
+export const payoutLines = sqliteTable(
+  'payout_lines',
   {
+    id: integer('id').primaryKey({ autoIncrement: true }),
     payoutId: integer('payout_id')
       .notNull()
       .references(() => payouts.id),
     userId: integer('user_id')
       .notNull()
       .references(() => users.id),
+    /** The member's name as at the payout. */
+    name: text('name').notNull(),
+    kind: text('kind', { enum: PAYOUT_LINE_KINDS }).notNull(),
+    weekStart: text('week_start').notNull(),
     amount: integer('amount').notNull(),
+    note: text('note').notNull().default(''),
   },
-  (t) => [primaryKey({ columns: [t.payoutId, t.userId] })],
+  (t) => [index('payout_lines_user_kind_week_idx').on(t.userId, t.kind, t.weekStart)],
+);
+
+/** Spesen: money spent for the company, from the Firmenkasse (paidBy null) or paid out of a member's pocket. */
+export const expenses = sqliteTable(
+  'expenses',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** The day (YYYY-MM-DD, Berlin) the money was spent. */
+    day: text('day').notNull(),
+    category: text('category', { enum: EXPENSE_CATEGORIES }).notNull(),
+    description: text('description').notNull(),
+    amount: integer('amount').notNull(),
+    paidBy: integer('paid_by').references(() => users.id),
+    status: text('status', { enum: EXPENSE_STATUSES }).notNull(),
+    note: text('note').notNull().default(''),
+    rejectReason: text('reject_reason').notNull().default(''),
+    reimbursedAt: text('reimbursed_at'),
+    reimbursedBy: integer('reimbursed_by').references(() => users.id),
+    createdBy: integer('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('expenses_day_idx').on(t.day)],
 );
 
 export const showroomUnits = sqliteTable('showroom_units', {

@@ -36,6 +36,17 @@ Formatting: Biome (config `biome.json`; 2 spaces, single quotes, width 120). No 
 `biome check --write .` (formats, applies lint fixes and sorts imports); `npm run lint` is `biome check .`
 (`useImportType` is off: Nest DI needs real class imports). Plain `biome format`/`biome lint` never sort imports.
 Prices are calculated from EK and margin (tenths of a percent) in `src/domain/rules.ts`, also used by the web.
+Spesen: `src/expenses/` (`ExpensesModule`, `/api/expenses`), web `/spesen` (`Expenses.tsx`, `ExpenseDialog.tsx`).
+Weekly payout: `src/payouts/` (`PayoutsModule`, `/api/provision`, `POST /api/payouts`; `payout_lines` replace `payout_shares`),
+web Buchhaltung (`Accounting.tsx`, `PayoutTable.tsx`, `PayoutHistory.tsx`, `SalaryRatesDialog.tsx`). Payouts and the sales
+share one queue, `src/exclusive.ts`. Auswertung: `src/report/` (`ReportModule`, `GET /api/report?by=week|month`) with the pure
+maths in `src/domain/report.ts`; web `/auswertung` (`Report.tsx`, `ReportCharts.tsx` with Recharts, `ReportTable.tsx`).
+Ranks, employment dates and salary rates: `users.rank`, `employed_from`, `employed_until`, `settings` keys `salary.<rank>`.
+Helpers in `web/src/lib/expenses.ts`, `report.ts`, `payout.ts`. Migration `drizzle/0004_budget.sql`.
+Start: `SYSTEM_START` (`src/domain/rules.ts`, Monday 2027-01-04 = KW 1/2027) is where the Auswertung, Spesen and Grundgehalt begin;
+KW 53/2026 and before were paid and booked in the sheet, nothing of it is imported. Migration `0005_fresh_start.sql` deleted the old Spesen and
+payouts once (payouts that settled sales stay); old sales stay. `systemStart()` (`src/domain/system-start.ts`) is the one reader: under
+`NODE_ENV=test` the env `SYSTEM_START` (a Monday) moves it. The payout KW itself may be earlier (from KW 46/2026), so the pool of KW 53 can be settled.
 
 ## Rules that must hold
 - Before setup (`settings.installDone`) every API route but `/api/install*` and `/api/health` answers 503 `install_required`; after it the install routes answer 404.
@@ -55,7 +66,34 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 - "mit Panel" is on the sale (`sales.panel`), offered for cars with `panelOption` (vans; Läufer): Nur Gewerbe,
   Privat only as the approved exception with a Grund.
 - Pool: 25 % of profit on approved, unsettled, delivered sales (Ausgeliefert only; paid alone is not enough, decided
-  2026-12-27); rounded down to 100.
+  2026-12-27); rounded down to 100. The pool is paid out by the weekly payout (Buchhaltung), see the payout rules below.
+- Spesen (`/spesen`): everyone sees all entries and enters only "paid by me"; Firmenkasse is management only. Statuses:
+  Firmenkasse (settled), Offen (paid by a member, to be paid back, already a cost), Erstattet (management marks one or
+  several; stores when and by whom; locked for the member), Abgelehnt (management, with a Grund; not a cost; reopen to Offen).
+  A seller edits or deletes only their own entries while Offen or Abgelehnt (editing an Abgelehnt one makes it Offen again).
+  Management edits and deletes everything. IBAN only to the member and management.
+- Erstattungen are marked in Spesen, not paid with the payout: the weekly payout never contains Spesen.
+- Weekly payout: one Grundgehalt line per KW and member, only for weeks the member was employed (a week counts in full if
+  employed on any day of it); Provision lines (the pool, or set by hand, total ≤ pool); Bonus lines with a note.
+  A payout may cover several KW; a second payout for a KW is allowed but warned about. "Topf auszahlen" off: the payout
+  settles no sales and has no Provision lines (e.g. a late bonus for a past KW).
+- Saved payouts never change: past lines, rates and ranks stay as paid. Salary rates (`settings`, `salary.<rank>`) and
+  the rank only prefill new payouts. Ranks: CEO, Leitung, Stellv. Leitung, IT, Angestellt, Praktikant; default from the
+  role (management → Leitung, sales → Angestellt). Management edits rank and dates in the member profile, not their own rank.
+  Deleting a member sets `employed_until` if it is empty (migration 0004 did so for those deleted before); locking does
+  not stop the Grundgehalt. An invited member's `employed_from` is the invite day. Grundgehalt is offered and accepted
+  from `SYSTEM_START` (KW 1/2027, `src/domain/rules.ts`; older KW were paid in the sheet); the payout list also
+  shows everyone employed in the chosen KW, so a late bonus can be entered. Payouts without lines are hidden.
+- Result per period (`src/domain/report.ts`): Umsatz − EK = Rohertrag; − Provision − Grundgehalt − Bonus − Spesen (not
+  Abgelehnt) = Betriebsergebnis. Counted sales: status paid, ordered, port, dealer or delivered, approval none or approved
+  (not reserved, onHold, rejected, expired or deleted). A sale counts in the period of `paidAt`, else `createdAt`, and only once (Berlin time; KW = ISO week Monday to Sunday, 2026 has a KW 53; a period's Provision is rounded down to 100).
+  Provision of a sale settled by a payout with Provision lines is that payout's share in proportion to Rohertrag; any other
+  sale (open, or the import's "Altdaten" payout with pool 0) counts 25 % of its Rohertrag. Grundgehalt counts in its KW,
+  Bonus in the KW of the payout, Spesen in their date. Monat is the calendar month (Bonus: the month of the KW's Thursday).
+  The running KW without a payout shows the expected Grundgehalt as "geschätzt".
+  The Auswertung starts at `SYSTEM_START` (no setting); nothing before it counts, also not in the month view. Spesen can't be dated before it.
+- `/auswertung` and `GET /api/report`: management only.
+- No Miete: no Miete setting or row in the app. Rent before KW 1/2027 was booked in the sheet.
 - Lagerfahrzeuge (cars with a free showroom unit) can be ordered without quota, also outside the week.
 - A showroom (Aussteller) sale never counts towards the week quota, unlike the sheet (decided 2026-12-25); the import report's quota
   differences on such cars are expected. Lagerfahrzeuge and Aussteller get no delivery date, only catalogue orders do.
@@ -72,8 +110,9 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 - Merkliste: status, budget (Börse only) and callback per car; any number of cars. Selling a car to the client takes it off
   their Merkliste (the last car takes the entry); an SMS without answer cancels the car after 48 h.
 - Team page for everyone (phone list). IBAN (5-6 digits) only visible to the member and management, also in Buchhaltung.
-- A member edits only their own phone and IBAN (`/profil`); management edits name, e-mail, role, phone, IBAN and locking,
-  but not their own role. Profile figures and timeline are visible to the member and management only.
+- A member edits only their own phone and IBAN (`/profil`); management edits name, e-mail, role, rank, employment dates,
+  phone, IBAN and locking, but not their own role or rank. Profile figures, payout lines and timeline are visible to the
+  member and management only.
 - Every person-triggered write logs one line in `activities` (`ActivityService.log`, inside the transaction where there is one).
   Failed actions, imports, sign-in/out and the SMS auto-cancel don't log.
 - Ankauf (second-hand purchase): management only, added as a unit with the purchase price as EK and
@@ -113,6 +152,7 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
    plus `sales.sellerName`. The single CLIs export `runCars`, `runBoerse`, `runWishes` for it.
    The real cut-over into the live database is done by the install wizard (`/einrichtung`); `import:all` only fills a trial database.
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
+   No import of Spesen, Auswertung or past Grundgehalt (dropped 2026-12-27, see the Auswertung spec).
 6. Done: rate limit on the login link (`POST /api/auth/magic-link`: 3 per 15 min per address and IP, 10 per IP);
    expired sessions and links are deleted as new ones are saved (the store).
 7. Split `AppModule` into feature modules.

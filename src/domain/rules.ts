@@ -143,6 +143,52 @@ export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus => (sellsShow
 export const unitSaleStatus = (status: SaleStatus) => status !== 'paid' && status !== 'ordered' && status !== 'port';
 
 export const PROVISION_RATE = 0.25;
+
+/** Ranks of the team, in this order. They set the default weekly salary (Grundgehalt). */
+export const RANKS = ['ceo', 'leitung', 'stellv_leitung', 'it', 'angestellt', 'praktikant'] as const;
+export type Rank = (typeof RANKS)[number];
+export const RANK_LABEL: Record<Rank, string> = {
+  ceo: 'CEO',
+  leitung: 'Leitung',
+  stellv_leitung: 'Stellv. Leitung',
+  it: 'IT',
+  angestellt: 'Angestellt',
+  praktikant: 'Praktikant',
+};
+/** Default weekly salary per rank; management can change the rates (settings `salary.<rank>`). */
+export const DEFAULT_SALARY: Record<Rank, number> = {
+  ceo: 20_000,
+  leitung: 10_000,
+  stellv_leitung: 8_500,
+  it: 7_000,
+  angestellt: 5_000,
+  praktikant: 2_500,
+};
+/** The rank a new member starts with, from their role. */
+export const rankForRole = (role: 'sales' | 'management'): Rank => (role === 'management' ? 'leitung' : 'angestellt');
+
+export const EXPENSE_CATEGORIES = [
+  'Wartung & Reparatur',
+  'Tuning',
+  'Transport',
+  'Werbung & Events',
+  'Goodies & Geschenke',
+  'Miete & Gebühren',
+  'Sonstiges',
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+/** company: paid from the Firmenkasse; open: a member paid, not refunded yet; reimbursed: refunded; rejected: refused. */
+export const EXPENSE_STATUSES = ['company', 'open', 'reimbursed', 'rejected'] as const;
+export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
+
+/**
+ * The app's Auswertung, Spesen and Grundgehalt start with KW 1/2027 (Monday). KW 53/2026 and before were paid and
+ * booked in the sheet.
+ */
+export const SYSTEM_START = '2027-01-04';
+/** The lines of a weekly payout: Grundgehalt, Provision (the pool share) and Bonus. */
+export const PAYOUT_LINE_KINDS = ['base', 'provision', 'bonus'] as const;
+export type PayoutLineKind = (typeof PAYOUT_LINE_KINDS)[number];
 export const DISCOUNT_APPROVAL_FROM = 0.1;
 export const WEEKLY_QUOTA: Record<Category, number> = {
   top: 1,
@@ -214,6 +260,13 @@ export function berlinDay(now: Date = new Date()): string {
   }).formatToParts(now);
   const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)!.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/** A real calendar day written YYYY-MM-DD (2026-02-30 and 2026-13-01 are not). */
+export function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 /** Monday of the week containing `now`, as YYYY-MM-DD in German local time. */
@@ -352,6 +405,7 @@ const AREA_OF_PREFIX: Record<string, ActivityArea> = {
   user: 'team',
   profile: 'team',
   document: 'team',
+  expense: 'team',
 };
 /** The area of an activity kind is the part before the dot. */
 export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split('.')[0]] ?? 'team';
