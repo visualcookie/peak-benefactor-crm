@@ -6,12 +6,24 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eq, inArray, isNull, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/libsql';
+import { type Client } from '@libsql/client';
+import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { CatalogService } from '../catalog.service.js';
 import { nameKey } from '../customers/customers.service.js';
 import type { Database } from '../db/database.js';
-import { cars, customers, payouts, sales, showroomUnits, users, weeklyCars, wishCars, wishes } from '../db/schema.js';
+import {
+  cars,
+  customers,
+  payouts,
+  sales,
+  settings,
+  showroomUnits,
+  users,
+  weeklyCars,
+  wishCars,
+  wishes,
+} from '../db/schema.js';
 import {
   benefactorVan,
   berlinDay,
@@ -22,6 +34,7 @@ import {
   WEEKLY_QUOTA,
   weekStart,
 } from '../domain/rules.js';
+import { INSTALL_DONE } from '../install/install-flag.js';
 import { SettingsService } from '../settings.service.js';
 import { fulfilWishes } from '../wishes/fulfil.js';
 import { parseBoerseCsv } from './boerse-sheet.js';
@@ -43,7 +56,7 @@ export const PROBE_IMAGES = 'data/probe-images';
 export const FORMER = { name: 'Ehemalige', email: 'ehemalige@benefactor.invalid' };
 
 /** File names in the folder; the optional ones may be missing. */
-const FILES = {
+export const FILES = {
   cars: 'gesamtsortiment-2.0.csv',
   boerse: 'autoboerse.csv',
   staff: 'stammdaten.csv',
@@ -55,7 +68,21 @@ const FILES = {
   makers: 'komplett.csv',
   orders: 'bestellungen.csv',
 } as const;
-const OPTIONAL: (keyof typeof FILES)[] = ['makers', 'orders'];
+export const OPTIONAL: (keyof typeof FILES)[] = ['makers', 'orders'];
+
+/** The tab each file comes from (scripts/export-sheet.py), for messages to people. */
+export const FILE_LABELS: Record<keyof typeof FILES, string> = {
+  cars: 'Gesamtsortiment 2.0',
+  boerse: 'Autobörse',
+  staff: 'Stammdaten',
+  clients: 'Kunden',
+  week: 'Wochensortiment 2.0',
+  stock: 'Lager Kapital',
+  sales: 'Kundenkartei Gesamt',
+  wishes: 'Reservierungen 2.0',
+  makers: 'Komplett',
+  orders: 'Bestellungen',
+};
 
 const samePath = (a: string, b: string) =>
   process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
@@ -118,7 +145,7 @@ function parseMakers(text: string) {
 }
 
 /** Reads and parses every file; throws (before the database is touched) when a required one is missing or unreadable. */
-function readFolder(folder: string) {
+export function readFolder(folder: string) {
   const missing = (Object.keys(FILES) as (keyof typeof FILES)[]).filter(
     (k) => !OPTIONAL.includes(k) && !existsSync(join(folder, FILES[k])),
   );
@@ -141,7 +168,7 @@ function readFolder(folder: string) {
   };
 }
 
-type Sheet = ReturnType<typeof readFolder>;
+export type Sheet = ReturnType<typeof readFolder>;
 
 /** Runs every step on the (empty, migrated) database and returns the report input. */
 export async function importSheet(db: Database, sheet: Sheet, now = new Date()): Promise<ReconcileInput> {
@@ -159,22 +186,11 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   problemsOf(FILES.sales, sheet.sales.problems);
   problemsOf(FILES.wishes, sheet.wishes.problems);
 
-  // 2. Admin, as AdminAccount (src/auth/admin-account.ts) does at startup.
-  const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
-  let adminId: number | null = null;
-  if (adminEmail) {
-    const [admin] = await db
-      .insert(users)
-      .values({ email: adminEmail, name: process.env.ADMIN_NAME ?? 'Leitung', role: 'management' })
-      .returning();
-    adminId = admin.id;
-  }
-
-  // 3. Cars, then Börse.
+  // 2. Cars, then Börse.
   const carsRun = await runCars(db, sheet.cars.cars);
   const boerseRun = await runBoerse(db, sheet.boerse.cars);
 
-  // 4. Staff and the stand-in account for former sellers.
+  // 3. Staff and the stand-in account for former sellers.
   const staffByName = new Map<string, { id: number; name: string }>();
   let firstManager: number | null = null;
   for (const s of sheet.staff.staff) {
@@ -195,7 +211,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
     .values({ ...FORMER, role: 'sales', active: false })
     .returning();
 
-  // 5. Clients from the Kunden tab.
+  // 4. Clients from the Kunden tab.
   const customerByKey = new Map<string, { id: number; phone: string }>();
   let duplicateClients = 0;
   await db.transaction(async (tx) => {
@@ -222,7 +238,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   });
   const clientsFromTab = customerByKey.size;
 
-  // 6. This week: cars ticked "Woche", quota from Wochensortiment (else the category's default).
+  // 5. This week: cars ticked "Woche", quota from Wochensortiment (else the category's default).
   const listedCars = await db.select().from(cars).where(isNull(cars.removedAt));
   const listedByKey = new Map(listedCars.map((c) => [carKey(c.name), c]));
   const quotaByKey = new Map(sheet.week.week.map((w) => [carKey(w.name), w.quota]));
@@ -238,7 +254,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
     });
   }
 
-  // 7. Showroom units, only from Lager Kapital.
+  // 6. Showroom units, only from Lager Kapital.
   let unitCount = 0;
   for (const u of sheet.stock.units) {
     const car = listedByKey.get(carKey(u.name));
@@ -282,7 +298,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
     ).values(),
   ];
 
-  // 8. Sales.
+  // 7. Sales.
   const allByKey = new Map(listedCars.map((c) => [carKey(c.name), c]));
   const removedCarKeys = new Set<string>();
   const patched: ReconcileInput['patched'] = [];
@@ -396,14 +412,14 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
     }
   });
 
-  // 9. One payout "Altdaten" for the booked sales, so they stay out of today's pool.
+  // 8. One payout "Altdaten" for the booked sales, so they stay out of today's pool.
   if (settledIds.length) {
-    const createdBy = adminId ?? firstManager ?? former.id;
+    const createdBy = firstManager ?? former.id;
     const [payout] = await db.insert(payouts).values({ createdAt: nowIso, createdBy, pool: 0 }).returning();
     await db.update(sales).set({ payoutId: payout.id }).where(inArray(sales.id, settledIds));
   }
 
-  // 10. Merkliste.
+  // 9. Merkliste.
   const wishesRun = await runWishes(db, sheet.wishes.rows);
   // Cars a client has bought since the entry was made leave the Merkliste (as migration 0015 does live).
   const fulfilled = await fulfilWishes(db);
@@ -523,6 +539,15 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   };
 }
 
+/** Deletes the database file at `path` (and its -wal/-shm/-journal), makes the folder, opens it and migrates. */
+export async function freshDatabase(path: string): Promise<LibSQLDatabase & { $client: Client }> {
+  for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(`${path}${suffix}`, { force: true });
+  mkdirSync(dirname(path), { recursive: true });
+  const db = drizzle(`file:${path.replaceAll('\\', '/')}`);
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle/', import.meta.url)) });
+  return db;
+}
+
 if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const dbAt = args.indexOf('--db');
@@ -546,15 +571,13 @@ if (isMain(import.meta.url)) {
     process.exit(2);
   }
 
+  let db: Awaited<ReturnType<typeof freshDatabase>>;
   try {
-    for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(`${target.path}${suffix}`, { force: true });
+    db = await freshDatabase(target.path);
   } catch (e) {
     console.error(`${target.path} lässt sich nicht löschen (läuft start:probe noch?): ${(e as Error).message}`);
     process.exit(2);
   }
-  mkdirSync(dirname(target.path), { recursive: true });
-  const db = drizzle(`file:${target.path.replaceAll('\\', '/')}`);
-  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle/', import.meta.url)) });
 
   // The trial has its own picture folder (start:probe uses it), filled with a copy of the live pictures.
   const liveImages = resolve(process.env.IMAGES_DIR ?? 'data/images');
@@ -565,6 +588,11 @@ if (isMain(import.meta.url)) {
   }
 
   const { lines, mismatches } = reconcile(await importSheet(db, sheet));
+  // The trial database counts as installed, so start:probe does not show the install wizard.
+  await db
+    .insert(settings)
+    .values({ key: INSTALL_DONE, value: 1 })
+    .onConflictDoUpdate({ target: settings.key, set: { value: 1 } });
   console.log(`Zieldatenbank: ${target.path}`);
   for (const line of lines) console.log(line);
   process.exitCode = mismatches ? 1 : 0;

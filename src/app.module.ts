@@ -8,7 +8,6 @@ import { drizzle } from 'drizzle-orm/libsql';
 import { ActivityModule } from './activity/activity.module.js';
 import { AdminController } from './admin.controller.js';
 import { accountEmail } from './auth/account-email.js';
-import { AdminAccount } from './auth/admin-account.js';
 import { AuthController } from './auth/auth.controller.js';
 import { DrizzleAuthenticationStore } from './auth/drizzle-authentication.store.js';
 import { MagicLinkMailer } from './auth/magic-link.mailer.js';
@@ -25,9 +24,10 @@ import { SettingsService } from './settings.service.js';
 import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
 import { HealthController } from './health.controller.js';
+import { InstallModule } from './install/install.module.js';
 import { MailCheck } from './mail/mail-check.js';
 import { mailOptions } from './mail/mail.config.js';
-import { MailQuota } from './mail/mail-quota.js';
+import { MailQuotaModule } from './mail/mail-quota.module.js';
 import { WishesController } from './wishes/wishes.controller.js';
 import { WishesService } from './wishes/wishes.service.js';
 
@@ -79,7 +79,9 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
       },
     }),
     MailModule.forRootAsync({ useFactory: () => mailOptions() }),
+    MailQuotaModule,
     ActivityModule,
+    InstallModule,
     // After AuthenticationModule: its global guard (the approval gate) runs after sign-in, with the user.
     DocumentsModule,
   ],
@@ -97,9 +99,7 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
     SessionAuth,
     MagicLinkMailer,
     DrizzleAuthenticationStore,
-    AdminAccount,
     MailCheck,
-    MailQuota,
     CatalogService,
     SalesService,
     SettingsService,

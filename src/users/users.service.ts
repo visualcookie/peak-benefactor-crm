@@ -51,6 +51,7 @@ export interface ActivityEntry {
 export interface UserChanges {
   active?: boolean;
   name?: string;
+  email?: string;
   role?: Role;
   phone?: string;
   iban?: string;
@@ -58,9 +59,15 @@ export interface UserChanges {
 
 export const PAGE_SIZE = 50;
 const ROLE_LABEL: Record<Role, string> = { sales: 'Verkauf', management: 'Leitung' };
+const EMAIL_TAKEN = 'Diese E-Mail-Adresse hat schon ein anderes Konto.';
 const IBAN_ERROR = 'IBAN: 5 oder 6 Ziffern.';
 /** The stand-in account for former sellers of the import. */
 const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
+
+/** Refuses an address of the stand-in domain as a member's new address (the e-mail change, the install wizard). */
+export function assertAllowedEmail(email: string): void {
+  if (isStandIn(email.trim().toLowerCase())) throw new BadRequestException('Diese E-Mail-Adresse ist nicht erlaubt.');
+}
 
 const ibanOf = (raw: string) => {
   const iban = normalizeIban(raw);
@@ -121,7 +128,7 @@ export class UsersService {
     if (!target) throw new NotFoundException('Mitarbeiter nicht gefunden.');
     if (isStandIn(target.email)) {
       if (body.active === true) throw new BadRequestException('Dieses Konto kann nicht entsperrt werden.');
-      const others = (['name', 'role', 'phone', 'iban'] as const).some((k) => body[k] !== undefined);
+      const others = (['name', 'email', 'role', 'phone', 'iban'] as const).some((k) => body[k] !== undefined);
       if (others) throw new BadRequestException('Dieses Konto kann nicht bearbeitet werden.');
     }
     if (body.role !== undefined && id === me.id && body.role !== target.role) {
@@ -136,6 +143,16 @@ export class UsersService {
       if (name !== target.name) {
         set.name = name;
         parts.push(`Name ${name}`);
+      }
+    }
+    if (body.email !== undefined) {
+      const email = body.email.trim().toLowerCase();
+      if (email !== target.email) {
+        assertAllowedEmail(email);
+        const [taken] = await this.db.select({ id: users.id }).from(users).where(eq(users.email, email));
+        if (taken) throw new ConflictException(EMAIL_TAKEN);
+        set.email = email;
+        parts.push('E-Mail geändert');
       }
     }
     if (body.role !== undefined && body.role !== target.role) {
@@ -160,21 +177,32 @@ export class UsersService {
       set.active = body.active;
       parts.push(body.active ? 'entsperrt' : 'gesperrt');
     }
-    await this.db.transaction(async (tx) => {
-      if (parts.length) {
-        await tx.update(users).set(set).where(eq(users.id, id));
-        await this.activity.log(
-          tx,
-          me.id,
-          'user.update',
-          `${set.name ?? target.name}: ${parts.join(', ')}`,
-          `/team/${id}`,
-        );
+    try {
+      await this.db.transaction(async (tx) => {
+        if (parts.length) {
+          await tx.update(users).set(set).where(eq(users.id, id));
+          await this.activity.log(
+            tx,
+            me.id,
+            'user.update',
+            `${set.name ?? target.name}: ${parts.join(', ')}`,
+            `/team/${id}`,
+          );
+        }
+        // Locking always ends the sessions (the store's table), also when the account was locked already.
+        // SessionAuth refuses locked users on every request anyway.
+        if (body.active === false) await tx.delete(sessions).where(eq(sessions.userId, String(id)));
+      });
+    } catch (e) {
+      // Someone took the address between the check and the update.
+      if (
+        set.email !== undefined &&
+        /UNIQUE constraint failed/i.test(`${(e as Error).message} ${(e as { cause?: Error }).cause?.message}`)
+      ) {
+        throw new ConflictException(EMAIL_TAKEN);
       }
-      // Locking always ends the sessions (the store's table), also when the account was locked already.
-      // SessionAuth refuses locked users on every request anyway.
-      if (body.active === false) await tx.delete(sessions).where(eq(sessions.userId, String(id)));
-    });
+      throw e;
+    }
   }
 
   async ownProfile(me: SessionUser) {

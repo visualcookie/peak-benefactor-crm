@@ -4,11 +4,12 @@ NestJS 12, Drizzle 0.45 with libSQL, React 19 with React Router 8, Tailwind CSS 
 TypeScript 7, Node 26 in Docker.
 
 ## Run locally
-1. Copy `.env.example` to `.env` and set `ADMIN_EMAIL`.
+1. Copy `.env.example` to `.env`.
 2. `npm install`
 3. `npm test` (builds the API, then runs the rule and API tests on a temporary database) and `npm run typecheck`
 4. `npm run dev` starts API and web together (or run `npm run dev:api` and `npm run dev:web` separately)
-5. Open http://localhost:5173, request a link for `ADMIN_EMAIL`, take it from the API console.
+5. Open http://localhost:5173. On an empty database the install wizard (`/einrichtung`) opens: the code it asks
+   for is in the API console (`Einrichtungscode: …`). Login links are printed there too.
 
 ## Look at the database
 `npm run db:studio` opens Drizzle Studio on https://local.drizzle.studio for the database in `DATABASE_URL`
@@ -17,8 +18,16 @@ TypeScript 7, Node 26 in Docker.
 ## Start with an empty database
 1. Stop the API.
 2. Delete `data/benefactor.db` and the pictures in `data/images/cars` (the new database knows none of them).
-3. Start the API (`npm run dev`): it creates the tables and the management account from `ADMIN_EMAIL`.
-4. Import, in this order: cars, Börse, pictures (sections below).
+3. Start the API (`npm run dev`): it creates the tables. Until setup is done, every API route but `/api/install` and
+   `/api/health` answers 503 and the web opens the install wizard (`/einrichtung`, code in the API console).
+   The tests skip the wizard with `seedInstalled` (`test/seed.ts`: migrates, adds a management member, sets the
+   `installDone` flag).
+4. Open http://localhost:5173: the install wizard (`/einrichtung`) sets the app up and imports the sheet data once.
+   On an empty database it is the only way in; don't run the import scripts before it (a database with data but no
+   finished setup stays closed).
+
+The single import scripts below (`import:cars`, `import:boerse`, `import:merkliste`, `import:images`) are for a
+database that is already set up.
 
 The sheet exports used so far are in `data/import/` (not in git): `gesamtsortiment-2.0.csv` and
 `autoboerse.csv`.
@@ -97,7 +106,6 @@ Things to know when testing:
 - The trial has its own picture folder, `data/probe-images`, a copy of `data/images` made by `import:all`. Changing
   a picture on :3001 never touches the live files.
 - The payout "Altdaten" shows up in Buchhaltung history as "Topf 0 $".
-- The `ADMIN_EMAIL` account is separate from the staff account of the same person (`<name>@benefactor.test`).
 - "Ehemalige" cannot be unlocked in Team.
 - Rows that were imported with a stand-in value (unreadable price or date, unreadable "Letzter Tag") are listed under
   "Übernommen mit Ersatzwert", not as errors.

@@ -23,11 +23,19 @@ cookie sessions (14 d, 3 d idle), stores for sessions and magic links in `src/au
 (contract tests in `test/auth-store.test.ts`). Mail is `@nestjs/mail` (`src/mail/`; templates are copied to
 `dist/mail/templates` by `npm run build:api`). Rate limits: `@nestjs/throttler` in `app.module.ts` (in memory,
 `trust proxy` 1 hop in `src/setup.ts`); CSRF: `app.enableCsrfProtection()` in `src/setup.ts`.
+Install wizard (`/einrichtung`): `src/install/` (`InstallModule`: gate in `configureApp`, routes `/api/install`, `INSTALL_DIR`;
+tests seed with `test/seed.ts`). One-time code in the log, CSV upload, trial run, import (one transaction), then "first sign-in":
+the chosen active Leitung member's real address replaces the placeholder (`<name>@benefactor.test`), setup locks, the login link is sent.
+Other imported placeholder addresses are replaced by management in Team (member profile, "E-Mail").
+Trial and import refuse Stammdaten without an active Leitung (`src/install/active-management.ts`); `@benefactor.invalid`
+is refused as a new address (`assertAllowedEmail`). Web: `web/src/pages/Install.tsx`, `InstallSteps.tsx`, pure helpers in `web/src/lib/install.ts`,
+requests with the `x-install-code` header in `web/src/lib/installApi.ts`.
 Formatting: Biome (`npm run format`, config `biome.json`; 2 spaces, single quotes, width 120). No ESLint or Prettier.
 `npm run lint` runs Biome's linter (`useImportType` is off: Nest DI needs real class imports).
 Prices are calculated from EK and margin (tenths of a percent) in `src/domain/rules.ts`, also used by the web.
 
 ## Rules that must hold
+- Before setup (`settings.installDone`) every API route but `/api/install*` and `/api/health` answers 503 `install_required`; after it the install routes answer 404.
 - German UI, English code.
 - Salesmen see EK, margins and profit like management (they must not tell customers; decided 2026-12-24).
 - Everyone sees all sales and may move any sale on (anyone can deliver a car); a new price is asked by its seller or management.
@@ -60,7 +68,7 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
 - Merkliste: status, budget (Börse only) and callback per car; any number of cars. Selling a car to the client takes it off
   their Merkliste (the last car takes the entry); an SMS without answer cancels the car after 48 h.
 - Team page for everyone (phone list). IBAN (5-6 digits) only visible to the member and management, also in Buchhaltung.
-- A member edits only their own phone and IBAN (`/profil`); management edits name, role, phone, IBAN and locking,
+- A member edits only their own phone and IBAN (`/profil`); management edits name, e-mail, role, phone, IBAN and locking,
   but not their own role. Profile figures and timeline are visible to the member and management only.
 - Every person-triggered write logs one line in `activities` (`ActivityService.log`, inside the transaction where there is one).
   Failed actions, imports, sign-in/out and the SMS auto-cancel don't log.
@@ -98,7 +106,7 @@ Prices are calculated from EK and margin (tenths of a percent) in `src/domain/ru
    Kundenkartei Gesamt and the Merkliste, and compares it with the sheet; `npm run start:probe` serves it on :3001.
    CSVs from the xlsx: `python -I scripts/export-sheet.py <xlsx> <folder>`. Former sellers: account "Ehemalige"
    plus `sales.sellerName`. The single CLIs export `runCars`, `runBoerse`, `runWishes` for it.
-   Still open: the real cut-over into the live database (import:all only fills a trial database).
+   The real cut-over into the live database is done by the install wizard (`/einrichtung`); `import:all` only fills a trial database.
    Sheet status "Finanzierung" is not carried over; "Bestellt, Bezahlt" → ordered, "Bezahlt" → paid, "Ausgeliefert" → delivered.
 6. Done: rate limit on the login link (`POST /api/auth/magic-link`: 3 per 15 min per address and IP, 10 per IP);
    expired sessions and links are deleted as new ones are saved (the store).

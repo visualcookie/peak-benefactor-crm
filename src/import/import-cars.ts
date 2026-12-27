@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
-import type { Database } from '../db/database.js';
+import { type Database, runAtomically } from '../db/database.js';
 import { cars } from '../db/schema.js';
 import { benefactorPanel, benefactorVan, weekPrice } from '../domain/rules.js';
 import { parseCsv, readCars, type SheetCar } from './cars-sheet.js';
@@ -51,10 +51,8 @@ export async function runCars(db: Database, rows: SheetCar[], { dryRun = false }
     );
   }
 
-  if (statements.length && !dryRun) {
-    // batch() is atomic in libSQL: all cars or none.
-    await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
-  }
+  // All cars or none (a batch, or inside the caller's transaction).
+  if (!dryRun) await runAtomically(db, statements);
 
   const dollars = (n: number) => `${new Intl.NumberFormat('de-DE').format(n)} $`;
   // VK Woche is calculated from EK and Marge now; the sheet's own value is only compared.

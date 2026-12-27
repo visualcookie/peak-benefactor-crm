@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import { eq } from 'drizzle-orm';
-import type { Database } from '../db/database.js';
+import { type Database, runAtomically } from '../db/database.js';
 import { cars } from '../db/schema.js';
 import { parseBoerseCsv, type BoerseCar } from './boerse-sheet.js';
 import { isMain } from './cli.js';
@@ -52,10 +52,8 @@ export async function runBoerse(db: Database, rows: BoerseCar[], { dryRun = fals
     statements.push(db.update(cars).set(set).where(eq(cars.name, row.name)));
   }
 
-  if (statements.length && !dryRun) {
-    // batch() is atomic in libSQL: all cars or none.
-    await db.batch(statements as [(typeof statements)[number], ...typeof statements]);
-  }
+  // All cars or none (a batch, or inside the caller's transaction).
+  if (!dryRun) await runAtomically(db, statements);
 
   const lines: string[] = [];
   lines.push(`Gelesen: ${rows.length} Fahrzeuge`);

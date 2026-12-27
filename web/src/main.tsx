@@ -24,6 +24,12 @@ const router = createBrowserRouter([
     errorElement: <RouteError fullScreen />,
     children: [
       { path: '/anmelden', element: <Login />, errorElement: <RouteError fullScreen /> },
+      // The install wizard: only until the app is set up (the API's 503 sends every page here).
+      {
+        path: '/einrichtung',
+        element: page(() => import('./pages/Install.tsx'), 'Install'),
+        errorElement: <RouteError fullScreen />,
+      },
       {
         element: <AppLayout />,
         errorElement: <RouteError fullScreen />,

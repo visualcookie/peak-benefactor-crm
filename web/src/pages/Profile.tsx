@@ -73,7 +73,7 @@ export function Profile() {
           <h2 className="mb-4 font-display text-2xl">Angaben</h2>
           {/* Keyed on the saved values, so the form starts over after a reload. */}
           <Details
-            key={`${user.name}|${user.role}|${user.phone}|${user.iban}|${user.active}`}
+            key={`${user.name}|${user.email}|${user.role}|${user.phone}|${user.iban}|${user.active}`}
             data={data}
             mode={management && !isStandIn(user.email) ? 'management' : own ? 'own' : 'read'}
             own={own}
@@ -100,6 +100,7 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   const confirm = useConfirm();
   const lock = useAct();
   const [name, setName] = useState(user.name);
+  const [email, setEmail] = useState(user.email);
   const [role, setRole] = useState<Role>(user.role);
   const [phone, setPhone] = useState(user.phone);
   const [iban, setIban] = useState(user.iban);
@@ -126,7 +127,7 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   const changed =
     phone !== user.phone ||
     iban !== user.iban ||
-    (mode === 'management' && (name.trim() !== user.name || role !== user.role));
+    (mode === 'management' && (name.trim() !== user.name || email.trim() !== user.email || role !== user.role));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,7 +136,13 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
     setIbanError('');
     try {
       if (mode === 'management') {
-        await api(`users/${user.id}`, 'PATCH', { name: name.trim(), phone, iban, ...(own ? {} : { role }) });
+        await api(`users/${user.id}`, 'PATCH', {
+          name: name.trim(),
+          email: email.trim(),
+          phone,
+          iban,
+          ...(own ? {} : { role }),
+        });
       } else {
         await api('profile', 'PATCH', { phone, iban });
       }
@@ -187,7 +194,21 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
           <TextField label="Rolle" value={ROLE[user.role]} readOnly disabled />
         </>
       )}
-      {own && <TextField label="E-Mail" value={user.email} readOnly disabled className="sm:col-span-2" />}
+      {mode === 'management' && (
+        <TextField
+          label="E-Mail"
+          type="email"
+          required
+          maxLength={200}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="off"
+          className="sm:col-span-2"
+        />
+      )}
+      {mode !== 'management' && own && (
+        <TextField label="E-Mail" value={user.email} readOnly disabled className="sm:col-span-2" />
+      )}
       <TextField
         label="Telefon"
         type="tel"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { isApprovalRequired } from './documents.ts';
+import { INSTALL_PATH, isInstallRequired } from './install.ts';
 import { loadError, type LoadState, view } from './loadState.ts';
 
 export class ApiError extends Error {
@@ -18,16 +19,24 @@ export const SESSION_EXPIRED = 'benefactor:session-expired';
 /** Fired when the API refuses because documents wait for approval (a new version came out): show the gate. */
 export const APPROVAL_REQUIRED = 'benefactor:approval-required';
 
+/** The ApiError for a failed response (its message and code), without side effects. */
+export async function apiError(res: Response): Promise<ApiError> {
+  const error = await res.json().catch(() => null);
+  const code = typeof error?.code === 'string' ? error.code : undefined;
+  const message = [error?.message ?? (res.status === 413 ? 'Datei ist zu groß (max. 8 MB).' : res.statusText)]
+    .flat()
+    .join(', ');
+  return new ApiError(message || 'Unbekannter Fehler', res.status, code);
+}
+
 async function handle<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    const error = await res.json().catch(() => null);
+    const error = await apiError(res);
     if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
-    const code = typeof error?.code === 'string' ? error.code : undefined;
-    if (isApprovalRequired(res.status, code)) window.dispatchEvent(new Event(APPROVAL_REQUIRED));
-    const message = [error?.message ?? (res.status === 413 ? 'Datei ist zu groß (max. 8 MB).' : res.statusText)]
-      .flat()
-      .join(', ');
-    throw new ApiError(message || 'Unbekannter Fehler', res.status, code);
+    if (isApprovalRequired(res.status, error.code)) window.dispatchEvent(new Event(APPROVAL_REQUIRED));
+    // Not set up yet: the wizard instead of any page.
+    if (isInstallRequired(res.status, error.code) && location.pathname !== INSTALL_PATH) location.assign(INSTALL_PATH);
+    throw error;
   }
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

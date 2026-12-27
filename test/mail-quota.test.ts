@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import { seedInstalled } from './seed.ts';
 
 const APP_URL = 'http://localhost:5173';
 const ADMIN = 'leitung@example.test';
@@ -28,13 +29,13 @@ before(async () => {
   Object.assign(process.env, {
     APP_URL,
     DATABASE_URL: `file:${join(dir, 'test.db').replaceAll('\\', '/')}`,
-    ADMIN_EMAIL: ADMIN,
     SMTP_HOST: '',
     NODE_ENV: 'test',
     IMAGES_DIR: join(dir, 'images'),
     TRUST_PROXY: '1',
     MAIL_DAILY_LIMIT: '3',
   });
+  await seedInstalled(process.env.DATABASE_URL!, { email: ADMIN, name: 'Leitung' });
   await import('reflect-metadata');
   const { NestFactory } = await import('@nestjs/core');
   const { AppModule } = await import('../dist/app.module.js');
