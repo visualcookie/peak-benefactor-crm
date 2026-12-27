@@ -1,1 +1,0 @@
-ALTER TABLE `cars` ADD `removed_at` text;

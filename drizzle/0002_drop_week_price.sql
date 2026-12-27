@@ -1,1 +1,0 @@
-ALTER TABLE `cars` DROP COLUMN `week_price`;

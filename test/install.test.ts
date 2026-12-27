@@ -104,21 +104,21 @@ test('the code is 16 characters from the alphabet', () => {
 });
 
 test('a database with users counts as installed', async () => {
-  // drizzle/ as it was before 0030: the migrations folder without it and a journal that ends before it.
-  const before0030 = join(dir, 'drizzle-before-0030');
-  cpSync(join(process.cwd(), 'drizzle'), before0030, {
+  // drizzle/ as it was before install_done: the migrations folder without it and a journal that ends before it.
+  const beforeInstallDone = join(dir, 'drizzle-before-install-done');
+  cpSync(join(process.cwd(), 'drizzle'), beforeInstallDone, {
     recursive: true,
-    filter: (src) => !/[\\/]0030_[^\\/]*$/.test(src),
+    filter: (src) => !/[\\/]\d{4}_install_done[^\\/]*$/.test(src),
   });
-  const journalPath = join(before0030, 'meta', '_journal.json');
+  const journalPath = join(beforeInstallDone, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
-  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < 30);
+  journal.entries = journal.entries.filter((e: { tag: string }) => !e.tag.endsWith('_install_done'));
   writeFileSync(journalPath, JSON.stringify(journal));
 
   const client = createClient({ url: fileUrl(join(dir, 'existing.db')) });
   try {
     const db = drizzle(client);
-    await migrate(db, { migrationsFolder: before0030 });
+    await migrate(db, { migrationsFolder: beforeInstallDone });
     await client.execute("INSERT INTO users (email, name, role) VALUES ('chef@example.test', 'Chef', 'management')");
     await migrate(db, { migrationsFolder: join(process.cwd(), 'drizzle') });
     const { rows } = await client.execute("SELECT value FROM settings WHERE key = 'installDone'");

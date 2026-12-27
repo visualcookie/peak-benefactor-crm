@@ -175,7 +175,7 @@ export const sales = sqliteTable(
       .notNull()
       .references(() => cars.id),
     showroomUnitId: integer('showroom_unit_id').references(() => showroomUnits.id),
-    /** Set for every sale (migration 0006 linked the old ones). Name and phone below are as at the sale. */
+    /** Set for every sale. Name and phone below are as at the sale. */
     customerId: integer('customer_id').references(() => customers.id),
     customerName: text('customer_name').notNull(),
     phone: text('phone').notNull().default(''),

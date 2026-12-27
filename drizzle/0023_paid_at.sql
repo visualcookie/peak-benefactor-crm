@@ -1,1 +1,0 @@
-ALTER TABLE `sales` ADD `paid_at` text;
