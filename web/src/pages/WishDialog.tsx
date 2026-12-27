@@ -1,8 +1,10 @@
 import { Combobox } from '@base-ui/react/combobox';
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { WISH_STATUSES } from '../../../src/domain/rules.ts';
-import { api, type CatalogCar, type Category, type Customer, useApi, type Wish, type WishStatus } from '../lib/api.ts';
+import { api, type CatalogCar, type Category, type Customer, type Wish, type WishStatus } from '../lib/api.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { carPatches, contactText, OUTCOME_LABEL, STATUS_LABEL } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
@@ -101,8 +103,8 @@ export function WishDialog({
   const editing = wish !== undefined;
   const fixed = wish ? { id: wish.customerId, name: wish.customerName } : customer;
 
-  const catalog = useApi<CatalogCar[]>('catalog?all=1');
-  const customers = useApi<Customer[]>(fixed ? null : 'customers');
+  const catalog = useQuery(apiQuery<CatalogCar[]>('catalog?all=1'));
+  const customers = useQuery(apiQuery<Customer[]>(fixed ? null : 'customers'));
   const cars = useMemo(
     () =>
       (catalog.data ?? [])
@@ -321,7 +323,7 @@ export function WishDialog({
             </Button>
           </div>
           {errors.cars && <p className="text-xs text-red-300">{errors.cars}</p>}
-          {catalog.error && <p className="text-xs text-red-300">{catalog.error}</p>}
+          {catalog.error && <p className="text-xs text-red-300">{catalog.error.message}</p>}
         </fieldset>
 
         <TextArea label="Notiz" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />

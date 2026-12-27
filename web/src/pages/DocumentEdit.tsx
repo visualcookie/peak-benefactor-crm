@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ApiError, api, type DocumentDetail, useApi } from '../lib/api.ts';
+import { ApiError, api, type DocumentDetail } from '../lib/api.ts';
 import { fillPlaceholders, NAME_PLACEHOLDER, needsVersionChoice, textChanged } from '../lib/documents.ts';
+import { apiQuery } from '../lib/query.ts';
 import { useSession } from '../lib/session.tsx';
 import { Button, buttonClass } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
@@ -18,12 +20,15 @@ export function DocumentEdit() {
   const { id: param } = useParams();
   const id = param === undefined ? null : Number(param);
   const valid = id === null || (Number.isInteger(id) && id > 0);
-  const { data, error, errorStatus, loading } = useApi<DocumentDetail>(valid && id !== null ? `documents/${id}` : null);
+  const { data, error, isLoading } = useQuery(
+    apiQuery<DocumentDetail>(valid && id !== null ? `documents/${id}` : null),
+  );
 
   if (!valid) return <NotFound />;
   if (id === null) return <Editor />;
-  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error)
+    return error instanceof ApiError && error.status === 404 ? <NotFound /> : <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
   // Keyed on the document only: a reload in the background (refresh()) must not reset the form or its base.
   return <Editor key={data.id} doc={data} />;
 }

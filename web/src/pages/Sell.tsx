@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { type CatalogCar, useApi } from '../lib/api.ts';
+import { type CatalogCar } from '../lib/api.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented, type SegmentOption } from '../ui/display.tsx';
@@ -23,12 +25,6 @@ const MATCH: Record<Filter, (car: CatalogCar) => boolean> = {
   anfrage: onRequest,
 };
 
-/**
- * /verkaufen and /verkaufen/:carId are separate routes, so this page mounts again when the
- * panel opens or closes. The last catalogue is kept here so the grid does not flash "Lädt".
- */
-let lastCatalog: { userId: number; cars: CatalogCar[] } | undefined;
-
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
@@ -41,11 +37,7 @@ export function Sell() {
   const location = useLocation();
   const search = useRef<HTMLInputElement>(null);
 
-  const { data, error, loading } = useApi<CatalogCar[]>('catalog');
-  useEffect(() => {
-    if (data) lastCatalog = { userId: user.id, cars: data };
-  }, [data, user.id]);
-  const catalog = data ?? (lastCatalog?.userId === user.id ? lastCatalog.cars : undefined);
+  const { data: catalog, error, isLoading } = useQuery(apiQuery<CatalogCar[]>('catalog'));
 
   // Salesmen see what they can sell (restocks included); management also sees cars on request.
   // A Sondermodell without a unit cannot be ordered: shown only while in the week (as sold out).
@@ -179,12 +171,12 @@ export function Sell() {
 
       {error && catalog && (
         <div className="mb-4">
-          <ErrorState text={error} />
+          <ErrorState text={error.message} />
         </div>
       )}
       {error && !catalog ? (
-        <ErrorState text={error} />
-      ) : loading && !catalog ? (
+        <ErrorState text={error.message} />
+      ) : isLoading && !catalog ? (
         <Loading />
       ) : visible.length === 0 ? (
         <Empty text="Gerade sind keine Fahrzeuge verkäuflich." />

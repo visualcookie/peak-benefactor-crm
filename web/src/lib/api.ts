@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { isApprovalRequired } from './documents.ts';
 import { INSTALL_PATH, isInstallRequired } from './install.ts';
-import { apiQuery } from './query.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -59,22 +57,6 @@ export async function uploadImage(carId: number, blob: Blob): Promise<{ imageUrl
     body: blob,
   });
   return handle(res);
-}
-
-/**
- * Loads `/api/<path>`; null loads nothing. Reloads on refresh().
- * errorStatus / errorCode: the ApiError's HTTP status and code (e.g. 404 for not found).
- */
-export function useApi<T>(path: string | null) {
-  const { data, error, isPending, refetch } = useQuery(apiQuery<T>(path));
-  return {
-    data,
-    error: error?.message ?? '',
-    errorStatus: error instanceof ApiError ? error.status : undefined,
-    errorCode: error instanceof ApiError ? error.code : undefined,
-    loading: path !== null && isPending,
-    reload: () => void refetch(),
-  };
 }
 
 export type Role = 'sales' | 'management';

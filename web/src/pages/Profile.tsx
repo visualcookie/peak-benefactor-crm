@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
@@ -9,12 +10,11 @@ import {
   type ProfileApproval,
   type Profile as ProfileData,
   type Role,
-  useApi,
 } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { AREA_LABEL, activityTime } from '../lib/profile.ts';
-import { refresh } from '../lib/query.ts';
+import { apiQuery, refresh } from '../lib/query.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
@@ -38,11 +38,12 @@ export function Profile() {
   const { user: me } = useSession();
   const id = param === undefined ? me.id : Number(param);
   const valid = Number.isInteger(id) && id > 0;
-  const { data, error, errorStatus, loading } = useApi<ProfileData>(valid ? `users/${id}/profile` : null);
+  const { data, error, isLoading } = useQuery(apiQuery<ProfileData>(valid ? `users/${id}/profile` : null));
 
   if (!valid) return <NotFound />;
-  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error)
+    return error instanceof ApiError && error.status === 404 ? <NotFound /> : <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
 
   const own = data.user.id === me.id;
   const management = isManagement(me);
@@ -356,8 +357,8 @@ function Timeline({ userId, first }: { userId: number; first: Activity[] }) {
 }
 
 function Filtered({ userId, area }: { userId: number; area: ActivityArea }) {
-  const { data, error } = useApi<Activity[]>(`users/${userId}/activities?area=${area}`);
-  if (error) return <ErrorState text={error} />;
+  const { data, error } = useQuery(apiQuery<Activity[]>(`users/${userId}/activities?area=${area}`));
+  if (error) return <ErrorState text={error.message} />;
   if (!data) return <Loading />;
   // Keyed on the first page, so loaded pages start over when it reloads.
   return <Pages key={`${area}|${data[0]?.id ?? 0}|${data.length}`} userId={userId} area={area} first={data} />;

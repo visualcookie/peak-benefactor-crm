@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { phoneLooksWrong } from '../../../src/domain/rules.ts';
-import { type Customer, type CustomerDetail, useApi } from '../lib/api.ts';
+import { type Customer, type CustomerDetail } from '../lib/api.ts';
 import { findDuplicates } from '../lib/duplicates.ts';
 import { date, money } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
@@ -54,7 +56,7 @@ function compare(a: Customer, b: Customer, { key, desc }: Sort) {
 export function Customers() {
   const { user } = useSession();
   const management = isManagement(user);
-  const { data, error, loading } = useApi<Customer[]>('customers');
+  const { data, error, isLoading } = useQuery(apiQuery<Customer[]>('customers'));
   const [filter, setFilter] = useState<Filter>('all');
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState('');
@@ -124,8 +126,8 @@ export function Customers() {
         )}
       </div>
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : groups.length === 0 ? (
         <Empty
@@ -268,10 +270,10 @@ export function Customers() {
 /** The opened row: note, the customer's cars, editing and a link to the separate page. */
 function CustomerPanel({ id, onDeleted }: { id: number; onDeleted: () => void }) {
   const { user } = useSession();
-  const { data, error, loading } = useApi<CustomerDetail>(`customers/${id}`);
+  const { data, error, isLoading } = useQuery(apiQuery<CustomerDetail>(`customers/${id}`));
   const [editing, setEditing] = useState(false);
-  if (error) return <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error) return <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">

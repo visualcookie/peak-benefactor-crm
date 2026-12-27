@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { weekStart } from '../../../src/domain/rules.ts';
-import { type Sale, useApi } from '../lib/api.ts';
+import { type Sale } from '../lib/api.ts';
 import { berlinDay, isoWeek, weekRange } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { addWeeks, inWeek } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
@@ -44,7 +46,7 @@ const arrow =
 export function SalesOverview({ highlightId }: { highlightId?: number }) {
   const { user } = useSession();
   const management = isManagement(user);
-  const { data, error, loading } = useApi<Sale[]>('sales');
+  const { data, error, isLoading } = useQuery(apiQuery<Sale[]>('sales'));
   // The shown week is an offset from the current one, so it follows the calendar when the tab stays open.
   const [, tick] = useState(0);
   useEffect(() => {
@@ -93,8 +95,8 @@ export function SalesOverview({ highlightId }: { highlightId?: number }) {
       </div>
 
       {error ? (
-        <ErrorState text={error} />
-      ) : loading ? (
+        <ErrorState text={error.message} />
+      ) : isLoading ? (
         <Loading />
       ) : (
         <div className="flex flex-col gap-6">

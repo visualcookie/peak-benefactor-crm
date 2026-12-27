@@ -1,10 +1,12 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
+import { useQuery } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
-import { api, type CatalogCar, type Settings, useApi } from '../lib/api.ts';
+import { api, type CatalogCar, type Settings } from '../lib/api.ts';
 import { CAR_GROUP, CAR_GROUPS, type CarGroup, carGroup, costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
@@ -35,8 +37,8 @@ export function Cars() {
   const { user } = useSession();
   const management = isManagement(user);
   // ?all=1: salesmen get every car here, not only the ones they can sell (that is the Verkaufen view).
-  const { data: cars, error, loading } = useApi<CatalogCar[]>('catalog?all=1');
-  const { data: settings } = useApi<Settings>(management ? 'settings' : null);
+  const { data: cars, error, isLoading } = useQuery(apiQuery<CatalogCar[]>('catalog?all=1'));
+  const { data: settings } = useQuery(apiQuery<Settings>(management ? 'settings' : null));
   const markup = settings?.catalogMarkup ?? DEFAULT_CATALOG_MARKUP;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -141,8 +143,8 @@ export function Cars() {
       </div>
 
       {error ? (
-        <ErrorState text={error} />
-      ) : loading ? (
+        <ErrorState text={error.message} />
+      ) : isLoading ? (
         <Loading />
       ) : !cars?.length ? (
         <Empty text="Noch keine Fahrzeuge." icon={CarIcon}>

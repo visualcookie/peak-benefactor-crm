@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { type DocumentSummary, useApi } from '../lib/api.ts';
+import { type DocumentSummary } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { BUTTON_ICON, buttonClass } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
@@ -12,7 +14,7 @@ import { ApprovalBadge } from './DocumentParts.tsx';
 /** Dokumente: NDA, Code of Conduct, … for everyone; management adds and edits them. */
 export function Documents() {
   const { user } = useSession();
-  const { data, error, loading } = useApi<DocumentSummary[]>('documents');
+  const { data, error, isLoading } = useQuery(apiQuery<DocumentSummary[]>('documents'));
 
   return (
     <>
@@ -29,8 +31,8 @@ export function Documents() {
         }
       />
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : data.length === 0 ? (
         <Empty text="Noch keine Dokumente." icon={DocumentIcon} />

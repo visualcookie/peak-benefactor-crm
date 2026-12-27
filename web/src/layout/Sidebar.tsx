@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { NavLink } from 'react-router';
 import { unpaid } from '../../../src/domain/rules.ts';
-import { type Sale, useApi, type WishList } from '../lib/api.ts';
+import { type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { dueCount } from '../lib/wishes.ts';
 import { Icon, type IconType } from '../ui/Icon.tsx';
@@ -157,13 +159,13 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
   const management = isManagement(user);
   // Management: requests to decide. Everyone: their own approved reservations (and vans on hold), to call the
   // customer about.
-  const sales = useApi<Sale[]>('sales');
+  const sales = useQuery(apiQuery<Sale[]>('sales'));
   const open = (s: Sale) => unpaid(s.status) && !s.reservationExpired;
   const pending = sales.data?.filter((s) => open(s) && s.approval === 'pending').length ?? 0;
   const approved =
     sales.data?.filter((s) => open(s) && s.approval === 'approved' && s.sellerId === user.id).length ?? 0;
   // Everyone: the Merkliste cars to call about now for the whole team (a wished car is there, or a callback is due).
-  const wishes = useApi<WishList>('merkliste');
+  const wishes = useQuery(apiQuery<WishList>('merkliste'));
   const toCall = wishes.data ? dueCount(wishes.data) : 0;
   const verkauf = SALES.map((item) =>
     item.to === '/'

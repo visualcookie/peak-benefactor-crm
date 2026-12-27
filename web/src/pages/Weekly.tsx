@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { weekStart } from '../../../src/domain/rules.ts';
-import { type CatalogCar, useApi } from '../lib/api.ts';
+import { type CatalogCar } from '../lib/api.ts';
 import { isoWeek, weekRange } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';
 import { SearchIcon, WeekIcon } from '../ui/icons.ts';
@@ -21,7 +23,7 @@ function ColumnHeader({ title, count }: { title: string; count: number }) {
 }
 
 export function Weekly() {
-  const { data, error, loading } = useApi<CatalogCar[]>('catalog');
+  const { data, error, isLoading } = useQuery(apiQuery<CatalogCar[]>('catalog'));
   const [query, setQuery] = useState('');
   const week = weekStart();
 
@@ -55,10 +57,10 @@ export function Weekly() {
     return (
       <>
         {header}
-        <ErrorState text={error} />
+        <ErrorState text={error.message} />
       </>
     );
-  if (loading || !data)
+  if (isLoading || !data)
     return (
       <>
         {header}
@@ -71,7 +73,7 @@ export function Weekly() {
       {header}
       {error && (
         <div className="mb-4">
-          <ErrorState text={error} />
+          <ErrorState text={error.message} />
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-2">

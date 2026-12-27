@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api, type DocumentApprovals, type DocumentDetail, useApi } from '../lib/api.ts';
+import { ApiError, api, type DocumentApprovals, type DocumentDetail } from '../lib/api.ts';
 import { approvalText } from '../lib/documents.ts';
 import { ROLE } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { BUTTON_ICON, Button, buttonClass } from '../ui/Button.tsx';
 import { Badge, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
@@ -20,14 +22,15 @@ export function DocumentView() {
   const valid = Number.isInteger(id) && id > 0;
   const { user } = useSession();
   const management = isManagement(user);
-  const { data, error, errorStatus, loading } = useApi<DocumentDetail>(valid ? `documents/${id}` : null);
+  const { data, error, isLoading } = useQuery(apiQuery<DocumentDetail>(valid ? `documents/${id}` : null));
   const confirm = useConfirm();
   const { act, busy } = useAct();
   const navigate = useNavigate();
 
   if (!valid) return <NotFound />;
-  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error)
+    return error instanceof ApiError && error.status === 404 ? <NotFound /> : <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
 
   const remove = async () => {
     const text = data.requiresApproval ? `„${data.title}“ mit allen Zustimmungen löschen?` : `„${data.title}“ löschen?`;
@@ -74,9 +77,9 @@ export function DocumentView() {
 
 /** Who approved which version and when; the open ones first, highlighted. */
 function ApprovalOverview({ id }: { id: number }) {
-  const { data, error, loading } = useApi<DocumentApprovals>(`documents/${id}/approvals`);
-  if (error) return <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  const { data, error, isLoading } = useQuery(apiQuery<DocumentApprovals>(`documents/${id}/approvals`));
+  if (error) return <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
   const open = data.members.filter((m) => !m.current).length;
 
   return (

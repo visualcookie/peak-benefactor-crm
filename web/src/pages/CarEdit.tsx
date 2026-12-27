@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -10,10 +11,10 @@ import {
   unitOnly,
   weekPrice,
 } from '../../../src/domain/rules.ts';
-import { ApiError, api, type CatalogCar, type Category, type Settings, uploadImage, useApi } from '../lib/api.ts';
+import { ApiError, api, type CatalogCar, type Category, type Settings, uploadImage } from '../lib/api.ts';
 import { costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
-import { refresh } from '../lib/query.ts';
+import { apiQuery, refresh } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Checkbox, ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
 import { NumberField, Select, TextArea, TextField } from '../ui/fields.tsx';
@@ -104,8 +105,8 @@ export function CarEdit() {
   const isNew = id === null;
   const navigate = useNavigate();
 
-  const { data: cars, error: loadError, loading } = useApi<CatalogCar[]>(isNew ? null : 'catalog');
-  const { data: settings } = useApi<Settings>('settings');
+  const { data: cars, error: loadError, isLoading } = useQuery(apiQuery<CatalogCar[]>(isNew ? null : 'catalog'));
+  const { data: settings } = useQuery(apiQuery<Settings>('settings'));
   const markup = settings?.catalogMarkup ?? DEFAULT_CATALOG_MARKUP;
   const car = id === null ? undefined : cars?.find((c) => c.id === id);
 
@@ -219,11 +220,11 @@ export function CarEdit() {
         <>
           {back}
           <div className="mt-4">
-            <ErrorState text={loadError} />
+            <ErrorState text={loadError.message} />
           </div>
         </>
       );
-    if (loading || !cars)
+    if (isLoading || !cars)
       return (
         <>
           {back}

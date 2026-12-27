@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router';
-import { api, type Member, type Role, useApi } from '../lib/api.ts';
+import { api, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
@@ -20,7 +22,7 @@ const ROLE_OPTIONS: { value: Role; label: string }[] = [
 export function Team() {
   const { user: me } = useSession();
   const management = isManagement(me);
-  const { data, error, loading } = useApi<Member[]>('users');
+  const { data, error, isLoading } = useQuery(apiQuery<Member[]>('users'));
   const invite = useAct();
   const lock = useAct();
   const confirm = useConfirm();
@@ -76,8 +78,8 @@ export function Team() {
       )}
 
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : data.length === 0 ? (
         <Empty text="Noch niemand im Team." icon={TeamIcon} />

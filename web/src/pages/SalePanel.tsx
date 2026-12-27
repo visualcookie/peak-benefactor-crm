@@ -1,6 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -13,8 +14,9 @@ import {
   orderOnly,
   unitOnly,
 } from '../../../src/domain/rules.ts';
-import { api, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit, useApi } from '../lib/api.ts';
+import { api, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Checkbox, Empty, Loading, Switch } from '../ui/display.tsx';
@@ -140,7 +142,7 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
   const [phone, setPhone] = useState('');
   /** The phone number taken over from a known customer, so picking another one replaces it. */
   const [filledPhone, setFilledPhone] = useState('');
-  const customers = useApi<Customer[]>('customers');
+  const customers = useQuery(apiQuery<Customer[]>('customers'));
   const [plate, setPlate] = useState('');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<{

@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { api, type CatalogCar, useApi, type WishList } from '../lib/api.ts';
+import { api, type CatalogCar, type WishList } from '../lib/api.ts';
 import { money } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
@@ -70,14 +72,14 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
  * free units are sold in Verkaufen (filter "Börse").
  */
 export function Boerse() {
-  const { data, error, loading } = useApi<CatalogCar[]>('boerse');
+  const { data, error, isLoading } = useQuery(apiQuery<CatalogCar[]>('boerse'));
   const { user } = useSession();
   const management = isManagement(user);
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [buying, setBuying] = useState<number | null>(null);
   // How many open Merkliste entries want each car, to judge what to buy at the auction.
-  const wishes = useApi<WishList>('merkliste');
+  const wishes = useQuery(apiQuery<WishList>('merkliste'));
   const interest = useMemo(() => new Map(wishes.data?.mostWanted.map((m) => [m.carId, m.count])), [wishes.data]);
 
   const shown = useMemo(() => {
@@ -114,8 +116,8 @@ export function Boerse() {
         />
       </div>
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : shown.length === 0 ? (
         <Empty

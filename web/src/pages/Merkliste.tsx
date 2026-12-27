@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { berlinDay } from '../../../src/domain/rules.ts';
-import { useApi, type Wish, type WishCar, type WishList } from '../lib/api.ts';
+import { type Wish, type WishCar, type WishList } from '../lib/api.ts';
+import { apiQuery } from '../lib/query.ts';
 import { useSession } from '../lib/session.tsx';
 import { carDueText, dueCount, wishMatches } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
@@ -120,7 +122,7 @@ const EntriesTable = memo(function EntriesTable({
 /** The client wish list: who to call now, every entry, and the most wanted cars. */
 export function Merkliste() {
   const { user } = useSession();
-  const { data, error, loading } = useApi<WishList>('merkliste');
+  const { data, error, isLoading } = useQuery(apiQuery<WishList>('merkliste'));
   const [filter, setFilter] = useState<Filter>('open');
   const [mine, setMine] = useState(false);
   const [query, setQuery] = useState('');
@@ -179,8 +181,8 @@ export function Merkliste() {
       </div>
 
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : (
         <div className="grid gap-8 xl:grid-cols-[1fr_16rem]">

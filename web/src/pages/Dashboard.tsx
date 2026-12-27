@@ -1,6 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { type Provision, useApi } from '../lib/api.ts';
+import { type Provision } from '../lib/api.ts';
+import { apiQuery } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { SellIcon, WishAddIcon } from '../ui/icons.ts';
@@ -10,7 +12,7 @@ import { WishDialog } from './WishDialog.tsx';
 
 /** The start page after signing in: the provision on top, below it all sales of the team. */
 export function Dashboard() {
-  const provision = useApi<Provision>('provision');
+  const provision = useQuery(apiQuery<Provision>('provision'));
   const navigate = useNavigate();
   const location = useLocation();
   const [wishing, setWishing] = useState(false);
@@ -42,8 +44,8 @@ export function Dashboard() {
         }
       />
       {provision.error ? (
-        <ErrorState text={provision.error} />
-      ) : provision.loading || !provision.data ? (
+        <ErrorState text={provision.error.message} />
+      ) : provision.isLoading || !provision.data ? (
         <Loading />
       ) : (
         <ProvisionCards data={provision.data} />

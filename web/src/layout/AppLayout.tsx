@@ -1,7 +1,9 @@
 import { Dialog } from '@base-ui/react/dialog';
+import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { APPROVAL_REQUIRED, type OpenDocument, useApi } from '../lib/api.ts';
+import { APPROVAL_REQUIRED, type OpenDocument } from '../lib/api.ts';
+import { apiQuery, queryClient } from '../lib/query.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Loading } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -26,12 +28,12 @@ export function AppLayout() {
 
   // Documents waiting for the member's approval: until they are approved, only the approval screen. Loaded again
   // when the API refuses with approval_required (a new version came out while the app was open).
-  const open = useApi<OpenDocument[]>(user ? 'documents/open' : null);
-  const reloadOpen = open.reload;
+  const open = useQuery(apiQuery<OpenDocument[]>(user ? 'documents/open' : null));
   useEffect(() => {
+    const reloadOpen = () => void queryClient.invalidateQueries({ queryKey: apiQuery('documents/open').queryKey });
     window.addEventListener(APPROVAL_REQUIRED, reloadOpen);
     return () => window.removeEventListener(APPROVAL_REQUIRED, reloadOpen);
-  }, [reloadOpen]);
+  }, []);
 
   if (user === undefined) return <Loading />;
   if (user === null) return <Navigate to="/anmelden" replace state={{ from: location.pathname + location.search }} />;
