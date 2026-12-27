@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+// Runs against dist/ because report.ts imports rules.js, which type stripping cannot resolve to rules.ts.
 import {
   baseWeeksDue,
   buildReport,
   isoWeek,
   monthOfWeek,
   provisionBySale,
-  type ReportInput,
-  type ReportSale,
   saleCounts,
   saleDay,
-} from '../src/domain/report.ts';
+} from '../dist/domain/report.js';
+import type { ReportInput, ReportSale } from '../src/domain/report.ts';
 import { DEFAULT_SALARY } from '../src/domain/rules.ts';
 
 let nextId = 1;
@@ -160,6 +160,12 @@ test('provision of a period is rounded down to 100', () => {
   const r = buildReport(input({ sales }), 'week', '2026-12-23');
   assert.equal(period(r, '2026-12-21').provision, 1200);
   assert.equal(period(r, '2026-12-21').result, 5000 - 1200);
+});
+
+test('a period with only a loss-making sale shows provision 0, not negative', () => {
+  const r = buildReport(input({ sales: [sale({ salePrice: 3000, costPrice: 4000 })] }), 'week', '2026-12-23');
+  assert.equal(period(r, '2026-12-21').provision, 0);
+  assert.equal(period(r, '2026-12-21').result, -1000);
 });
 
 test('provision of a settled sale counts in the sale week, not the payout week', () => {

@@ -9,7 +9,7 @@ import {
   PROVISION_RATE,
   type Rank,
   type SaleStatus,
-} from './rules.ts';
+} from './rules.js';
 
 /** The first KW of the Auswertung: Monday 2026-11-09 (KW 46/2026). */
 export const REPORT_START = '2026-11-09';
@@ -386,7 +386,7 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
     const a = acc.get(key)!;
     const { start, end, label } = scheme.bounds(key);
     const gross = a.revenue - a.cost;
-    const provision = floor100(a.provision);
+    const provision = Math.max(0, floor100(a.provision));
     const result = gross - provision - a.base - a.bonus - a.expenses;
     cumulative += result;
     return {
