@@ -223,7 +223,7 @@ test('running KW without base lines gets an estimate from the rates', () => {
     { rank: 'leitung' as const, employedFrom: null, employedUntil: null, deleted: false },
     { rank: 'angestellt' as const, employedFrom: '2026-12-20', employedUntil: null, deleted: false },
     { rank: 'angestellt' as const, employedFrom: '2026-12-28', employedUntil: null, deleted: false }, // starts later
-    { rank: 'it' as const, employedFrom: null, employedUntil: '2026-12-20', deleted: true }, // left before
+    { rank: 'praktikant' as const, employedFrom: null, employedUntil: '2026-12-20', deleted: true }, // left before
   ];
   const r = buildReport(
     input({ members, payouts: [{ id: 1, weekStart: '2026-12-14', lines: [base('2026-12-14', 100)] }] }),

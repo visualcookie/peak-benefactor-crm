@@ -78,7 +78,7 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   A payout may cover several KW; a second payout for a KW is allowed but warned about. "Topf auszahlen" off: the payout
   settles no sales and has no Provision lines (e.g. a late bonus for a past KW).
 - Saved payouts never change: past lines, rates and ranks stay as paid. Salary rates (`settings`, `salary.<rank>`) and
-  the rank only prefill new payouts. Ranks: CEO, Leitung, Stellv. Leitung, IT, Angestellt, Praktikant; default from the
+  the rank only prefill new payouts. Ranks: Leitung, Angestellt, Praktikant (CEO, Stellv. Leitung and IT were dropped 2026-12-27; migration maps them to Leitung / Angestellt); default from the
   role (management → Leitung, sales → Angestellt). Management edits rank and dates in the member profile, not their own rank.
   Deleting a member sets `employed_until` if it is empty (migration 0004 did so for those deleted before); locking does
   not stop the Grundgehalt. An invited member's `employed_from` is the invite day. Grundgehalt is offered and accepted

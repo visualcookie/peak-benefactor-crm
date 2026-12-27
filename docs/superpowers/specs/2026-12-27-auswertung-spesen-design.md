@@ -136,13 +136,13 @@ A member sees their own payout lines on Profil (member and management only, like
 ## Ranks and employment
 
 `role` stays the permission (sales/management). New on `users`:
-- `rank`: CEO, Leitung, Stellv. Leitung, IT, Angestellt, Praktikant. Default from role (management → Leitung,
+- `rank`: Leitung, Angestellt, Praktikant (CEO, Stellv. Leitung and IT dropped 2026-12-27, mapped to Leitung / Angestellt). Default from role (management → Leitung,
   sales → Angestellt).
 - `employed_from` (day, null = since before the history), `employed_until` (day, null = still employed). Deleting a
   member sets `employed_until` to that day if it is empty. Locking does not stop the Grundgehalt. *(call)*
 
-Weekly Grundgehalt per Rang in `settings` (editable by management in Einstellungen): CEO 20,000, Leitung 10,000,
-Stellv. Leitung 8,500, IT 7,000, Angestellt 5,000, Praktikant 2,500. A change only affects new payouts.
+Weekly Grundgehalt per Rang in `settings` (editable by management in Einstellungen): Leitung 10,000,
+Angestellt 5,000, Praktikant 2,500. A change only affects new payouts.
 Management edits Rang and the dates in the member profile; not their own Rang (as with role). *(call)*
 
 ## Page `/auswertung` (management only)
