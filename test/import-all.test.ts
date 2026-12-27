@@ -238,3 +238,44 @@ test('a car the client bought after wishing for it leaves the Merkliste, and the
     ],
   );
 });
+
+test('with spesen.csv and auswertung.csv import:all also imports Spesen and the past Grundgehalt', async () => {
+  const withSpesen = join(dir, 'csv-spesen');
+  const spesenDb = join(dir, 'probe-spesen.db');
+  writeSheet(withSpesen);
+  writeFileSync(
+    join(withSpesen, 'spesen.csv'),
+    [
+      'Datum,KW,Monat,Kategorie,Beschreibung,Betrag,Bezahlt von,IBAN,Erstattet,Bemerkung',
+      '10.12.2026,KW 50 (2026),Dezember 2026,Tuning,1x Aussteller,2150,Brian,795-003,TRUE',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(withSpesen, 'auswertung.csv'),
+    [
+      'Woche ab,09.11.2026',
+      'Umsatz,0',
+      '− Einkauf (EK),0',
+      '− Provision (25 %),0',
+      '− Personal,35000',
+      '− Miete,12367',
+      '− Spesen gesamt,0',
+      'Betriebsergebnis,-47367',
+    ].join('\n'),
+  );
+  const r = await importAll([withSpesen, '--db', spesenDb]);
+  assert.match(r.out, /Spesen und Grundgehalt \(import:spesen\)/, r.out);
+  assert.match(r.out, /Auszahlungen mit Grundgehalt \(KW 46-52\): 7/);
+  assert.equal((await query('select count(*) n from expenses', spesenDb))[0].n, 2, 'Spesen row and Miete of KW 46');
+  assert.equal((await query('select count(*) n from activities', spesenDb))[0].n, 0, 'imports log nothing');
+});
+
+test('import:spesen needs --db and says so in German', async () => {
+  try {
+    await run(process.execPath, [resolve('dist/import/import-spesen.js'), folder]);
+    assert.fail('should refuse');
+  } catch (e: any) {
+    assert.equal(e.code, 2);
+    assert.match(String(e.stderr), /--db/);
+  }
+});

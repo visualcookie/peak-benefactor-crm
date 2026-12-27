@@ -23,6 +23,7 @@
     "import:cars": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-cars.js",
     "import:boerse": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-boerse.js",
     "import:merkliste": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-wishes.js",
+    "import:spesen": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-spesen.js",
     "import:all": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-all.js",
     "import:images": "tsc -p tsconfig.json && node --env-file-if-exists=.env dist/import/import-images.js"
   },
