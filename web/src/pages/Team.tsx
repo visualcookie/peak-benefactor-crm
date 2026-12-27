@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router';
 import { api, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
@@ -94,7 +94,11 @@ export function Team() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2">
                     {linked ? (
-                      <Link to={`/team/${u.id}`} className="underline-offset-4 hover:text-gold hover:underline">
+                      <Link
+                        to="/team/$id"
+                        params={{ id: String(u.id) }}
+                        className="underline-offset-4 hover:text-gold hover:underline"
+                      >
                         {u.name}
                       </Link>
                     ) : (

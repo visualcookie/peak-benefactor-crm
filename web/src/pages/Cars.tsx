@@ -1,7 +1,7 @@
 import { PreviewCard } from '@base-ui/react/preview-card';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { DEFAULT_CATALOG_MARKUP, unitOnly, weekPrice } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar, type Settings } from '../lib/api.ts';
 import { CAR_GROUP, CAR_GROUPS, type CarGroup, carGroup, costLabel } from '../lib/carGroups.ts';
@@ -81,7 +81,7 @@ export function Cars() {
       );
   }, [cars, filter, query, margins]);
 
-  const open = (car: CatalogCar) => navigate(`/fahrzeuge/${car.id}`);
+  const open = (car: CatalogCar) => navigate({ to: '/fahrzeuge/$id', params: { id: String(car.id) } });
 
   const saveMargin = async (car: CatalogCar, margin: number) => {
     setMargins((m) => ({ ...m, [car.id]: margin }));
@@ -123,7 +123,7 @@ export function Cars() {
         }
         actions={
           management && (
-            <Button icon={AddIcon} onClick={() => navigate('/fahrzeuge/neu')}>
+            <Button icon={AddIcon} onClick={() => navigate({ to: '/fahrzeuge/neu' })}>
               Neues Fahrzeug
             </Button>
           )
@@ -149,7 +149,7 @@ export function Cars() {
       ) : !cars?.length ? (
         <Empty text="Noch keine Fahrzeuge." icon={CarIcon}>
           {management && (
-            <Button icon={AddIcon} onClick={() => navigate('/fahrzeuge/neu')}>
+            <Button icon={AddIcon} onClick={() => navigate({ to: '/fahrzeuge/neu' })}>
               Neues Fahrzeug
             </Button>
           )}

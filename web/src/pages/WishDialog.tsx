@@ -1,7 +1,7 @@
 import { Combobox } from '@base-ui/react/combobox';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { type FormEvent, useMemo, useState } from 'react';
-import { Link } from 'react-router';
 import { WISH_STATUSES } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar, type Category, type Customer, type Wish, type WishStatus } from '../lib/api.ts';
 import { apiQuery } from '../lib/query.ts';
@@ -225,7 +225,7 @@ export function WishDialog({
           <div className="flex flex-col gap-1.5">
             <span className={labelClass}>Kunde</span>
             <p className="text-sm text-white">
-              <Link to={`/kunden/${fixed.id}`} className="hover:text-gold">
+              <Link to="/kunden/$id" params={{ id: String(fixed.id) }} className="hover:text-gold">
                 {fixed.name}
               </Link>
               {wish?.phone && <span className="text-white/50"> · {wish.phone}</span>}

@@ -1,5 +1,5 @@
+import { Navigate, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
 import { ApiError } from '../lib/api.ts';
 import { CODE_KEY, type InstallManager, isInstallCodeInvalid } from '../lib/install.ts';
 import { installApi } from '../lib/installApi.ts';
@@ -86,7 +86,7 @@ export function Install() {
       if (e instanceof ApiError && e.status === 404) {
         // Set up meanwhile (another tab or person): the wizard is gone.
         sessionStorage.removeItem(CODE_KEY);
-        navigate('/anmelden', { replace: true });
+        navigate({ to: '/anmelden', replace: true });
         return '';
       }
       return (e as Error).message || 'Unbekannter Fehler';

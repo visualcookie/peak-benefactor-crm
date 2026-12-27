@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import { type DocumentSummary } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { apiQuery } from '../lib/query.ts';
@@ -42,7 +42,11 @@ export function Documents() {
             <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Icon icon={DocumentIcon} size={18} className="text-white/40" />
               <div className="min-w-0 flex-1">
-                <Link to={`/dokumente/${d.id}`} className="underline-offset-4 hover:text-gold hover:underline">
+                <Link
+                  to="/dokumente/$id"
+                  params={{ id: String(d.id) }}
+                  className="underline-offset-4 hover:text-gold hover:underline"
+                >
                   {d.title}
                 </Link>
                 <p className="text-xs text-white/40 tabular-nums">

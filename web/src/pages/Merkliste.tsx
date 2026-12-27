@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { memo, useMemo, useState } from 'react';
-import { Link } from 'react-router';
 import { berlinDay } from '../../../src/domain/rules.ts';
 import { type Wish, type WishCar, type WishList } from '../lib/api.ts';
 import { apiQuery } from '../lib/query.ts';

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { api, type Customer, type CustomerDetail } from '../lib/api.ts';
 import { apiQuery } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
@@ -36,7 +36,7 @@ export function MergeDialog({ customer, onClose }: { customer: CustomerDetail; o
     if (!ok) return;
     // The client page stays mounted for the new id, so close first.
     onClose();
-    navigate(`/kunden/${target.id}`, { replace: true });
+    navigate({ to: '/kunden/$id', params: { id: String(target.id) }, replace: true });
   };
 
   return (

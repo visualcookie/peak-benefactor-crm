@@ -1,5 +1,5 @@
+import { Link } from '@tanstack/react-router';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import type { Sale } from '../lib/api.ts';
 import { api } from '../lib/api.ts';
 import { APPROVAL, date, money, VAN_REFUND } from '../lib/format.ts';
@@ -101,7 +101,8 @@ export function SalesTable({
                     <div>
                       {s.customerId ? (
                         <Link
-                          to={`/kunden/${s.customerId}`}
+                          to="/kunden/$id"
+                          params={{ id: String(s.customerId) }}
                           className="underline-offset-4 hover:text-gold hover:underline"
                         >
                           {s.customerName}

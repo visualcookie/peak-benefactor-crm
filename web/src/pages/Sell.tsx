@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLocation, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { type CatalogCar } from '../lib/api.ts';
+import { SELL_FILTERS, type SellFilter } from '../lib/navigation.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
@@ -11,8 +12,7 @@ import { input } from '../ui/styles.ts';
 import { CarCard, onRequest, orderable, sellable } from './CarCard.tsx';
 import { SalePanel } from './SalePanel.tsx';
 
-type Filter = 'alle' | 'woche' | 'lager' | 'boerse' | 'anfrage';
-const FILTERS: Filter[] = ['alle', 'woche', 'lager', 'boerse', 'anfrage'];
+type Filter = SellFilter;
 
 const exchange = (car: CatalogCar) => car.category === 'exchange';
 
@@ -31,10 +31,15 @@ const isTyping = (el: EventTarget | null) =>
 export function Sell() {
   const { user } = useSession();
   const management = isManagement(user);
-  const { carId } = useParams();
-  const [params, setParams] = useSearchParams();
+  const { carId } = useParams({ strict: false });
+  const {
+    filter: requested,
+    q: query = '',
+    stueck: selectedUnit = null,
+  } = useSearch({ from: '/app/verkaufen/{-$carId}' });
+  const router = useRouter();
   const navigate = useNavigate();
-  const location = useLocation();
+  const fromList = useLocation({ select: (l) => l.state.fromList });
   const search = useRef<HTMLInputElement>(null);
 
   const { data: catalog, error, isLoading } = useQuery(apiQuery<CatalogCar[]>('catalog'));
@@ -51,17 +56,15 @@ export function Sell() {
   );
 
   const hasExchange = visible.some(exchange);
-  const requested = params.get('filter') as Filter | null;
   const filter: Filter =
     requested &&
-    FILTERS.includes(requested) &&
+    SELL_FILTERS.includes(requested) &&
     (requested !== 'anfrage' || management) &&
     (requested !== 'boerse' || hasExchange)
       ? requested
       : visible.some((car) => car.inWeek)
         ? 'woche'
         : 'alle';
-  const query = params.get('q') ?? '';
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -85,15 +88,7 @@ export function Sell() {
   ];
 
   const setParam = (key: 'filter' | 'q', value: string) => {
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (value) next.set(key, value);
-        else next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
+    navigate({ to: '.', search: (s) => ({ ...s, [key]: value || undefined }), replace: true });
   };
 
   // "/" focuses the search, unless the user is typing somewhere or the panel is open.
@@ -109,24 +104,23 @@ export function Sell() {
   }, [carId]);
 
   /** The search without the picked unit (`stueck`), which only belongs to an open panel. */
-  const listSearch = () => {
-    const next = new URLSearchParams(params);
-    next.delete('stueck');
-    const s = next.toString();
-    return s ? `?${s}` : '';
-  };
+  const listSearch = { filter: requested, q: query || undefined };
 
   const open = (car: CatalogCar) =>
-    navigate({ pathname: `/verkaufen/${car.id}`, search: listSearch() }, { state: { fromList: true } });
+    navigate({
+      to: '/verkaufen/{-$carId}',
+      params: { carId: String(car.id) },
+      search: listSearch,
+      state: { fromList: true },
+    });
 
   const close = () => {
     // Opened from the grid: going back returns there (and makes the browser's back button agree).
-    if ((location.state as { fromList?: boolean } | null)?.fromList) navigate(-1);
-    else navigate({ pathname: '/verkaufen', search: listSearch() }, { replace: true });
+    if (fromList) router.history.back();
+    else navigate({ to: '/verkaufen/{-$carId}', search: listSearch, replace: true });
   };
 
   const selectedId = carId ? Number(carId) : null;
-  const selectedUnit = Number(params.get('stueck')) || null;
   const selected = selectedId === null ? undefined : visible.find((car) => car.id === selectedId);
 
   return (
@@ -182,7 +176,11 @@ export function Sell() {
         <Empty text="Gerade sind keine Fahrzeuge verkäuflich." />
       ) : shown.length === 0 ? (
         <Empty text="Keine Fahrzeuge gefunden.">
-          <Button variant="outline" size="sm" onClick={() => setParams({ filter: 'alle' }, { replace: true })}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate({ to: '.', search: { filter: 'alle' }, replace: true })}
+          >
             Alle Fahrzeuge zeigen
           </Button>
         </Empty>

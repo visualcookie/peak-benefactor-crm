@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { Link, useParams } from 'react-router';
 import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
 import {
   type Activity,
@@ -34,7 +34,7 @@ const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
 
 /** "Mein Profil" (/profil) and a member's profile (/team/:id): contact, figures and timeline. */
 export function Profile() {
-  const { id: param } = useParams();
+  const { id: param } = useParams({ strict: false });
   const { user: me } = useSession();
   const id = param === undefined ? me.id : Number(param);
   const valid = Number.isInteger(id) && id > 0;
@@ -273,7 +273,8 @@ function Approvals({ approvals }: { approvals: ProfileApproval[] }) {
                 <tr key={`${a.documentId}|${a.version}`}>
                   <td className={td}>
                     <Link
-                      to={`/dokumente/${a.documentId}`}
+                      to="/dokumente/$id"
+                      params={{ id: String(a.documentId) }}
                       className="underline-offset-4 hover:text-gold hover:underline"
                     >
                       {a.title}
@@ -365,6 +366,7 @@ function Filtered({ userId, area }: { userId: number; area: ActivityArea }) {
 }
 
 function Pages({ userId, area, first }: { userId: number; area: AreaFilter; first: Activity[] }) {
+  const navigate = useNavigate();
   const [more, setMore] = useState<Activity[]>([]);
   const [last, setLast] = useState(first.length);
   const [busy, setBusy] = useState(false);
@@ -396,9 +398,18 @@ function Pages({ userId, area, first }: { userId: number; area: AreaFilter; firs
             <span className="w-24 shrink-0 tabular-nums text-white/45">{activityTime(a.at)}</span>
             <span className="min-w-0 flex-1 text-white/80">
               {a.link ? (
-                <Link to={a.link} className="hover:text-gold hover:underline underline-offset-4">
+                <a
+                  href={a.link}
+                  onClick={(e) => {
+                    // A server-given path: a plain click navigates inside the app, other clicks keep the browser's way.
+                    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    void navigate({ href: a.link! });
+                  }}
+                  className="hover:text-gold hover:underline underline-offset-4"
+                >
                   {a.text}
-                </Link>
+                </a>
               ) : (
                 a.text
               )}

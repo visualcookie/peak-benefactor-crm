@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ApiError, api, type DocumentApprovals, type DocumentDetail } from '../lib/api.ts';
 import { approvalText } from '../lib/documents.ts';
 import { ROLE } from '../lib/format.ts';
@@ -17,7 +17,7 @@ import { NotFound } from './NotFound.tsx';
 
 /** One document to read. Management: edit, delete, and who has approved it. */
 export function DocumentView() {
-  const { id: param } = useParams();
+  const { id: param } = useParams({ strict: false });
   const id = Number(param);
   const valid = Number.isInteger(id) && id > 0;
   const { user } = useSession();
@@ -35,7 +35,7 @@ export function DocumentView() {
   const remove = async () => {
     const text = data.requiresApproval ? `„${data.title}“ mit allen Zustimmungen löschen?` : `„${data.title}“ löschen?`;
     if (!(await confirm(text, { danger: true, confirmLabel: 'Löschen' }))) return;
-    if (await act(() => api(`documents/${id}`, 'DELETE'), 'Dokument gelöscht.')) navigate('/dokumente');
+    if (await act(() => api(`documents/${id}`, 'DELETE'), 'Dokument gelöscht.')) navigate({ to: '/dokumente' });
   };
 
   return (
@@ -56,7 +56,7 @@ export function DocumentView() {
         actions={
           management && (
             <>
-              <Link to={`/dokumente/${id}/bearbeiten`} className={buttonClass('outline')}>
+              <Link to="/dokumente/$id/bearbeiten" params={{ id: String(id) }} className={buttonClass('outline')}>
                 <Icon icon={EditIcon} size={BUTTON_ICON.md} />
                 Bearbeiten
               </Link>
@@ -102,7 +102,11 @@ function ApprovalOverview({ id }: { id: number }) {
             {data.members.map((m) => (
               <tr key={m.userId} className={m.current ? '' : 'bg-amber-400/[0.06]'}>
                 <td className={td}>
-                  <Link to={`/team/${m.userId}`} className="underline-offset-4 hover:text-gold hover:underline">
+                  <Link
+                    to="/team/$id"
+                    params={{ id: String(m.userId) }}
+                    className="underline-offset-4 hover:text-gold hover:underline"
+                  >
                     {m.name}
                   </Link>
                 </td>

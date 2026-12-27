@@ -2,8 +2,8 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import {
   businessOnly,
   carGroup,
@@ -266,7 +266,7 @@ function SaleForm({ car, unitId }: { car: CatalogCar; unitId: number | null }) {
         result.approval === 'pending' ? 'Gespeichert. Wartet auf Freigabe der Leitung.' : 'Verkauf gespeichert.',
       );
     });
-    if (ok) navigate('/', { replace: true, state: { highlightSale: saleId } });
+    if (ok) navigate({ to: '/', replace: true, state: { highlightSale: saleId } });
   };
 
   return (

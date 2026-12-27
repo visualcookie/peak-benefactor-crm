@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { type FormEvent, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, api, type DocumentDetail } from '../lib/api.ts';
 import { fillPlaceholders, NAME_PLACEHOLDER, needsVersionChoice, textChanged } from '../lib/documents.ts';
 import { apiQuery } from '../lib/query.ts';
@@ -17,7 +17,7 @@ import { NotFound } from './NotFound.tsx';
 
 /** /dokumente/neu and /dokumente/:id/bearbeiten (management). */
 export function DocumentEdit() {
-  const { id: param } = useParams();
+  const { id: param } = useParams({ strict: false });
   const id = param === undefined ? null : Number(param);
   const valid = id === null || (Number.isInteger(id) && id > 0);
   const { data, error, isLoading } = useQuery(
@@ -72,7 +72,7 @@ function Editor({ doc }: { doc?: DocumentDetail }) {
         }
       } else target = (await api<{ id: number }>('documents', 'POST', values)).id;
     }, 'Gespeichert.');
-    if (ok) navigate(`/dokumente/${target}`);
+    if (ok) navigate({ to: '/dokumente/$id', params: { id: String(target) } });
   };
 
   const submit = (e: FormEvent) => {
@@ -94,12 +94,15 @@ function Editor({ doc }: { doc?: DocumentDetail }) {
     else void save();
   };
 
+  const back = doc
+    ? ({ to: '/dokumente/$id', params: { id: String(doc.id) } } as const)
+    : ({ to: '/dokumente' } as const);
   const switchedOn = requiresApproval && doc !== undefined && !doc.requiresApproval;
 
   return (
     <>
       <p className="mb-2 text-sm">
-        <Link to={doc ? `/dokumente/${doc.id}` : '/dokumente'} className="text-white/50 hover:text-gold">
+        <Link {...back} className="text-white/50 hover:text-gold">
           ← {doc ? doc.title : 'Dokumente'}
         </Link>
       </p>
@@ -193,7 +196,7 @@ function Editor({ doc }: { doc?: DocumentDetail }) {
         </div>
 
         <div className="flex justify-end gap-2">
-          <Link to={doc ? `/dokumente/${doc.id}` : '/dokumente'} className={buttonClass('ghost')}>
+          <Link {...back} className={buttonClass('ghost')}>
             Abbrechen
           </Link>
           <Button type="submit" icon={CheckIcon} disabled={busy || editorFailed || !title.trim()}>
