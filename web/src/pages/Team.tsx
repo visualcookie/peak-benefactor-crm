@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { api, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';

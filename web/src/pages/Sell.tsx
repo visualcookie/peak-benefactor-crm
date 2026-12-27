@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { type CatalogCar } from '../lib/api.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented, type SegmentOption } from '../ui/display.tsx';
 import { SearchMark } from '../ui/fields.tsx';

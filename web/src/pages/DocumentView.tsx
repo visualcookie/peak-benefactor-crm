@@ -4,7 +4,7 @@ import { ApiError, api, type DocumentApprovals, type DocumentDetail } from '../l
 import { approvalText } from '../lib/documents.ts';
 import { ROLE } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { BUTTON_ICON, Button, buttonClass } from '../ui/Button.tsx';
 import { Badge, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';

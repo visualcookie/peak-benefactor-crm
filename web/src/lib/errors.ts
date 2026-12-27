@@ -25,3 +25,11 @@ export function errorText(e: unknown): string {
   }
   return typeof e === 'string' ? e : '';
 }
+
+/** Whether a failed request may succeed later (the API still starting, a network failure): no status below 500 and no code. */
+export function isTransientError(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null) return true;
+  const { status, code } = e as { status?: unknown; code?: unknown };
+  if (typeof status === 'number' && status < 500) return false;
+  return typeof code !== 'string';
+}

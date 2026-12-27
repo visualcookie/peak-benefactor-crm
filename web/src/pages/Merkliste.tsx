@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { berlinDay } from '../../../src/domain/rules.ts';
 import { type Wish, type WishCar, type WishList } from '../lib/api.ts';
 import { apiQuery } from '../lib/query.ts';
-import { useSession } from '../lib/session.tsx';
+import { useSession } from '../lib/session.ts';
 import { carDueText, dueCount, wishMatches } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';

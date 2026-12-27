@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { type DocumentSummary } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { BUTTON_ICON, buttonClass } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';

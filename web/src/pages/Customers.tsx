@@ -6,7 +6,7 @@ import { type Customer, type CustomerDetail } from '../lib/api.ts';
 import { findDuplicates } from '../lib/duplicates.ts';
 import { date, money } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';

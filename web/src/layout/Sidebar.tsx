@@ -4,7 +4,7 @@ import { unpaid } from '../../../src/domain/rules.ts';
 import { type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { dueCount } from '../lib/wishes.ts';
 import { Icon, type IconType } from '../ui/Icon.tsx';
 import {

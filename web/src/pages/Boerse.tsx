@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { api, type CatalogCar, type WishList } from '../lib/api.ts';
 import { money } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { SearchInput } from '../ui/fields.tsx';

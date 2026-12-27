@@ -5,7 +5,7 @@ import { phoneLooksWrong } from '../../../src/domain/rules.ts';
 import { type CustomerDetail as Detail } from '../lib/api.ts';
 import { date, money, openSalesText } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader, StatCard } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';

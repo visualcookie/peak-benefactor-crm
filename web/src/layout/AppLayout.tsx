@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { APPROVAL_REQUIRED, type OpenDocument } from '../lib/api.ts';
 import { apiQuery, queryClient } from '../lib/query.ts';
-import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
+import { isManagement, useSession, useUser } from '../lib/session.ts';
 import { Loading } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { MenuIcon } from '../ui/icons.ts';
@@ -16,7 +16,7 @@ const ApprovalGate = lazy(async () => ({ default: (await import('../pages/Approv
 
 /** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right. */
 export function AppLayout() {
-  const { user } = useSessionState();
+  const user = useUser();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   // Desktop only: the sidebar collapsed to a narrow rail, remembered in this browser.

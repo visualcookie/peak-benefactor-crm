@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api } from '../lib/api.ts';
-import { useSessionState } from '../lib/session.tsx';
+import { signedIn, useUser } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState } from '../ui/display.tsx';
 import { TextField } from '../ui/fields.tsx';
@@ -14,7 +14,7 @@ import { LoginIcon, SendLinkIcon } from '../ui/icons.ts';
 const tokenFromUrl = () => new URLSearchParams(location.search).get('token');
 
 export function Login() {
-  const { user, signedIn } = useSessionState();
+  const user = useUser();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
   const [token, setToken] = useState(tokenFromUrl);

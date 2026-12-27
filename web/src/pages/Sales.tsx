@@ -4,7 +4,7 @@ import { weekStart } from '../../../src/domain/rules.ts';
 import { type Sale } from '../lib/api.ts';
 import { berlinDay, isoWeek, weekRange } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { addWeeks, inWeek } from '../lib/weeks.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, Switch } from '../ui/display.tsx';

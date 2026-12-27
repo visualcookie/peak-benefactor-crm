@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { AppLayout, RequireManagement } from './layout/AppLayout.tsx';
 import { queryClient } from './lib/query.ts';
-import { SessionProvider } from './lib/session.tsx';
+import { watchSession } from './lib/session.ts';
 import { Login } from './pages/Login.tsx';
 import { NotFound } from './pages/NotFound.tsx';
 import { RouteError } from './pages/RouteError.tsx';
@@ -81,14 +81,14 @@ const router = createBrowserRouter([
   },
 ]);
 
+watchSession();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <ConfirmProvider>
-          <SessionProvider>
-            <RouterProvider router={router} />
-          </SessionProvider>
+          <RouterProvider router={router} />
         </ConfirmProvider>
       </ToastProvider>
     </QueryClientProvider>

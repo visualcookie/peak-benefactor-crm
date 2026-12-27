@@ -17,7 +17,7 @@ import {
 import { api, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { CarImage, Checkbox, Empty, Loading, Switch } from '../ui/display.tsx';
 import { TextArea, TextField } from '../ui/fields.tsx';

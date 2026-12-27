@@ -15,7 +15,7 @@ import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { AREA_LABEL, activityTime } from '../lib/profile.ts';
 import { apiQuery, refresh } from '../lib/query.ts';
-import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
+import { isManagement, signedIn, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
@@ -97,7 +97,6 @@ type Mode = 'management' | 'own' | 'read';
 
 function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: boolean }) {
   const { user } = data;
-  const { signedIn } = useSessionState();
   const confirm = useConfirm();
   const lock = useAct();
   const [name, setName] = useState(user.name);

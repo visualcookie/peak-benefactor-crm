@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError, api, type DocumentDetail } from '../lib/api.ts';
 import { fillPlaceholders, NAME_PLACEHOLDER, needsVersionChoice, textChanged } from '../lib/documents.ts';
 import { apiQuery } from '../lib/query.ts';
-import { useSession } from '../lib/session.tsx';
+import { useSession } from '../lib/session.ts';
 import { Button, buttonClass } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
 import { TextField } from '../ui/fields.tsx';

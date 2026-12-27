@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { WISH_STATUSES } from '../../../src/domain/rules.ts';
 import { api, type CatalogCar, type Category, type Customer, type Wish, type WishStatus } from '../lib/api.ts';
 import { apiQuery } from '../lib/query.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { isManagement, useSession } from '../lib/session.ts';
 import { carPatches, contactText, OUTCOME_LABEL, STATUS_LABEL } from '../lib/wishes.ts';
 import { Button } from '../ui/Button.tsx';
 import { NumberField, Select, TextArea, TextField, Wrapper } from '../ui/fields.tsx';
