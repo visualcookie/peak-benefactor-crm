@@ -1,8 +1,10 @@
-import { NavLink } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Link, type LinkProps } from '@tanstack/react-router';
 import { unpaid } from '../../../src/domain/rules.ts';
-import { type Sale, useApi, type WishList } from '../lib/api.ts';
+import { type Sale, type WishList } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { apiQuery } from '../lib/query.ts';
+import { isManagement, useSession } from '../lib/session.ts';
 import { dueCount } from '../lib/wishes.ts';
 import { Icon, type IconType } from '../ui/Icon.tsx';
 import {
@@ -23,8 +25,14 @@ import {
 } from '../ui/icons.ts';
 import { useAct } from '../ui/overlays.tsx';
 
+const RAIL_LINK =
+  'h-10 justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70';
+const PROFILE_LINK = 'flex items-center gap-2 text-sm underline-offset-4 hover:text-gold hover:underline';
+
 interface Item {
-  to: string;
+  to: LinkProps['to'];
+  /** An optional param must be cleared, or the link keeps the one of the open page. */
+  params?: LinkProps['params'];
   label: string;
   icon: IconType;
   end?: boolean;
@@ -35,7 +43,7 @@ interface Item {
 // The navigation with its icons (the full sidebar and the collapsed rail both use these).
 const SALES: Item[] = [
   { to: '/', label: 'Dashboard', icon: DashboardIcon, end: true },
-  { to: '/verkaufen', label: 'Verkaufen', icon: SellIcon },
+  { to: '/verkaufen/{-$carId}', params: { carId: undefined }, label: 'Verkaufen', icon: SellIcon },
   { to: '/fahrzeuge', label: 'Fahrzeuge', icon: CarIcon },
   { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
   { to: '/merkliste', label: 'Merkliste', icon: WishIcon },
@@ -63,11 +71,13 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
       <ul className="space-y-0.5">
         {items.map((item) => (
           <li key={item.to}>
-            <NavLink
+            <Link
               to={item.to}
-              end={item.end}
+              params={item.params}
+              activeOptions={{ exact: item.end, includeSearch: false }}
               onClick={onNavigate}
-              className={({ isActive }) => `${itemClass(isActive)} gap-3 py-2 pr-3 pl-4`}
+              activeProps={{ className: `${itemClass(true)} gap-3 py-2 pr-3 pl-4` }}
+              inactiveProps={{ className: `${itemClass(false)} gap-3 py-2 pr-3 pl-4` }}
             >
               <Icon icon={item.icon} size={18} />
               <span className="flex-1">{item.label}</span>
@@ -79,7 +89,7 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
                   {item.badge}
                 </span>
               ) : null}
-            </NavLink>
+            </Link>
           </li>
         ))}
       </ul>
@@ -93,14 +103,14 @@ function RailGroup({ items }: { items: Item[] }) {
     <ul className="space-y-0.5">
       {items.map((item) => (
         <li key={item.to}>
-          <NavLink
+          <Link
             to={item.to}
-            end={item.end}
+            params={item.params}
+            activeOptions={{ exact: item.end, includeSearch: false }}
             title={item.label}
             aria-label={item.badge ? `${item.label} (${item.badge})` : item.label}
-            className={({ isActive }) =>
-              `${itemClass(isActive)} h-10 justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70`
-            }
+            activeProps={{ className: `${itemClass(true)} ${RAIL_LINK}` }}
+            inactiveProps={{ className: `${itemClass(false)} ${RAIL_LINK}` }}
           >
             <span className="relative">
               <Icon icon={item.icon} size={18} />
@@ -113,7 +123,7 @@ function RailGroup({ items }: { items: Item[] }) {
                 </span>
               ) : null}
             </span>
-          </NavLink>
+          </Link>
         </li>
       ))}
     </ul>
@@ -157,13 +167,13 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
   const management = isManagement(user);
   // Management: requests to decide. Everyone: their own approved reservations (and vans on hold), to call the
   // customer about.
-  const sales = useApi<Sale[]>('sales');
+  const sales = useQuery(apiQuery<Sale[]>('sales'));
   const open = (s: Sale) => unpaid(s.status) && !s.reservationExpired;
   const pending = sales.data?.filter((s) => open(s) && s.approval === 'pending').length ?? 0;
   const approved =
     sales.data?.filter((s) => open(s) && s.approval === 'approved' && s.sellerId === user.id).length ?? 0;
   // Everyone: the Merkliste cars to call about now for the whole team (a wished car is there, or a callback is due).
-  const wishes = useApi<WishList>('merkliste');
+  const wishes = useQuery(apiQuery<WishList>('merkliste'));
   const toCall = wishes.data ? dueCount(wishes.data) : 0;
   const verkauf = SALES.map((item) =>
     item.to === '/'
@@ -189,17 +199,16 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
         {management && <Group title="Leitung" items={leitung} onNavigate={onNavigate} />}
       </nav>
       <div className="border-t border-white/10 px-4 py-4">
-        <NavLink
+        <Link
           to="/profil"
           onClick={onNavigate}
           title="Mein Profil"
-          className={({ isActive }) =>
-            `flex items-center gap-2 text-sm underline-offset-4 hover:text-gold hover:underline ${isActive ? 'text-gold' : 'text-white'}`
-          }
+          activeProps={{ className: `${PROFILE_LINK} text-gold` }}
+          inactiveProps={{ className: `${PROFILE_LINK} text-white` }}
         >
           <Icon icon={ProfileIcon} size={18} />
           <span className="truncate">{user.name}</span>
-        </NavLink>
+        </Link>
         <p className="pl-[26px] text-xs text-white/40">{ROLE[user.role]}</p>
         <button
           type="button"
@@ -240,16 +249,15 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
           )}
         </nav>
         <div className="border-t border-white/10 py-3">
-          <NavLink
+          <Link
             to="/profil"
             title={`Mein Profil (${user.name})`}
             aria-label="Mein Profil"
-            className={({ isActive }) =>
-              `${itemClass(isActive)} h-10 justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70`
-            }
+            activeProps={{ className: `${itemClass(true)} ${RAIL_LINK}` }}
+            inactiveProps={{ className: `${itemClass(false)} ${RAIL_LINK}` }}
           >
             <Icon icon={ProfileIcon} size={18} />
-          </NavLink>
+          </Link>
         </div>
       </div>
     </div>

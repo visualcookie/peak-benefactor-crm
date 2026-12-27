@@ -1,8 +1,10 @@
 import { Dialog } from '@base-ui/react/dialog';
+import { useQuery } from '@tanstack/react-query';
+import { Navigate, Outlet, useLocation } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router';
-import { APPROVAL_REQUIRED, type OpenDocument, useApi } from '../lib/api.ts';
-import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
+import { APPROVAL_REQUIRED, type OpenDocument } from '../lib/api.ts';
+import { apiQuery, queryClient } from '../lib/query.ts';
+import { useUser } from '../lib/session.ts';
 import { Loading } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { MenuIcon } from '../ui/icons.ts';
@@ -14,7 +16,7 @@ const ApprovalGate = lazy(async () => ({ default: (await import('../pages/Approv
 
 /** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right. */
 export function AppLayout() {
-  const { user } = useSessionState();
+  const user = useUser();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   // Desktop only: the sidebar collapsed to a narrow rail, remembered in this browser.
@@ -26,15 +28,15 @@ export function AppLayout() {
 
   // Documents waiting for the member's approval: until they are approved, only the approval screen. Loaded again
   // when the API refuses with approval_required (a new version came out while the app was open).
-  const open = useApi<OpenDocument[]>(user ? 'documents/open' : null);
-  const reloadOpen = open.reload;
+  const open = useQuery(apiQuery<OpenDocument[]>(user ? 'documents/open' : null));
   useEffect(() => {
+    const reloadOpen = () => void queryClient.invalidateQueries({ queryKey: apiQuery('documents/open').queryKey });
     window.addEventListener(APPROVAL_REQUIRED, reloadOpen);
     return () => window.removeEventListener(APPROVAL_REQUIRED, reloadOpen);
-  }, [reloadOpen]);
+  }, []);
 
   if (user === undefined) return <Loading />;
-  if (user === null) return <Navigate to="/anmelden" replace state={{ from: location.pathname + location.search }} />;
+  if (user === null) return <Navigate to="/anmelden" search={{ redirect: location.href }} replace />;
   // On an error the app shows: the API still refuses everything else, and its refusal loads the list again.
   if (open.data === undefined && !open.error) return <Loading />;
   if (open.data?.length) {
@@ -85,10 +87,4 @@ export function AppLayout() {
       </main>
     </div>
   );
-}
-
-/** Management pages: salesmen are sent to Verkaufen. */
-export function RequireManagement() {
-  const { user } = useSession();
-  return isManagement(user) ? <Outlet /> : <Navigate to="/" replace />;
 }

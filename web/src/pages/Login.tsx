@@ -1,7 +1,8 @@
-import { type FormEvent, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
+import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../lib/api.ts';
-import { useSessionState } from '../lib/session.tsx';
+import { safeRedirect } from '../lib/navigation.ts';
+import { signedIn, useUser } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState } from '../ui/display.tsx';
 import { TextField } from '../ui/fields.tsx';
@@ -14,29 +15,41 @@ import { LoginIcon, SendLinkIcon } from '../ui/icons.ts';
 const tokenFromUrl = () => new URLSearchParams(location.search).get('token');
 
 export function Login() {
-  const { user, signedIn } = useSessionState();
+  const user = useUser();
   const navigate = useNavigate();
-  const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
+  const router = useRouter();
+  const { redirect } = useSearch({ from: '/anmelden' });
+  const from = safeRedirect(redirect);
   const [token, setToken] = useState(tokenFromUrl);
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (user && !token) return <Navigate to={from} replace />;
+  // Already signed in (and no link to use): on to where the visitor wanted to go.
+  const leaving = Boolean(user) && !token;
+  useEffect(() => {
+    if (leaving) router.history.replace(from);
+  }, [leaving, from, router]);
+  if (leaving) return null;
+
+  /** The token is used (or refused): it leaves the address. */
+  const clearToken = () => {
+    void navigate({ to: '/anmelden', search: { redirect }, replace: true });
+    setToken(null);
+  };
 
   const redeem = async () => {
     setBusy(true);
     try {
       await api('auth/magic-link/consume', 'POST', { token });
-      history.replaceState(null, '', '/anmelden');
-      setToken(null);
+      // The token leaves the address; once the new user is loaded the page goes on (the effect above).
+      void navigate({ to: '/anmelden', search: { redirect }, replace: true });
       await signedIn();
-      navigate(from, { replace: true });
+      setToken(null);
     } catch (e) {
       setError((e as Error).message);
-      history.replaceState(null, '', '/anmelden');
-      setToken(null);
+      clearToken();
     } finally {
       setBusy(false);
     }

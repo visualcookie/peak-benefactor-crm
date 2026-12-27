@@ -1,5 +1,5 @@
 import { Autocomplete } from '@base-ui/react/autocomplete';
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import type { Customer } from '../lib/api.ts';
 import { date, money, openSalesText } from '../lib/format.ts';
 import { Wrapper } from '../ui/fields.tsx';
@@ -41,7 +41,7 @@ export function CustomerField({
   const hint = match ? (
     <>
       Bestandskunde · {loyalty(match)} ·{' '}
-      <Link to={`/kunden/${match.id}`} target="_blank" className="text-gold hover:underline">
+      <Link to="/kunden/$id" params={{ id: String(match.id) }} target="_blank" className="text-gold hover:underline">
         Kundenseite
       </Link>
     </>

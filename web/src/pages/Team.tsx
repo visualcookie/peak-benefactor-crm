@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router';
-import { api, type Member, type Role, useApi } from '../lib/api.ts';
+import { api, type Member, type Role } from '../lib/api.ts';
 import { ROLE } from '../lib/format.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { apiQuery } from '../lib/query.ts';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
@@ -20,7 +22,7 @@ const ROLE_OPTIONS: { value: Role; label: string }[] = [
 export function Team() {
   const { user: me } = useSession();
   const management = isManagement(me);
-  const { data, error, loading } = useApi<Member[]>('users');
+  const { data, error, isLoading } = useQuery(apiQuery<Member[]>('users'));
   const invite = useAct();
   const lock = useAct();
   const confirm = useConfirm();
@@ -76,8 +78,8 @@ export function Team() {
       )}
 
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : data.length === 0 ? (
         <Empty text="Noch niemand im Team." icon={TeamIcon} />
@@ -92,7 +94,11 @@ export function Team() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2">
                     {linked ? (
-                      <Link to={`/team/${u.id}`} className="underline-offset-4 hover:text-gold hover:underline">
+                      <Link
+                        to="/team/$id"
+                        params={{ id: String(u.id) }}
+                        className="underline-offset-4 hover:text-gold hover:underline"
+                      >
                         {u.name}
                       </Link>
                     ) : (

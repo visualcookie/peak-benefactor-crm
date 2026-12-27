@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
 import { phoneLooksWrong } from '../../../src/domain/rules.ts';
-import { type CustomerDetail as Detail, useApi } from '../lib/api.ts';
+import { type CustomerDetail as Detail } from '../lib/api.ts';
 import { date, money, openSalesText } from '../lib/format.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { apiQuery } from '../lib/query.ts';
+import { isManagement, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { ErrorState, Loading, PageHeader, StatCard } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -16,16 +18,16 @@ import { WishCarRows } from './WishParts.tsx';
 
 /** One customer: contact, what they bought and what we earned, to judge loyalty and a Rabatt. */
 export function CustomerDetail() {
-  const { id } = useParams();
+  const { id } = useParams({ strict: false });
   const { user } = useSession();
-  const { data, error, loading } = useApi<Detail>(`customers/${id}`);
+  const { data, error, isLoading } = useQuery(apiQuery<Detail>(`customers/${id}`));
   const [editing, setEditing] = useState(false);
   const [wishing, setWishing] = useState(false);
   const [merging, setMerging] = useState(false);
   const navigate = useNavigate();
 
-  if (error) return <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error) return <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
 
   return (
     <>
@@ -54,7 +56,7 @@ export function CustomerDetail() {
               </Button>
             )}
             {isManagement(user) && (
-              <DeleteCustomerButton customer={data} onDeleted={() => navigate('/kunden', { replace: true })} />
+              <DeleteCustomerButton customer={data} onDeleted={() => navigate({ to: '/kunden', replace: true })} />
             )}
           </>
         }

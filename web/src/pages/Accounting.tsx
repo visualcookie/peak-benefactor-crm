@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api, type Provision as ProvisionData, useApi } from '../lib/api.ts';
+import { api, type Provision as ProvisionData } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
 import { distribute, type Entry, entryAmount, percentOf, type Unit } from '../lib/payout.ts';
+import { apiQuery } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
 import { Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { NumberField } from '../ui/fields.tsx';
@@ -12,14 +14,14 @@ import { panel, row, table, td, th } from '../ui/styles.ts';
 
 /** Buchhaltung (management): share the pool out among the sellers and keep the record of past payouts. */
 export function Accounting() {
-  const { data, error, loading } = useApi<ProvisionData>('provision');
+  const { data, error, isLoading } = useQuery(apiQuery<ProvisionData>('provision'));
   return (
     <>
       <PageHeader
         title="Buchhaltung"
         subtitle="Provisionstopf auf die Verkäufer verteilen und als ausgezahlt markieren"
       />
-      {error ? <ErrorState text={error} /> : loading || !data ? <Loading /> : <Payout data={data} />}
+      {error ? <ErrorState text={error.message} /> : isLoading || !data ? <Loading /> : <Payout data={data} />}
     </>
   );
 }

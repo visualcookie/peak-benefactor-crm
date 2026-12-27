@@ -1,8 +1,10 @@
-import { Link, useNavigate, useParams } from 'react-router';
-import { api, type DocumentApprovals, type DocumentDetail, useApi } from '../lib/api.ts';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { ApiError, api, type DocumentApprovals, type DocumentDetail } from '../lib/api.ts';
 import { approvalText } from '../lib/documents.ts';
 import { ROLE } from '../lib/format.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { apiQuery } from '../lib/query.ts';
+import { isManagement, useSession } from '../lib/session.ts';
 import { BUTTON_ICON, Button, buttonClass } from '../ui/Button.tsx';
 import { Badge, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -15,24 +17,25 @@ import { NotFound } from './NotFound.tsx';
 
 /** One document to read. Management: edit, delete, and who has approved it. */
 export function DocumentView() {
-  const { id: param } = useParams();
+  const { id: param } = useParams({ strict: false });
   const id = Number(param);
   const valid = Number.isInteger(id) && id > 0;
   const { user } = useSession();
   const management = isManagement(user);
-  const { data, error, errorStatus, loading } = useApi<DocumentDetail>(valid ? `documents/${id}` : null);
+  const { data, error, isLoading } = useQuery(apiQuery<DocumentDetail>(valid ? `documents/${id}` : null));
   const confirm = useConfirm();
   const { act, busy } = useAct();
   const navigate = useNavigate();
 
   if (!valid) return <NotFound />;
-  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error)
+    return error instanceof ApiError && error.status === 404 ? <NotFound /> : <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
 
   const remove = async () => {
     const text = data.requiresApproval ? `„${data.title}“ mit allen Zustimmungen löschen?` : `„${data.title}“ löschen?`;
     if (!(await confirm(text, { danger: true, confirmLabel: 'Löschen' }))) return;
-    if (await act(() => api(`documents/${id}`, 'DELETE'), 'Dokument gelöscht.')) navigate('/dokumente');
+    if (await act(() => api(`documents/${id}`, 'DELETE'), 'Dokument gelöscht.')) navigate({ to: '/dokumente' });
   };
 
   return (
@@ -53,7 +56,7 @@ export function DocumentView() {
         actions={
           management && (
             <>
-              <Link to={`/dokumente/${id}/bearbeiten`} className={buttonClass('outline')}>
+              <Link to="/dokumente/$id/bearbeiten" params={{ id: String(id) }} className={buttonClass('outline')}>
                 <Icon icon={EditIcon} size={BUTTON_ICON.md} />
                 Bearbeiten
               </Link>
@@ -74,9 +77,9 @@ export function DocumentView() {
 
 /** Who approved which version and when; the open ones first, highlighted. */
 function ApprovalOverview({ id }: { id: number }) {
-  const { data, error, loading } = useApi<DocumentApprovals>(`documents/${id}/approvals`);
-  if (error) return <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  const { data, error, isLoading } = useQuery(apiQuery<DocumentApprovals>(`documents/${id}/approvals`));
+  if (error) return <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
   const open = data.members.filter((m) => !m.current).length;
 
   return (
@@ -99,7 +102,11 @@ function ApprovalOverview({ id }: { id: number }) {
             {data.members.map((m) => (
               <tr key={m.userId} className={m.current ? '' : 'bg-amber-400/[0.06]'}>
                 <td className={td}>
-                  <Link to={`/team/${m.userId}`} className="underline-offset-4 hover:text-gold hover:underline">
+                  <Link
+                    to="/team/$id"
+                    params={{ id: String(m.userId) }}
+                    className="underline-offset-4 hover:text-gold hover:underline"
+                  >
                     {m.name}
                   </Link>
                 </td>

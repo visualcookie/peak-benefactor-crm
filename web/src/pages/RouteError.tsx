@@ -1,4 +1,3 @@
-import { Link, useRouteError } from 'react-router';
 import { errorText, isChunkLoadError } from '../lib/errors.ts';
 import { BUTTON_ICON, Button, buttonClass } from '../ui/Button.tsx';
 import { ErrorState } from '../ui/display.tsx';
@@ -7,11 +6,10 @@ import { DashboardIcon, ReloadIcon } from '../ui/icons.ts';
 import { panel } from '../ui/styles.ts';
 
 /**
- * Error page of a route (its errorElement). Inside the app it replaces only the page, so the sidebar
+ * Error page of a route (its error component). Inside the app it replaces only the page, so the sidebar
  * stays; on the root and the login route it fills the screen (`fullScreen`).
  */
-export function RouteError({ fullScreen = false }: { fullScreen?: boolean }) {
-  const error = useRouteError();
+export function RouteError({ error, fullScreen = false }: { error: unknown; fullScreen?: boolean }) {
   // After a new deploy the old page files are gone: a reload fetches the new ones.
   const outdated = isChunkLoadError(error);
   const detail = outdated ? '' : errorText(error);
@@ -26,10 +24,10 @@ export function RouteError({ fullScreen = false }: { fullScreen?: boolean }) {
         </Button>
         {!outdated && (
           // A plain link: the router may be what failed, and a full load starts it clean.
-          <Link to="/" reloadDocument className={buttonClass('outline')}>
+          <a href="/" className={buttonClass('outline')}>
             <Icon icon={DashboardIcon} size={BUTTON_ICON.md} />
             Zur Startseite
-          </Link>
+          </a>
         )}
       </div>
     </section>

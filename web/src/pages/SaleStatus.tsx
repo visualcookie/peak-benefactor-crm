@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { discountPercent, paidStatus, SALE_STATUSES, unitSaleStatus, unpaid } from '../../../src/domain/rules.ts';
 import { api, type Sale, type SaleStatus } from '../lib/api.ts';
 import { dateTime, money, STATUS, STEP, timeLeft, VAN_REFUND } from '../lib/format.ts';
-import { useSession } from '../lib/session.tsx';
+import { useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { TextField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';

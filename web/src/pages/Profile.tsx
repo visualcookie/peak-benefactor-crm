@@ -1,5 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { Link, useParams } from 'react-router';
 import { ACTIVITY_AREAS, type ActivityArea } from '../../../src/domain/rules.ts';
 import {
   type Activity,
@@ -9,13 +10,12 @@ import {
   type ProfileApproval,
   type Profile as ProfileData,
   type Role,
-  refresh,
-  useApi,
 } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { AREA_LABEL, activityTime } from '../lib/profile.ts';
-import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
+import { apiQuery, queryClient, refresh } from '../lib/query.ts';
+import { isManagement, meQuery, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
@@ -34,15 +34,16 @@ const isStandIn = (email: string) => email.endsWith('@benefactor.invalid');
 
 /** "Mein Profil" (/profil) and a member's profile (/team/:id): contact, figures and timeline. */
 export function Profile() {
-  const { id: param } = useParams();
+  const { id: param } = useParams({ strict: false });
   const { user: me } = useSession();
   const id = param === undefined ? me.id : Number(param);
   const valid = Number.isInteger(id) && id > 0;
-  const { data, error, errorStatus, loading } = useApi<ProfileData>(valid ? `users/${id}/profile` : null);
+  const { data, error, isLoading } = useQuery(apiQuery<ProfileData>(valid ? `users/${id}/profile` : null));
 
   if (!valid) return <NotFound />;
-  if (error) return errorStatus === 404 ? <NotFound /> : <ErrorState text={error} />;
-  if (loading || !data) return <Loading />;
+  if (error)
+    return error instanceof ApiError && error.status === 404 ? <NotFound /> : <ErrorState text={error.message} />;
+  if (isLoading || !data) return <Loading />;
 
   const own = data.user.id === me.id;
   const management = isManagement(me);
@@ -96,7 +97,6 @@ type Mode = 'management' | 'own' | 'read';
 
 function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: boolean }) {
   const { user } = data;
-  const { signedIn } = useSessionState();
   const confirm = useConfirm();
   const lock = useAct();
   const [name, setName] = useState(user.name);
@@ -149,7 +149,8 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
       toast.success('Gespeichert.');
       refresh();
       // The sidebar shows the session's name.
-      if (own && mode === 'management' && name.trim() !== user.name) void signedIn();
+      if (own && mode === 'management' && name.trim() !== user.name)
+        void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
     } catch (err) {
       const message = (err as Error).message;
       if (err instanceof ApiError && message.startsWith('IBAN')) setIbanError(message);
@@ -272,7 +273,8 @@ function Approvals({ approvals }: { approvals: ProfileApproval[] }) {
                 <tr key={`${a.documentId}|${a.version}`}>
                   <td className={td}>
                     <Link
-                      to={`/dokumente/${a.documentId}`}
+                      to="/dokumente/$id"
+                      params={{ id: String(a.documentId) }}
                       className="underline-offset-4 hover:text-gold hover:underline"
                     >
                       {a.title}
@@ -356,14 +358,15 @@ function Timeline({ userId, first }: { userId: number; first: Activity[] }) {
 }
 
 function Filtered({ userId, area }: { userId: number; area: ActivityArea }) {
-  const { data, error } = useApi<Activity[]>(`users/${userId}/activities?area=${area}`);
-  if (error) return <ErrorState text={error} />;
+  const { data, error } = useQuery(apiQuery<Activity[]>(`users/${userId}/activities?area=${area}`));
+  if (error) return <ErrorState text={error.message} />;
   if (!data) return <Loading />;
   // Keyed on the first page, so loaded pages start over when it reloads.
   return <Pages key={`${area}|${data[0]?.id ?? 0}|${data.length}`} userId={userId} area={area} first={data} />;
 }
 
 function Pages({ userId, area, first }: { userId: number; area: AreaFilter; first: Activity[] }) {
+  const navigate = useNavigate();
   const [more, setMore] = useState<Activity[]>([]);
   const [last, setLast] = useState(first.length);
   const [busy, setBusy] = useState(false);
@@ -395,9 +398,18 @@ function Pages({ userId, area, first }: { userId: number; area: AreaFilter; firs
             <span className="w-24 shrink-0 tabular-nums text-white/45">{activityTime(a.at)}</span>
             <span className="min-w-0 flex-1 text-white/80">
               {a.link ? (
-                <Link to={a.link} className="hover:text-gold hover:underline underline-offset-4">
+                <a
+                  href={a.link}
+                  onClick={(e) => {
+                    // A server-given path: a plain click navigates inside the app, other clicks keep the browser's way.
+                    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    e.preventDefault();
+                    void navigate({ href: a.link! });
+                  }}
+                  className="hover:text-gold hover:underline underline-offset-4"
+                >
                   {a.text}
-                </Link>
+                </a>
               ) : (
                 a.text
               )}

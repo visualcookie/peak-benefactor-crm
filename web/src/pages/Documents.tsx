@@ -1,7 +1,9 @@
-import { Link } from 'react-router';
-import { type DocumentSummary, useApi } from '../lib/api.ts';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { type DocumentSummary } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
-import { isManagement, useSession } from '../lib/session.tsx';
+import { apiQuery } from '../lib/query.ts';
+import { isManagement, useSession } from '../lib/session.ts';
 import { BUTTON_ICON, buttonClass } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
@@ -12,7 +14,7 @@ import { ApprovalBadge } from './DocumentParts.tsx';
 /** Dokumente: NDA, Code of Conduct, … for everyone; management adds and edits them. */
 export function Documents() {
   const { user } = useSession();
-  const { data, error, loading } = useApi<DocumentSummary[]>('documents');
+  const { data, error, isLoading } = useQuery(apiQuery<DocumentSummary[]>('documents'));
 
   return (
     <>
@@ -29,8 +31,8 @@ export function Documents() {
         }
       />
       {error ? (
-        <ErrorState text={error} />
-      ) : loading || !data ? (
+        <ErrorState text={error.message} />
+      ) : isLoading || !data ? (
         <Loading />
       ) : data.length === 0 ? (
         <Empty text="Noch keine Dokumente." icon={DocumentIcon} />
@@ -40,7 +42,11 @@ export function Documents() {
             <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Icon icon={DocumentIcon} size={18} className="text-white/40" />
               <div className="min-w-0 flex-1">
-                <Link to={`/dokumente/${d.id}`} className="underline-offset-4 hover:text-gold hover:underline">
+                <Link
+                  to="/dokumente/$id"
+                  params={{ id: String(d.id) }}
+                  className="underline-offset-4 hover:text-gold hover:underline"
+                >
                   {d.title}
                 </Link>
                 <p className="text-xs text-white/40 tabular-nums">

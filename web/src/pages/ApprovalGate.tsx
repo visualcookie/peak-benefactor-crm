@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { api, type OpenDocument, refresh } from '../lib/api.ts';
-import { useSession } from '../lib/session.tsx';
+import { api, type OpenDocument } from '../lib/api.ts';
+import { refresh } from '../lib/query.ts';
+import { useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
 import { Checkbox } from '../ui/display.tsx';
 import { AgreeIcon, LogoutIcon } from '../ui/icons.ts';

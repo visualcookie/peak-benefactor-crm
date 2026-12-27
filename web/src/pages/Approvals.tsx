@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { api, type CatalogCar, type Sale, useApi } from '../lib/api.ts';
+import { api, type CatalogCar, type Sale } from '../lib/api.ts';
 import { costLabel } from '../lib/carGroups.ts';
 import { date, dateTime, money, percent, timeLeft } from '../lib/format.ts';
+import { apiQuery } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Empty, ErrorState, Loading, PageHeader } from '../ui/display.tsx';
 import { ApprovalIcon, CancelIcon, CheckIcon, ExtendIcon } from '../ui/icons.ts';
@@ -10,8 +12,8 @@ import { panel } from '../ui/styles.ts';
 import { PanelTag } from './UnitParts.tsx';
 
 export function Approvals() {
-  const sales = useApi<Sale[]>('sales');
-  const catalog = useApi<CatalogCar[]>('catalog');
+  const sales = useQuery(apiQuery<Sale[]>('sales'));
+  const catalog = useQuery(apiQuery<CatalogCar[]>('catalog'));
   const { act, busy } = useAct();
 
   const pending = useMemo(
@@ -42,8 +44,8 @@ export function Approvals() {
     <>
       <PageHeader title="Freigaben" subtitle="Verkäufe, die auf die Entscheidung der Leitung warten" />
       {sales.error ? (
-        <ErrorState text={sales.error} />
-      ) : sales.loading ? (
+        <ErrorState text={sales.error.message} />
+      ) : sales.isLoading ? (
         <Loading />
       ) : pending.length === 0 ? (
         <Empty text="Keine offenen Freigaben." icon={ApprovalIcon} />
@@ -158,7 +160,7 @@ export function Approvals() {
         <p className="mb-4 text-sm text-white/50">
           Freigegeben oder ohne Freigabe reserviert, noch nicht bezahlt. Läuft zuerst ab: oben.
         </p>
-        {sales.loading ? null : reservations.length === 0 ? (
+        {sales.isLoading ? null : reservations.length === 0 ? (
           <Empty text="Keine offenen Reservierungen." />
         ) : (
           <ul className={`${panel} divide-y divide-white/[0.06]`}>
