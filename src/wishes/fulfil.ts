@@ -11,7 +11,7 @@ export interface FulfilledCar {
 }
 
 /**
- * One-time cleanup (the rule of migration 0015, also run after the trial import): a car on a client's entry
+ * Cleanup run after the sheet import: a car on a client's entry
  * is fulfilled when the client has a sale of it, not rejected, made on or after the entry's creation. The car
  * leaves the entry; its contacts stay. An entry left without cars goes too, with its contacts. Entries that
  * had no cars before (imported ones) stay.

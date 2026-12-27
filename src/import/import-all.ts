@@ -421,7 +421,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
 
   // 9. Merkliste.
   const wishesRun = await runWishes(db, sheet.wishes.rows);
-  // Cars a client has bought since the entry was made leave the Merkliste (as migration 0015 does live).
+  // Cars a client has bought since the entry was made leave the Merkliste (fulfilWishes).
   const fulfilled = await fulfilWishes(db);
 
   // Report input, read back from the database.

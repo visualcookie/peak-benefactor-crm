@@ -51,7 +51,7 @@ An `A` record for the CRM, e.g. `crm.example.de` → the server's IP.
 6. **Upgrading an instance started before the wizard**: a database that already has users (for example the old
    `ADMIN_EMAIL` account) counts as set up, even without real data, and the wizard does not open. To run the
    wizard on such an instance, stop the app and delete `data/benefactor.db*` (the database with its `-wal` and
-   `-shm` files). If a live database exists, test migration 0030 on a backup of it first (copy `/app/data` as
+   `-shm` files). If a live database exists, test new migrations on a backup of it first (copy `/app/data` as
    described under Backups and start the new image against the copy).
 
 ## Backups

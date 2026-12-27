@@ -23,12 +23,12 @@ export function carGroup(c: { category: Category; van: boolean }): CarGroup {
 }
 
 /**
- * The Benefactor vans (Jogger, Imperial, Läufer): the default van flag of a newly imported car, the same rule
- * as migration 0018. Maker case-insensitive; "Laufer" covers a name written without the umlaut.
+ * The Benefactor vans (Jogger, Imperial, Läufer): the default van flag of a newly imported car, the rule
+ * that once flagged the existing cars. Maker case-insensitive; "Laufer" covers a name written without the umlaut.
  */
 export const benefactorVan = (maker: string, name: string) =>
   maker.trim().toLowerCase() === 'benefactor' && /^(jogger|imperial|läufer|laufer)/i.test(name.trim());
-/** The Benefactor Läufer can be ordered "mit Panel": the default panelOption of a new car, as migration 0022. */
+/** The Benefactor Läufer can be ordered "mit Panel": the default panelOption of a new car (as once set on the existing cars). */
 export const benefactorPanel = (maker: string, name: string) =>
   maker.trim().toLowerCase() === 'benefactor' && /^(läufer|laufer)/i.test(name.trim());
 

@@ -1,6 +1,6 @@
-// The one-time Merkliste cleanup: fulfilWishes (dist/wishes/fulfil.js) and migration 0015, on the same data.
+// The Merkliste cleanup: fulfilWishes (dist/wishes/fulfil.js) removes cars a client has bought since the entry.
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -16,18 +16,6 @@ after(() => {
     rmSync(dir, { recursive: true, force: true });
   } catch {}
 });
-
-/** The migrations before 0015 (0015 and later left out), in their own folder. */
-const before = join(dir, 'drizzle-before');
-cpSync(resolve('drizzle'), before, { recursive: true });
-const journalPath = join(before, 'meta', '_journal.json');
-const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
-const later = journal.entries
-  .filter((e: { tag: string }) => e.tag >= '0015_fulfil_wishes')
-  .map((e: { tag: string }) => e.tag);
-journal.entries = journal.entries.filter((e: { tag: string }) => e.tag < '0015_fulfil_wishes');
-writeFileSync(journalPath, JSON.stringify(journal));
-for (const tag of later) rmSync(join(before, `${tag}.sql`));
 
 /**
  * Wishes made 2026-12-01:
@@ -113,11 +101,4 @@ test('fulfilWishes removes bought cars and entries left empty, and lists them', 
   );
   assert.deepEqual(await state(db), expected);
   assert.deepEqual(await fulfilWishes(db), [], 'a second run changes nothing');
-});
-
-test('migration 0015 does the same on existing data', async () => {
-  const db = await database('migration.db', before);
-  await fixture(db);
-  await migrate(db, { migrationsFolder: resolve('drizzle') });
-  assert.deepEqual(await state(db), expected);
 });

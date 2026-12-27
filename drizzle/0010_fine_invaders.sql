@@ -1,1 +1,0 @@
-ALTER TABLE `sales` ADD `seller_name` text DEFAULT '' NOT NULL;
