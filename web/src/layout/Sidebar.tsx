@@ -45,9 +45,11 @@ const SALES: Item[] = [
   { to: '/', label: 'Dashboard', icon: DashboardIcon, end: true },
   { to: '/verkaufen/{-$carId}', params: { carId: undefined }, label: 'Verkaufen', icon: SellIcon },
   { to: '/fahrzeuge', label: 'Fahrzeuge', icon: CarIcon },
-  { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
-  { to: '/merkliste', label: 'Merkliste', icon: WishIcon },
   { to: '/boerse', label: 'Börse', icon: ExchangeIcon },
+  { to: '/merkliste', label: 'Merkliste', icon: WishIcon },
+];
+const INTERN: Item[] = [
+  { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
   { to: '/dokumente', label: 'Dokumente', icon: DocumentIcon },
   { to: '/team', label: 'Team', icon: TeamIcon },
 ];
@@ -196,6 +198,7 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
       </div>
       <nav className="flex-1 space-y-7 overflow-y-auto" aria-label="Hauptnavigation">
         <Group title="Verkauf" items={verkauf} onNavigate={onNavigate} />
+        <Group title="Intern" items={INTERN} onNavigate={onNavigate} />
         {management && <Group title="Leitung" items={leitung} onNavigate={onNavigate} />}
       </nav>
       <div className="border-t border-white/10 px-4 py-4">
@@ -241,6 +244,8 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
         {/* Room for the toggle on the border; the links start about where the full list does. */}
         <nav className="flex-1 space-y-4 overflow-y-auto pt-[84px]" aria-label="Hauptnavigation">
           <RailGroup items={verkauf} />
+          <div className="mx-auto h-px w-6 bg-white/10" />
+          <RailGroup items={INTERN} />
           {management && (
             <>
               <div className="mx-auto h-px w-6 bg-white/10" />
