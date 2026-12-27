@@ -24,6 +24,7 @@ import { InstallModule } from './install/install.module.js';
 import { mailOptions } from './mail/mail.config.js';
 import { MailCheck } from './mail/mail-check.js';
 import { MailQuotaModule } from './mail/mail-quota.module.js';
+import { PayoutsModule } from './payouts/payouts.module.js';
 import { SalesController } from './sales.controller.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
@@ -86,6 +87,7 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
     // After AuthenticationModule: its global guard (the approval gate) runs after sign-in, with the user.
     DocumentsModule,
     ExpensesModule,
+    PayoutsModule,
   ],
   controllers: [
     AuthController,

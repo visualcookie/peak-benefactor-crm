@@ -257,6 +257,13 @@ export function berlinDay(now: Date = new Date()): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/** A real calendar day written YYYY-MM-DD (2026-02-30 and 2026-13-01 are not). */
+export function isDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
 /** Monday of the week containing `now`, as YYYY-MM-DD in German local time. */
 export function weekStart(now: Date = new Date()): string {
   const day = new Date(`${berlinDay(now)}T00:00:00Z`);

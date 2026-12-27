@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createClient } from '@libsql/client';
 import { InMemoryMailTransport, MailTransport } from '@nestjs/mail';
+import { berlinDay, weekStart } from '../src/domain/rules.ts';
 import { seedInstalled } from './seed.ts';
 
 const APP_URL = 'http://localhost:5173';
@@ -135,6 +136,16 @@ let plateNo = 0;
 /** Adds a showroom unit with a unique plate; `extra` overrides plate, tuning, margin, usedPurchase. */
 const addUnit = (carId: number, costPrice: number, extra: Record<string, unknown> = {}) =>
   call(admin, 'POST', '/api/showroom', { carId, costPrice, plate: `T ${++plateNo}`, tuning: 'stock', ...extra });
+
+/** A payout request for the current KW that pays out the pool (payPool true) unless `extra` says otherwise. */
+const payoutBody = (pool: number, lines: unknown[], extra: Record<string, unknown> = {}) => ({
+  weekStart: weekStart(),
+  payPool: true,
+  pool,
+  lines,
+  ...extra,
+});
+const provisionLine = (userId: number, amount: number) => ({ userId, kind: 'provision', amount });
 
 const sale = (carId: number, o: Record<string, unknown> = {}) => ({
   carId,
@@ -521,7 +532,7 @@ describe('permissions', () => {
       ['POST', '/api/showroom', { carId: 1, costPrice: 1, plate: 'LS 1', tuning: 'stock', usedPurchase: true }],
       ['PATCH', '/api/sales/1/approval', { approval: 'approved' }],
       ['DELETE', '/api/sales/1'],
-      ['POST', '/api/payouts', { pool: 0, shares: [] }],
+      ['POST', '/api/payouts', payoutBody(0, [])],
     ];
     for (const [method, path, body] of tries) {
       assert.equal((await call(anna, method, path, body)).status, 403, `${method} ${path}`);
@@ -752,8 +763,10 @@ describe('approval and payout', () => {
     // Settle everything from earlier tests so the pool starts empty.
     const open = await provision(admin);
     if (open.pool > 0) {
-      const shares = open.sellers.map((s: any) => ({ userId: s.userId, amount: 0 }));
-      assert.equal((await call(admin, 'POST', '/api/payouts', { pool: open.pool, shares })).status, 204);
+      // A zero line is dropped, so a bonus of 1 $ is what makes the payout valid.
+      const lines = [{ userId: annaId, kind: 'bonus', amount: 1 }];
+      const res = await call(admin, 'POST', '/api/payouts', payoutBody(open.pool, lines));
+      assert.equal(res.status, 201, JSON.stringify(res.body));
     }
     for (const s of (await call(admin, 'GET', '/api/sales')).body.filter((s: any) => s.payoutId === null)) {
       assert.equal((await call(admin, 'DELETE', `/api/sales/${s.id}`)).status, 204);
@@ -833,37 +846,23 @@ describe('approval and payout', () => {
   });
 
   test('a payout is refused when the pool changed or the shares do not fit', async () => {
-    const shares = [
-      { userId: annaId, amount: 3_700 },
-      { userId: benId, amount: 3_700 },
-    ];
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 7_400, shares })).status, 409);
-    const tooMuch = [
-      { userId: annaId, amount: 4_800 },
-      { userId: benId, amount: 4_800 },
-    ];
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares: tooMuch })).status, 400);
-    const stranger = [
-      { userId: annaId, amount: 100 },
-      { userId: 99_999, amount: 100 },
-    ];
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares: stranger })).status, 400);
-    const twice = [
-      { userId: annaId, amount: 100 },
-      { userId: annaId, amount: 100 },
-    ];
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares: twice })).status, 400);
-    const negative = [
-      { userId: annaId, amount: -100 },
-      { userId: benId, amount: 100 },
-    ];
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares: negative })).status, 400);
+    const shares = [provisionLine(annaId, 3_700), provisionLine(benId, 3_700)];
+    assert.equal((await call(admin, 'POST', '/api/payouts', payoutBody(7_400, shares))).status, 409);
+    const refused = async (lines: unknown[]) =>
+      (await call(admin, 'POST', '/api/payouts', payoutBody(9_400, lines))).status;
+    assert.equal(await refused([provisionLine(annaId, 4_800), provisionLine(benId, 4_800)]), 400);
+    assert.equal(await refused([provisionLine(annaId, 100), provisionLine(99_999, 100)]), 400);
+    assert.equal(await refused([provisionLine(annaId, 100), provisionLine(annaId, 100)]), 400);
+    assert.equal(await refused([provisionLine(annaId, -100), provisionLine(benId, 100)]), 400);
   });
 
-  test('a payout without shares is refused', async () => {
-    const res = await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares: [] });
-    assert.equal(res.status, 400);
-    assert.deepEqual(res.body.message, ['Bitte mindestens einen Anteil angeben.']);
+  test('a payout without lines, or with only zero lines, is refused', async () => {
+    const none = await call(admin, 'POST', '/api/payouts', payoutBody(9_400, []));
+    assert.equal(none.status, 400);
+    assert.deepEqual(none.body.message, ['Bitte mindestens eine Zeile angeben.']);
+    const zero = await call(admin, 'POST', '/api/payouts', payoutBody(9_400, [provisionLine(annaId, 0)]));
+    assert.equal(zero.status, 400);
+    assert.equal(zero.body.message, 'Bitte mindestens eine Zeile mit einem Betrag angeben.');
     assert.equal((await provision(admin)).pool, 9_400, 'nothing settled');
   });
 
@@ -873,12 +872,9 @@ describe('approval and payout', () => {
       "create trigger no_payout_log before insert on activities when new.kind = 'payout' begin select raise(abort, 'no log'); end",
     );
     try {
-      const shares = [
-        { userId: annaId, amount: 5_000 },
-        { userId: benId, amount: 4_400 },
-      ];
+      const shares = [provisionLine(annaId, 5_000), provisionLine(benId, 4_400)];
       const history = (await provision(admin)).history.length;
-      assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares })).status, 500);
+      assert.equal((await call(admin, 'POST', '/api/payouts', payoutBody(9_400, shares))).status, 500);
       const p = await provision(admin);
       assert.equal(p.pool, 9_400, 'no sale settled');
       assert.equal(p.history.length, history, 'no payout stored');
@@ -889,26 +885,28 @@ describe('approval and payout', () => {
   });
 
   test('a payout stores a snapshot and settles the counting sales', async () => {
-    const shares = [
-      { userId: annaId, amount: 5_000 },
-      { userId: benId, amount: 4_400 },
-    ];
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 9_400, shares })).status, 204);
+    const shares = [provisionLine(annaId, 5_000), provisionLine(benId, 4_400)];
+    const paid = await call(admin, 'POST', '/api/payouts', payoutBody(9_400, shares));
+    assert.equal(paid.status, 201, JSON.stringify(paid.body));
+    assert.equal(typeof paid.body.id, 'number');
+    assert.equal(paid.body.warning, undefined);
     const db = createClient({ url: process.env.DATABASE_URL! });
     const { rows } = await db.execute(
       "select text, link from activities where kind = 'payout' order by id desc limit 1",
     );
     db.close();
-    assert.equal(String(rows[0].text), 'Auszahlung 9.400 $ an 2 Verkäufer');
+    const { isoWeek } = await import('../dist/domain/report.js');
+    assert.equal(String(rows[0].text), `Auszahlung ${isoWeek(weekStart()).label}: 9.400 $ an 2 Mitglieder`);
     assert.equal(String(rows[0].link), '/buchhaltung');
 
     const p = await provision(admin);
     assert.equal(p.pool, 0);
     const last = p.history[0];
     assert.equal(last.pool, 9_400);
-    assert.deepEqual(last.shares.map((s: any) => [s.name, s.amount]).sort(), [
-      ['Anna', 5_000],
-      ['Ben', 4_400],
+    assert.equal(last.weekStart, weekStart());
+    assert.deepEqual(last.lines.map((l: any) => [l.name, l.kind, l.weekStart, l.amount]).sort(), [
+      ['Anna', 'provision', weekStart(), 5_000],
+      ['Ben', 'provision', weekStart(), 4_400],
     ]);
 
     const sales = (await call(admin, 'GET', '/api/sales')).body.filter((s: any) => s.carId === carId);
@@ -928,6 +926,321 @@ describe('approval and payout', () => {
     assert.equal((await provision(ben)).pool, 0);
     assert.equal((await call(ben, 'PATCH', `/api/sales/${next.body.id}/status`, { status: 'delivered' })).status, 204);
     assert.equal((await provision(ben)).pool, 2_500);
+  });
+});
+
+describe('weekly payout, ranks and rates', () => {
+  const thisWeek = weekStart();
+  const addDays = (day: string, n: number) =>
+    new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const lastWeek = addDays(thisWeek, -7);
+  const RATES = {
+    ceo: 20_000,
+    leitung: 10_000,
+    stellv_leitung: 8_500,
+    it: 7_000,
+    angestellt: 5_000,
+    praktikant: 2_500,
+  };
+  const get = (cookie: string, query = '') => call(cookie, 'GET', `/api/provision${query}`);
+  const members = async (query = '') => (await get(admin, query)).body.members as any[];
+  const memberOf = async (id: number, query = '') => (await members(query)).find((m) => m.userId === id);
+  const idOf = async (email: string) =>
+    (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.email === email).id;
+  const base = (userId: number, week: string, amount: number) => ({ userId, kind: 'base', weekStart: week, amount });
+  const bonus = (userId: number, amount: number, note = '') => ({ userId, kind: 'bonus', amount, note });
+  const post = (body: unknown) => call(admin, 'POST', '/api/payouts', body);
+  const query = async <T = any>(sql: string, ...args: (string | number)[]) => {
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    try {
+      return (await db.execute({ sql, args })).rows as unknown as T[];
+    } finally {
+      db.close();
+    }
+  };
+  let wandaId = 0;
+  let williId = 0;
+  let poolCarId = 0;
+
+  before(async () => {
+    // Settle what earlier tests left open, so the pool starts at 0.
+    const open = (await get(admin)).body;
+    if (open.pool > 0) assert.equal((await post(payoutBody(open.pool, [bonus(annaId, 1)]))).status, 201);
+    assert.equal((await get(admin)).body.pool, 0);
+    await invite('wanda@example.test', 'Wanda');
+    await invite('willi@example.test', 'Willi');
+    wandaId = await idOf('wanda@example.test');
+    williId = await idOf('willi@example.test');
+    for (const id of [wandaId, williId]) {
+      assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { employedFrom: lastWeek })).status, 204);
+    }
+    poolCarId = await addCar({ name: 'Weekly Pool Car', category: 'core', costPrice: 10_000, margin: 1000 });
+    await call(admin, 'PUT', `/api/weekly/${poolCarId}`, { quota: 10 });
+  });
+
+  test('members: everyone employed, with the base from the rank, also without a sale', async () => {
+    assert.equal((await call(admin, 'PATCH', `/api/users/${williId}`, { rank: 'it' })).status, 204);
+    const res = await get(admin);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.rates, RATES);
+    const wanda = res.body.members.find((m: any) => m.userId === wandaId);
+    assert.deepEqual(wanda, {
+      userId: wandaId,
+      name: 'Wanda',
+      iban: '',
+      rank: 'angestellt',
+      deleted: false,
+      dueWeeks: [lastWeek, thisWeek],
+      base: 10_000,
+      provision: 0,
+    });
+    assert.equal((await memberOf(williId)).base, 14_000, 'IT: 7 000 for each of 2 KW');
+    const leitung = res.body.members.find((m: any) => m.name === 'Leitung');
+    assert.equal(leitung.rank, 'leitung');
+    assert.equal(leitung.base, 10_000 * leitung.dueWeeks.length);
+    assert.equal(leitung.dueWeeks.at(-1), thisWeek);
+    // Up to an earlier KW only.
+    assert.deepEqual((await memberOf(wandaId, `?week=${lastWeek}`)).dueWeeks, [lastWeek]);
+  });
+
+  test('the week of GET /api/provision must be a Monday from KW 46/2026 to the current KW', async () => {
+    for (const week of ['2026-11-10', '2026-11-02', addDays(thisWeek, 7), 'garbage', '2026-02-30']) {
+      assert.equal((await get(admin, `?week=${week}`)).status, 400, week);
+    }
+    assert.equal((await get(admin, '?week=2026-11-09')).status, 200);
+  });
+
+  test('salesmen get the pool and their share only, whatever the week', async () => {
+    assert.deepEqual(Object.keys((await get(anna)).body).sort(), ['eligible', 'myShare', 'pool']);
+  });
+
+  test('a payout is refused for bad weeks, users, kinds and amounts', async () => {
+    const history = (await get(admin)).body.history.length;
+    const line = base(wandaId, lastWeek, 100);
+    const bad = async (label: string, body: unknown) => assert.equal((await post(body)).status, 400, label);
+    for (const week of ['2026-12-23', '2026-11-02', addDays(thisWeek, 7), 'garbage']) {
+      await bad(`payout week ${week}`, payoutBody(0, [line], { weekStart: week }));
+    }
+    for (const week of ['2026-12-23', '2026-11-02', addDays(thisWeek, 7)]) {
+      await bad(`base week ${week}`, payoutBody(0, [{ ...line, weekStart: week }]));
+    }
+    await bad('base without a week', payoutBody(0, [{ userId: wandaId, kind: 'base', amount: 100 }]));
+    await bad('unknown kind', payoutBody(0, [{ ...line, kind: 'gift' }]));
+    await bad('unknown user', payoutBody(0, [base(99_999, lastWeek, 100)]));
+    await bad('negative', payoutBody(0, [{ ...line, amount: -1 }]));
+    await bad('fraction', payoutBody(0, [{ ...line, amount: 10.5 }]));
+    await bad('too high', payoutBody(0, [{ ...line, amount: 1e9 }]));
+    await bad('same base twice', payoutBody(0, [line, line]));
+    await bad('payPool missing', { weekStart: thisWeek, pool: 0, lines: [line] });
+    // The stand-in account for former sellers is no member.
+    const standIn = 'ehemalige-test@benefactor.invalid';
+    await query(
+      "insert into users (email, name, role, active, rank) values (?, 'Ehemalige', 'sales', 0, 'angestellt')",
+      standIn,
+    );
+    try {
+      const [{ id }] = await query<{ id: number }>('select id from users where email = ?', standIn);
+      await bad('stand-in', payoutBody(0, [base(id, lastWeek, 100)]));
+      assert.equal(
+        (await members()).some((m) => m.userId === id),
+        false,
+      );
+      assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { rank: 'it' })).status, 400);
+    } finally {
+      await query('delete from users where email = ?', standIn);
+    }
+    assert.equal((await get(admin)).body.history.length, history, 'nothing stored');
+  });
+
+  test('a payout without a pool sale stores the base per KW and the KW is no longer due', async () => {
+    const res = await post(payoutBody(0, [base(wandaId, lastWeek, 5_000)], { weekStart: lastWeek }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(typeof res.body.id, 'number');
+    assert.equal(res.body.warning, undefined);
+    // Base for last KW and none since: only this KW is left.
+    assert.deepEqual((await memberOf(wandaId)).dueWeeks, [thisWeek]);
+    const [first] = (await get(admin)).body.history;
+    assert.deepEqual(
+      [first.id, first.weekStart, first.pool, first.lines],
+      [
+        res.body.id,
+        lastWeek,
+        0,
+        [{ userId: wandaId, name: 'Wanda', kind: 'base', weekStart: lastWeek, amount: 5_000, note: '' }],
+      ],
+    );
+    const [log] = await query("select text, link from activities where kind = 'payout' order by id desc limit 1");
+    const { isoWeek } = await import('../dist/domain/report.js');
+    assert.equal(String(log.text), `Auszahlung ${isoWeek(lastWeek).label}: 5.000 $ an 1 Mitglied`);
+    assert.equal(String(log.link), '/buchhaltung');
+  });
+
+  test('a second payout for a KW that has one is allowed, with a warning', async () => {
+    const res = await post(payoutBody(0, [bonus(williId, 200, 'Nachtrag')], { weekStart: lastWeek, payPool: false }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.warning, 'week_has_payout');
+  });
+
+  test('a payout with base lines for two KW stores both', async () => {
+    const res = await post(payoutBody(0, [base(williId, lastWeek, 7_000), base(williId, thisWeek, 7_000)]));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(await memberOf(williId), undefined, 'nothing due, no share');
+    const [first] = (await get(admin)).body.history;
+    assert.deepEqual(
+      first.lines.map((l: any) => [l.kind, l.weekStart, l.amount]),
+      [
+        ['base', lastWeek, 7_000],
+        ['base', thisWeek, 7_000],
+      ],
+    );
+    assert.equal(first.weekStart, thisWeek);
+  });
+
+  test('a deleted member who left mid-way is still paid for the weeks of their employment', async () => {
+    await invite('leaver@example.test', 'Leaver');
+    const id = await idOf('leaver@example.test');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { employedFrom: lastWeek })).status, 204);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${id}`, { active: false })).status, 204);
+    assert.equal((await call(admin, 'DELETE', `/api/users/${id}`)).status, 204);
+    const [row] = await query('select employed_until from users where id = ?', id);
+    assert.equal(String(row.employed_until), berlinDay(), 'deleting ends the employment today');
+    const leaver = await memberOf(id);
+    assert.equal(leaver.deleted, true);
+    assert.deepEqual(leaver.dueWeeks, [lastWeek, thisWeek]);
+    // An end date that was set stays.
+    await invite('early@example.test', 'Early');
+    const early = await idOf('early@example.test');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${early}`, { employedUntil: '2026-12-01' })).status, 204);
+    await call(admin, 'PATCH', `/api/users/${early}`, { active: false });
+    assert.equal((await call(admin, 'DELETE', `/api/users/${early}`)).status, 204);
+    const [kept] = await query('select employed_until from users where id = ?', early);
+    assert.equal(String(kept.employed_until), '2026-12-01');
+  });
+
+  test('a payout pays the base of every member, a pool of 0 included', async () => {
+    const due = await members();
+    assert.ok(due.length >= 4);
+    const lines = due.flatMap((m) => m.dueWeeks.map((w: string) => base(m.userId, w, m.base / m.dueWeeks.length)));
+    const res = await post(payoutBody(0, lines));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.deepEqual(
+      (await members()).filter((m) => m.dueWeeks.length),
+      [],
+    );
+  });
+
+  test('payPool off: a late bonus for a past KW leaves the open pool and its sales untouched', async () => {
+    const sold = await call(anna, 'POST', '/api/sales', sale(poolCarId, { salePrice: 20_000, status: 'delivered' }));
+    assert.equal(sold.status, 201, JSON.stringify(sold.body));
+    const before = (await get(admin)).body;
+    assert.equal(before.pool, 2_500);
+    const lines = [bonus(annaId, 500, 'Weihnachten'), bonus(benId, 300)];
+    // Any pool figure is ignored: nothing is settled. A Provision line is refused.
+    const withShare = payoutBody(0, [provisionLine(annaId, 100)], { weekStart: lastWeek, payPool: false });
+    assert.equal((await post(withShare)).status, 400);
+    const res = await post(payoutBody(123, lines, { weekStart: lastWeek, payPool: false }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const after = (await get(admin)).body;
+    assert.equal(after.pool, 2_500);
+    assert.deepEqual(
+      after.sellers.map((s: any) => s.userId),
+      [annaId],
+    );
+    assert.equal(after.history[0].pool, 0);
+    const mine = (await call(admin, 'GET', '/api/sales')).body.find((s: any) => s.id === sold.body.id);
+    assert.equal(mine.payoutId, null);
+  });
+
+  test('a Provision line only for sellers in the pool, none above the pool, and the pool must match', async () => {
+    assert.equal((await post(payoutBody(2_500, [provisionLine(benId, 100)]))).status, 400, 'Ben has no pool sale');
+    assert.equal((await post(payoutBody(2_500, [provisionLine(annaId, 2_600)]))).status, 400);
+    assert.equal((await post(payoutBody(2_400, [provisionLine(annaId, 100)]))).status, 409);
+    const member = await memberOf(annaId);
+    assert.equal(member.provision, 2_500);
+    assert.equal((await memberOf(benId))?.provision ?? 0, 0);
+  });
+
+  test("a salesman sees their own payout lines on the profile, not other members'", async () => {
+    const bonuses = async (cookie: string) =>
+      (await call(cookie, 'GET', '/api/profile')).body.payouts.filter((p: any) => p.kind === 'bonus' && p.amount > 1);
+    // Newest payout first; Anna also has base lines from the payout of everyone.
+    assert.deepEqual(await bonuses(anna), [{ weekStart: lastWeek, kind: 'bonus', amount: 500, note: 'Weihnachten' }]);
+    assert.deepEqual(await bonuses(ben), [{ weekStart: lastWeek, kind: 'bonus', amount: 300, note: '' }]);
+    assert.equal((await call(anna, 'GET', `/api/users/${benId}/profile`)).status, 403);
+    const own = (await call(anna, 'GET', '/api/profile')).body.payouts;
+    assert.equal(own[0].kind, 'bonus', 'the newest payout comes first');
+    assert.deepEqual((await call(admin, 'GET', `/api/users/${annaId}/profile`)).body.payouts, own);
+    assert.deepEqual((await call(anna, 'GET', `/api/users/${annaId}/profile`)).body.payouts, own);
+  });
+
+  test('settling the pool pays the Provision lines and settles the sales', async () => {
+    const res = await post(payoutBody(2_500, [provisionLine(annaId, 2_500), bonus(benId, 1)]));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal((await get(admin)).body.pool, 0);
+  });
+
+  test('a member cannot change their own rank; management changes others, with a log line', async () => {
+    const me = (await call(admin, 'GET', '/api/auth/me')).body.id;
+    const own = await call(admin, 'PATCH', `/api/users/${me}`, { rank: 'ceo' });
+    assert.equal(own.status, 400);
+    assert.equal(own.body.message, 'Du kannst deinen eigenen Rang nicht ändern.');
+    assert.equal(
+      (await call(admin, 'PATCH', `/api/users/${me}`, { rank: 'leitung' })).status,
+      204,
+      'unchanged is fine',
+    );
+    assert.equal((await call(anna, 'PATCH', `/api/users/${benId}`, { rank: 'ceo' })).status, 403);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${benId}`, { rank: 'boss' })).status, 400);
+    assert.equal((await call(admin, 'PATCH', `/api/users/${benId}`, { rank: 'praktikant' })).status, 204);
+    const ben = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === benId);
+    assert.equal(ben.rank, 'praktikant');
+    // The log line belongs to the member who made the change.
+    const [last] = (await call(admin, 'GET', `/api/users/${me}/activities`)).body;
+    assert.equal(last.text, 'Ben: Rang Praktikant');
+    assert.equal((await call(admin, 'PATCH', `/api/users/${benId}`, { rank: 'angestellt' })).status, 204);
+  });
+
+  test('employment dates are real days, in order, and can be cleared', async () => {
+    const patch = (body: unknown) => call(admin, 'PATCH', `/api/users/${benId}`, body);
+    assert.equal((await patch({ employedFrom: '2026-13-01' })).status, 400);
+    assert.equal((await patch({ employedFrom: '2026-02-30' })).status, 400);
+    assert.equal((await patch({ employedFrom: '1.12.2026' })).status, 400);
+    assert.equal((await patch({ employedFrom: '2026-12-10', employedUntil: '2026-12-01' })).status, 400);
+    assert.equal((await patch({ employedFrom: '2026-12-10', employedUntil: '2026-12-20' })).status, 204);
+    assert.equal((await patch({ employedUntil: '2026-12-01' })).status, 400, 'before the stored start');
+    const row = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === benId);
+    assert.deepEqual([row.employedFrom, row.employedUntil], ['2026-12-10', '2026-12-20']);
+    assert.equal((await patch({ employedFrom: null, employedUntil: null })).status, 204);
+    const cleared = (await call(admin, 'GET', '/api/users')).body.find((u: any) => u.id === benId);
+    assert.deepEqual([cleared.employedFrom, cleared.employedUntil], [null, null]);
+  });
+
+  test('the weekly rates are a setting: all ranks come back, only management changes them', async () => {
+    const markup = (await call(admin, 'GET', '/api/settings')).body.catalogMarkup;
+    assert.deepEqual((await call(admin, 'GET', '/api/settings')).body.salaryRates, RATES);
+    assert.equal((await call(anna, 'PUT', '/api/settings', { salaryRates: { it: 1 } })).status, 403);
+    for (const salaryRates of [{ it: -1 }, { it: 1_000_001 }, { it: 1.5 }, { boss: 5 }, { it: '5' }, 'x']) {
+      assert.equal(
+        (await call(admin, 'PUT', '/api/settings', { salaryRates })).status,
+        400,
+        JSON.stringify(salaryRates),
+      );
+    }
+    assert.equal((await call(admin, 'PUT', '/api/settings', { salaryRates: { angestellt: 5_200 } })).status, 204);
+    const settings = (await call(admin, 'GET', '/api/settings')).body;
+    assert.deepEqual(settings.salaryRates, { ...RATES, angestellt: 5_200 });
+    assert.equal(settings.catalogMarkup, markup, 'the markup stays when only rates are sent');
+    // A new member's base follows the changed rate; the old payouts do not.
+    await invite('rate@example.test', 'Rate');
+    assert.equal(
+      (await memberOf(await idOf('rate@example.test'))).base,
+      5_200 * (await members()).find((m) => m.name === 'Rate').dueWeeks.length,
+    );
+    assert.equal(
+      (await call(admin, 'PUT', '/api/settings', { catalogMarkup: markup, salaryRates: RATES })).status,
+      204,
+    );
+    assert.deepEqual((await call(admin, 'GET', '/api/settings')).body.salaryRates, RATES);
   });
 });
 
@@ -1014,7 +1327,9 @@ describe('car prices and settings', () => {
   });
 
   test('the catalogue markup is a setting', async () => {
-    assert.deepEqual((await call(admin, 'GET', '/api/settings')).body, { catalogMarkup: 625 });
+    const { catalogMarkup, salaryRates } = (await call(admin, 'GET', '/api/settings')).body;
+    assert.equal(catalogMarkup, 625);
+    assert.equal(salaryRates.angestellt, 5_000);
     assert.equal((await call(anna, 'GET', '/api/settings')).status, 403);
     assert.equal((await call(anna, 'PUT', '/api/settings', { catalogMarkup: 0 })).status, 403);
     assert.equal((await call(admin, 'PUT', '/api/settings', { catalogMarkup: -1 })).status, 400);
@@ -4543,9 +4858,9 @@ describe('rule guards before release', () => {
     assert.equal(sold.status, 400);
     assert.deepEqual(sold.body.message, [TOO_MUCH]);
     assert.equal((await call(admin, 'PATCH', '/api/sales/1/price', { salePrice: 100_000_001 })).status, 400);
-    const payout = await call(admin, 'POST', '/api/payouts', { pool: 0, shares: [{ userId: annaId, amount: 1e9 }] });
+    const payout = await call(admin, 'POST', '/api/payouts', payoutBody(0, [provisionLine(annaId, 1e9)]));
     assert.equal(payout.status, 400);
-    assert.equal((await call(admin, 'POST', '/api/payouts', { pool: 1e9, shares: [] })).status, 400);
+    assert.equal((await call(admin, 'POST', '/api/payouts', payoutBody(1e9, []))).status, 400);
     const wish = await call(anna, 'POST', '/api/merkliste', {
       customerName: 'Budget Kunde',
       cars: [{ carId: id, budget: 100_000_001 }],

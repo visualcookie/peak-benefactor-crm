@@ -7,13 +7,11 @@ import type { SessionUser } from './auth/session-user.js';
 import { CatalogService, listed } from './catalog.service.js';
 import { CustomersService } from './customers/customers.service.js';
 import { Database } from './db/database.js';
-import { cars, payoutLines, payouts, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
+import { cars, sales, showroomUnits, users, weeklyCars } from './db/schema.js';
 import {
   businessOnly,
   listPrice as carListPrice,
   checkSale,
-  computePool,
-  countsForPool,
   exceptionReasonOf,
   holdsCar,
   moneyText,
@@ -32,6 +30,7 @@ import {
   waitingStatus,
   weekStart,
 } from './domain/rules.js';
+import { exclusive } from './exclusive.js';
 import { WishesService } from './wishes/wishes.service.js';
 
 export interface NewSale {
@@ -55,8 +54,6 @@ export interface NewSale {
 
 @Injectable()
 export class SalesService {
-  private queue: Promise<unknown> = Promise.resolve();
-
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly catalog: CatalogService,
@@ -72,15 +69,8 @@ export class SalesService {
     return car?.name ?? '?';
   }
 
-  /** Runs money-relevant writes one after another (the app is a single instance). */
-  private exclusive<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(work, work);
-    this.queue = next.catch(() => undefined);
-    return next;
-  }
-
   create(user: SessionUser, input: NewSale) {
-    return this.exclusive(async () => {
+    return exclusive(async () => {
       const week = weekStart();
       const car = (await this.catalog.entries(week)).find((c) => c.id === input.carId);
       if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
@@ -239,7 +229,7 @@ export class SalesService {
    * Reaching the dealership from the port records who picked the car up; going back before it clears that.
    */
   setStatus(user: SessionUser, id: number, status: SaleStatus, plateInput?: string) {
-    return this.exclusive(async () => {
+    return exclusive(async () => {
       // Anyone may move any sale on: whoever is on duty delivers the car.
       const [sale] = await this.db.select().from(sales).where(eq(sales.id, id));
       if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
@@ -283,7 +273,7 @@ export class SalesService {
   }
 
   decide(user: SessionUser, id: number, approval: 'approved' | 'rejected') {
-    return this.exclusive(async () => {
+    return exclusive(async () => {
       const [sale] = await this.db
         .select()
         .from(sales)
@@ -310,7 +300,7 @@ export class SalesService {
 
   /** Management: a reservation that still runs gets 48 h more. */
   extend(user: SessionUser, id: number) {
-    return this.exclusive(async () => {
+    return exclusive(async () => {
       const [sale] = await this.db.select().from(sales).where(eq(sales.id, id));
       if (!sale) throw new NotFoundException('Verkauf nicht gefunden.');
       // A rejection ends the reservation (the car is free); only asking again can take it back.
@@ -343,7 +333,7 @@ export class SalesService {
    * the reservation starts anew.
    */
   reprice(user: SessionUser, id: number, salePrice: number) {
-    return this.exclusive(async () => {
+    return exclusive(async () => {
       const own = user.role === 'management' ? undefined : eq(sales.sellerId, user.id);
       const [sale] = await this.db
         .select()
@@ -425,7 +415,7 @@ export class SalesService {
   }
 
   remove(user: SessionUser, id: number) {
-    return this.exclusive(() =>
+    return exclusive(() =>
       this.db.transaction(async (tx) => {
         const [row] = await tx
           .delete(sales)
@@ -444,7 +434,7 @@ export class SalesService {
    * sales were rejected or ran out stays in the table with them.
    */
   removeCar(user: SessionUser, id: number) {
-    return this.exclusive(async () => {
+    return exclusive(async () => {
       const [car] = await this.db
         .select({ id: cars.id, name: cars.name })
         .from(cars)
@@ -476,93 +466,6 @@ export class SalesService {
         this.db.update(cars).set({ removedAt: new Date().toISOString() }).where(eq(cars.id, id)),
         this.db.delete(weeklyCars).where(and(eq(weeklyCars.weekStart, weekStart()), eq(weeklyCars.carId, id))),
         this.activity.entry(this.db, user.id, 'car.delete', `Fahrzeug ${car.name} gelöscht`),
-      ]);
-    });
-  }
-
-  private openSales() {
-    return this.db.select().from(sales).where(isNull(sales.payoutId));
-  }
-
-  async provision(user: SessionUser) {
-    const open = await this.openSales();
-    const { pool, sellerIds, equalShare } = computePool(open);
-    if (user.role !== 'management') {
-      return { pool, eligible: sellerIds.length, myShare: sellerIds.includes(user.id) ? equalShare : 0 };
-    }
-    const people = await this.db.select().from(users);
-    const sellers = sellerIds.map((id) => {
-      const mine = open.filter((s) => s.sellerId === id && countsForPool(s));
-      return {
-        userId: id,
-        name: people.find((p) => p.id === id)?.name ?? '?',
-        iban: people.find((p) => p.id === id)?.iban ?? '',
-        deleted: Boolean(people.find((p) => p.id === id)?.deletedAt),
-        count: mine.length,
-        revenue: mine.reduce((sum, s) => sum + s.salePrice, 0),
-        profit: mine.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0),
-        share: equalShare,
-      };
-    });
-    const history = await this.db.select().from(payouts).orderBy(desc(payouts.id));
-    const shares = await this.db.select().from(payoutLines).where(eq(payoutLines.kind, 'provision'));
-    return {
-      pool,
-      eligible: sellerIds.length,
-      sellers,
-      history: history.map((p) => ({
-        ...p,
-        shares: shares
-          .filter((s) => s.payoutId === p.id)
-          .map((s) => ({ name: people.find((u) => u.id === s.userId)?.name ?? '?', amount: s.amount })),
-      })),
-    };
-  }
-
-  payout(user: SessionUser, expectedPool: number, shares: { userId: number; amount: number }[]) {
-    return this.exclusive(async () => {
-      const open = await this.openSales();
-      const { pool, sellerIds } = computePool(open);
-      if (pool !== expectedPool) throw new ConflictException('Der Topf hat sich geändert. Bitte neu laden.');
-      const ids = new Set(shares.map((s) => s.userId));
-      if (!sellerIds.length || ids.size !== shares.length || shares.some((s) => !sellerIds.includes(s.userId))) {
-        throw new BadRequestException('Anteile passen nicht zu den Verkäufern.');
-      }
-      if (shares.reduce((sum, s) => sum + s.amount, 0) > pool) {
-        throw new BadRequestException('Summe der Anteile ist größer als der Topf.');
-      }
-
-      const now = new Date();
-      const week = weekStart(now);
-      const names = await this.db.select({ id: users.id, name: users.name }).from(users);
-      const nameOf = (id: number) => names.find((u) => u.id === id)?.name ?? '?';
-      const [last] = await this.db.select({ id: payouts.id }).from(payouts).orderBy(desc(payouts.id)).limit(1);
-      const payoutId = (last?.id ?? 0) + 1;
-      const saleIds = open.filter(countsForPool).map((s) => s.id);
-      const total = shares.reduce((sum, s) => sum + s.amount, 0);
-      // batch() is atomic in libSQL.
-      await this.db.batch([
-        this.db
-          .insert(payouts)
-          .values({ id: payoutId, createdAt: now.toISOString(), createdBy: user.id, pool, weekStart: week }),
-        this.db.insert(payoutLines).values(
-          shares.map((s) => ({
-            payoutId,
-            userId: s.userId,
-            name: nameOf(s.userId),
-            kind: 'provision' as const,
-            weekStart: week,
-            amount: s.amount,
-          })),
-        ),
-        this.db.update(sales).set({ payoutId }).where(inArray(sales.id, saleIds)),
-        this.activity.entry(
-          this.db,
-          user.id,
-          'payout',
-          `Auszahlung ${moneyText(total)} an ${shares.length} Verkäufer`,
-          '/buchhaltung',
-        ),
       ]);
     });
   }
