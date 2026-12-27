@@ -10,18 +10,10 @@ import {
   unitOnly,
   weekPrice,
 } from '../../../src/domain/rules.ts';
-import {
-  ApiError,
-  api,
-  type CatalogCar,
-  type Category,
-  refresh,
-  type Settings,
-  uploadImage,
-  useApi,
-} from '../lib/api.ts';
+import { ApiError, api, type CatalogCar, type Category, type Settings, uploadImage, useApi } from '../lib/api.ts';
 import { costLabel } from '../lib/carGroups.ts';
 import { CATEGORY, money, percent } from '../lib/format.ts';
+import { refresh } from '../lib/query.ts';
 import { Button } from '../ui/Button.tsx';
 import { Badge, CarImage, Checkbox, ErrorState, Loading, PageHeader, Switch } from '../ui/display.tsx';
 import { NumberField, Select, TextArea, TextField } from '../ui/fields.tsx';

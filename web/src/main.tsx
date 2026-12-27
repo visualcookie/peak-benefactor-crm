@@ -1,10 +1,12 @@
 import '@fontsource-variable/cormorant-garamond';
 import '@fontsource-variable/manrope';
 import './styles.css';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentType, lazy, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { AppLayout, RequireManagement } from './layout/AppLayout.tsx';
+import { queryClient } from './lib/query.ts';
 import { SessionProvider } from './lib/session.tsx';
 import { Login } from './pages/Login.tsx';
 import { NotFound } from './pages/NotFound.tsx';
@@ -81,12 +83,14 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ToastProvider>
-      <ConfirmProvider>
-        <SessionProvider>
-          <RouterProvider router={router} />
-        </SessionProvider>
-      </ConfirmProvider>
-    </ToastProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <ConfirmProvider>
+          <SessionProvider>
+            <RouterProvider router={router} />
+          </SessionProvider>
+        </ConfirmProvider>
+      </ToastProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );

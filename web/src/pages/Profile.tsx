@@ -9,12 +9,12 @@ import {
   type ProfileApproval,
   type Profile as ProfileData,
   type Role,
-  refresh,
   useApi,
 } from '../lib/api.ts';
 import { approvalDate } from '../lib/documents.ts';
 import { money, ROLE } from '../lib/format.ts';
 import { AREA_LABEL, activityTime } from '../lib/profile.ts';
+import { refresh } from '../lib/query.ts';
 import { isManagement, useSession, useSessionState } from '../lib/session.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
