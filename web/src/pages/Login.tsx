@@ -43,9 +43,10 @@ export function Login() {
     setBusy(true);
     try {
       await api('auth/magic-link/consume', 'POST', { token });
-      clearToken();
+      // The token leaves the address; once the new user is loaded the page goes on (the effect above).
+      void navigate({ to: '/anmelden', search: { redirect }, replace: true });
       await signedIn();
-      await navigate({ href: from, replace: true });
+      setToken(null);
     } catch (e) {
       setError((e as Error).message);
       clearToken();

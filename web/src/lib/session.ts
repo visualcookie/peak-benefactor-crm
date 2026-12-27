@@ -14,6 +14,7 @@ export const meQuery = queryOptions({
       if (e instanceof ApiError && e.status === 401) return null;
       throw e;
     }),
+  networkMode: 'always',
   retry: (count, e) => count < 30 && isTransientError(e),
   retryDelay: 2000,
   staleTime: 60_000,
@@ -43,7 +44,7 @@ export async function logout(): Promise<void> {
 /** After a sign-in (or a changed name): the previous user's data must never show for the next one. */
 export async function signedIn(): Promise<void> {
   queryClient.removeQueries({ queryKey: ['api'] });
-  await queryClient.fetchQuery({ ...meQuery, staleTime: 0 });
+  await queryClient.fetchQuery({ ...meQuery, staleTime: 0, retry: false });
 }
 
 /** Call once at startup: a 401 anywhere ends the session. */

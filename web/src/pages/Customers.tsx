@@ -90,7 +90,12 @@ export function Customers() {
   const sortBy = (key: Key) =>
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'name' && key !== 'phone' }));
   const toggle = (id: number) =>
-    navigate({ to: '.', search: (s) => ({ ...s, kunde: openId === id ? undefined : id }), replace: true });
+    navigate({
+      to: '.',
+      search: (s) => ({ ...s, kunde: openId === id ? undefined : id }),
+      replace: true,
+      resetScroll: false,
+    });
 
   return (
     <>

@@ -18,6 +18,7 @@ export function stringifySearch(search: Record<string, unknown>): string {
 export function safeRedirect(value: unknown): string {
   if (typeof value !== 'string' || !value.startsWith('/')) return '/';
   if (value.startsWith('//') || value.startsWith('/\\') || value.startsWith('/anmelden')) return '/';
+  if (/[\u0000-\u0020]/.test(value)) return '/';
   return value;
 }
 

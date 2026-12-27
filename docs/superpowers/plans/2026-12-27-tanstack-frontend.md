@@ -207,4 +207,4 @@ test('customersSearch takes a positive id', () => {
 - A sale saved on Verkaufen pulses once on the Dashboard; reloading doesn't pulse again.
 - Approval gate: publish a "Neue Fassung" in another tab, then act in the first tab: the gate appears.
 - A management route as a salesman → `/`. `/verkaeufe` → `/`. `/gibtsnicht` → 404 with the sidebar.
-- After a deploy (old chunk gone): "Die App wurde aktualisiert. Bitte neu laden."
+- After a deploy (old chunk gone): the page reloads once; only if that fails, "Die App wurde aktualisiert. Bitte neu laden."

@@ -2,7 +2,7 @@ import { QueryClient, queryOptions, skipToken } from '@tanstack/react-query';
 import { api } from './api.ts';
 
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, staleTime: 0 } },
+  defaultOptions: { queries: { networkMode: 'always', retry: false, refetchOnWindowFocus: false, staleTime: 0 } },
 });
 
 /** `GET /api/<path>` as a query; a null path loads nothing. */

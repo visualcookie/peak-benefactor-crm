@@ -31,6 +31,8 @@ const PROFILE_LINK = 'flex items-center gap-2 text-sm underline-offset-4 hover:t
 
 interface Item {
   to: LinkProps['to'];
+  /** An optional param must be cleared, or the link keeps the one of the open page. */
+  params?: LinkProps['params'];
   label: string;
   icon: IconType;
   end?: boolean;
@@ -41,7 +43,7 @@ interface Item {
 // The navigation with its icons (the full sidebar and the collapsed rail both use these).
 const SALES: Item[] = [
   { to: '/', label: 'Dashboard', icon: DashboardIcon, end: true },
-  { to: '/verkaufen/{-$carId}', label: 'Verkaufen', icon: SellIcon },
+  { to: '/verkaufen/{-$carId}', params: { carId: undefined }, label: 'Verkaufen', icon: SellIcon },
   { to: '/fahrzeuge', label: 'Fahrzeuge', icon: CarIcon },
   { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
   { to: '/merkliste', label: 'Merkliste', icon: WishIcon },
@@ -71,6 +73,7 @@ function Group({ title, items, onNavigate }: { title: string; items: Item[]; onN
           <li key={item.to}>
             <Link
               to={item.to}
+              params={item.params}
               activeOptions={{ exact: item.end, includeSearch: false }}
               onClick={onNavigate}
               activeProps={{ className: `${itemClass(true)} gap-3 py-2 pr-3 pl-4` }}
@@ -102,6 +105,7 @@ function RailGroup({ items }: { items: Item[] }) {
         <li key={item.to}>
           <Link
             to={item.to}
+            params={item.params}
             activeOptions={{ exact: item.end, includeSearch: false }}
             title={item.label}
             aria-label={item.badge ? `${item.label} (${item.badge})` : item.label}

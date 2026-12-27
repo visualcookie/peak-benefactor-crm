@@ -20,7 +20,7 @@ export function Dashboard() {
   // history entry, so a reload does not pulse again.
   const [highlightSale] = useState<number | undefined>(stateSale);
   useEffect(() => {
-    if (stateSale !== undefined) navigate({ to: '/', replace: true, state: {} });
+    if (stateSale !== undefined) navigate({ to: '/', replace: true, state: {}, resetScroll: false });
   }, [stateSale, navigate]);
 
   return (
@@ -33,7 +33,10 @@ export function Dashboard() {
             <Button variant="outline" icon={WishAddIcon} onClick={() => setWishing(true)}>
               Auf die Merkliste
             </Button>
-            <Button icon={SellIcon} onClick={() => navigate({ to: '/verkaufen/{-$carId}' })}>
+            <Button
+              icon={SellIcon}
+              onClick={() => navigate({ to: '/verkaufen/{-$carId}', params: { carId: undefined } })}
+            >
               Neuer Verkauf
             </Button>
           </div>

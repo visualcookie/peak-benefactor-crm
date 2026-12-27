@@ -88,7 +88,7 @@ export function Sell() {
   ];
 
   const setParam = (key: 'filter' | 'q', value: string) => {
-    navigate({ to: '.', search: (s) => ({ ...s, [key]: value || undefined }), replace: true });
+    navigate({ to: '.', search: (s) => ({ ...s, [key]: value || undefined }), replace: true, resetScroll: false });
   };
 
   // "/" focuses the search, unless the user is typing somewhere or the panel is open.
@@ -117,7 +117,14 @@ export function Sell() {
   const close = () => {
     // Opened from the grid: going back returns there (and makes the browser's back button agree).
     if (fromList) router.history.back();
-    else navigate({ to: '/verkaufen/{-$carId}', search: listSearch, replace: true });
+    else
+      navigate({
+        to: '/verkaufen/{-$carId}',
+        params: { carId: undefined },
+        search: listSearch,
+        replace: true,
+        resetScroll: false,
+      });
   };
 
   const selectedId = carId ? Number(carId) : null;
@@ -179,7 +186,7 @@ export function Sell() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate({ to: '.', search: { filter: 'alle' }, replace: true })}
+            onClick={() => navigate({ to: '.', search: { filter: 'alle' }, replace: true, resetScroll: false })}
           >
             Alle Fahrzeuge zeigen
           </Button>
