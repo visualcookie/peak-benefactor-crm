@@ -389,3 +389,19 @@ export interface WishList {
 export interface Settings {
   catalogMarkup: number;
 }
+
+/** GET /api/expenses: one Spesen entry. `paidBy` is null for the Firmenkasse; its `iban` only for management and the payer. */
+export interface Expense {
+  id: number;
+  day: string;
+  category: string;
+  description: string;
+  amount: number;
+  paidBy: { id: number; name: string; iban?: string } | null;
+  status: 'company' | 'open' | 'reimbursed' | 'rejected';
+  note: string;
+  rejectReason: string;
+  reimbursedAt: string | null;
+  createdBy: number;
+  mine: boolean;
+}

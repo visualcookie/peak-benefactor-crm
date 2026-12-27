@@ -11,6 +11,7 @@ import { AppLayout } from './layout/AppLayout.tsx';
 import {
   carsSearch,
   customersSearch,
+  expensesSearch,
   loginSearch,
   parseSearch,
   sellSearch,
@@ -115,6 +116,13 @@ const documentRoute = createRoute({
   path: '/dokumente/$id',
   component: lazyRouteComponent(() => import('./pages/DocumentView.tsx'), 'DocumentView'),
 });
+// Spesen: everyone enters and sees them; management reimburses. Filters live in the address.
+const expensesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/spesen',
+  component: lazyRouteComponent(() => import('./pages/Expenses.tsx'), 'Expenses'),
+  validateSearch: expensesSearch,
+});
 // Team is a phone list for salesmen; a profile is open to its member and to management.
 const teamRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -194,6 +202,7 @@ const routeTree = rootRoute.addChildren([
     documentsRoute,
     documentRoute,
     teamRoute,
+    expensesRoute,
     memberRoute,
     profileRoute,
     managementRoute.addChildren([

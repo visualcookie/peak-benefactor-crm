@@ -16,6 +16,7 @@ import {
   DashboardIcon,
   DocumentIcon,
   ExchangeIcon,
+  ExpenseIcon,
   LogoutIcon,
   ProfileIcon,
   SellIcon,
@@ -52,6 +53,7 @@ const INTERN: Item[] = [
   { to: '/kunden', label: 'Kunden', icon: CustomersIcon },
   { to: '/dokumente', label: 'Dokumente', icon: DocumentIcon },
   { to: '/team', label: 'Team', icon: TeamIcon },
+  { to: '/spesen', label: 'Spesen', icon: ExpenseIcon },
 ];
 const MANAGEMENT: Item[] = [
   { to: '/freigaben', label: 'Freigaben', icon: ApprovalIcon },
