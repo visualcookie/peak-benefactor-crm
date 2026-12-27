@@ -144,7 +144,7 @@ export function SaleStatusCell({ sale, management }: { sale: Sale; management: b
         <Popover.Portal>
           <Popover.Positioner sideOffset={6} align="start" className="z-40 outline-none">
             <Popover.Popup className="w-76 rounded-[6px] border border-white/12 bg-panel p-4 shadow-2xl shadow-black/60 outline-none transition data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0">
-              <Popover.Title className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">
+              <Popover.Title className="text-[11px] font-body font-semibold uppercase tracking-[0.18em] text-white/45">
                 Status · {sale.carName}
               </Popover.Title>
               <ol className="mt-3">
