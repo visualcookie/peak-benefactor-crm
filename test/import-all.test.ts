@@ -263,6 +263,7 @@ test('with spesen.csv and auswertung.csv import:all also imports Spesen and the 
       'Betriebsergebnis,-47367',
     ].join('\n'),
   );
+  writeFileSync(join(withSpesen, 'dashboard.csv'), [',IBAN,Rang', 'Brian,1,Leitung', 'OFFEN,,'].join('\n'));
   const r = await importAll([withSpesen, '--db', spesenDb]);
   assert.match(r.out, /Spesen und Grundgehalt \(import:spesen\)/, r.out);
   assert.match(r.out, /Auszahlungen mit Grundgehalt \(KW 46-52\): 7/);
@@ -277,5 +278,20 @@ test('import:spesen needs --db and says so in German', async () => {
   } catch (e: any) {
     assert.equal(e.code, 2);
     assert.match(String(e.stderr), /--db/);
+  }
+});
+
+test('without dashboard.csv import:all skips Spesen with a note; import:spesen refuses', async () => {
+  const folder3 = join(dir, 'csv-nodash');
+  writeSheet(folder3);
+  writeFileSync(join(folder3, 'spesen.csv'), 'Datum,Kategorie,Beschreibung,Betrag,Bezahlt von,Erstattet\n');
+  const r = await importAll([folder3, '--db', join(dir, 'probe-nodash.db')]);
+  assert.match(r.out, /dashboard\.csv.*fehlt/);
+  try {
+    await run(process.execPath, [resolve('dist/import/import-spesen.js'), folder3, '--db', join(dir, 'x.db')]);
+    assert.fail('should refuse');
+  } catch (e: any) {
+    assert.equal(e.code, 2);
+    assert.match(String(e.stderr), /Dashboard/);
   }
 });

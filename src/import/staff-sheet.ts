@@ -14,7 +14,7 @@ export interface StaffRow {
   lastDay: string | null;
 }
 
-const RANK_TEXT: Record<string, Rank> = {
+export const RANK_TEXT: Record<string, Rank> = {
   ceo: 'ceo',
   leitung: 'leitung',
   'stellv. leitung': 'stellv_leitung',

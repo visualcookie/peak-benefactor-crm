@@ -26,6 +26,7 @@ TABS = {
     'Bestellungen': 'bestellungen.csv',
     'Spesen': 'spesen.csv',
     'Auswertung 2.0': 'auswertung.csv',
+    'Dashboard': 'dashboard.csv',
 }
 
 

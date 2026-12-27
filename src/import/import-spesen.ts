@@ -14,6 +14,7 @@ import { SettingsService } from '../settings.service.js';
 import { isStandIn } from '../users/users.service.js';
 import { type AuswertungWeek, parseAuswertungCsv } from './auswertung-sheet.js';
 import { isMain } from './cli.js';
+import { parseDashboardCsv, type TeamMember } from './dashboard-sheet.js';
 import { FILES, FORMER, resolveTarget } from './import-all.js';
 import { parseSalesCsv } from './sales-sheet.js';
 import { parseSpesenCsv, type SpesenRow } from './spesen-sheet.js';
@@ -42,6 +43,8 @@ function sundayEvening(monday: string): string {
 export interface SpesenInput {
   spesen: SpesenRow[];
   staff: StaffRow[];
+  /** The current team from the Dashboard tab (as the sheet's "− Personal" takes it). */
+  team: TeamMember[];
   /** The weekly block of "Auswertung 2.0"; without it nothing is compared and no Miete is imported. */
   auswertung?: AuswertungWeek[];
   /** Seller names (as in the sheet) per KW start, from the sales of Kundenkartei Gesamt. */
@@ -116,6 +119,7 @@ export async function runSpesen(
         .sort((a, b) => a.id - b.id)[0];
       if (!manager) throw new Error('Es gibt kein Mitglied der Leitung, dem der Import zugeschrieben werden kann.');
 
+      const teamRank = new Map(input.team.map((t) => [t.name.trim().toLowerCase(), t.rank]));
       // 1. Rank and last day of the members.
       let updated = 0;
       const missingMembers: string[] = [];
@@ -125,7 +129,10 @@ export async function runSpesen(
           missingMembers.push(s.name);
           continue;
         }
-        await tx.update(users).set({ rank: s.rank, employedUntil: s.lastDay }).where(eq(users.id, member.id));
+        await tx
+          .update(users)
+          .set({ rank: teamRank.get(s.name.toLowerCase()) ?? s.rank, employedUntil: s.lastDay })
+          .where(eq(users.id, member.id));
         updated++;
       }
       lines.push(`Mitglieder mit Rang und letztem Tag: ${updated}`);
@@ -185,12 +192,18 @@ export async function runSpesen(
 
       // 4. Past Grundgehalt, one payout per KW, calculated as the sheet's row "− Personal".
       const rates = await new SettingsService(tx as unknown as Database).salaryRates();
-      const staffByName = new Map(input.staff.map((s) => [s.name.toLowerCase(), s]));
+      const staffByName = new Map(input.staff.map((s) => [s.name.trim().toLowerCase(), s]));
       let payoutCount = 0;
       for (const week of HISTORY_WEEKS) {
         const due = new Map<string, { name: string; rank: Rank }>();
+        // The current team (Dashboard; rank from there), then leavers whose last day is on or after the Monday.
+        for (const t of input.team) {
+          const key = t.name.trim().toLowerCase();
+          due.set(key, { name: staffByName.get(key)?.name ?? t.name.trim(), rank: t.rank });
+        }
         for (const s of input.staff) {
-          if (s.lastDay === null || s.lastDay >= week) due.set(s.name.toLowerCase(), { name: s.name, rank: s.rank });
+          const key = s.name.trim().toLowerCase();
+          if (s.lastDay !== null && s.lastDay >= week && !due.has(key)) due.set(key, { name: s.name, rank: s.rank });
         }
         for (const seller of input.salesByWeek[week] ?? []) {
           const name = seller.trim();
@@ -353,9 +366,11 @@ if (isMain(import.meta.url)) {
     process.exit(2);
   }
   const path = (key: keyof typeof FILES) => join(folder, FILES[key]);
-  for (const key of ['spesen', 'staff', 'sales'] as const) {
+  for (const key of ['spesen', 'dashboard', 'staff', 'sales'] as const) {
     if (!existsSync(path(key))) {
-      console.error(`Datei fehlt: ${path(key)}`);
+      console.error(
+        `Datei fehlt: ${path(key)}${key === 'dashboard' ? ' (Reiter „Dashboard“, python -I scripts/export-sheet.py)' : ''}`,
+      );
       process.exit(2);
     }
   }
@@ -365,6 +380,7 @@ if (isMain(import.meta.url)) {
   const auswertung = existsSync(path('auswertung'))
     ? parseAuswertungCsv(readFileSync(path('auswertung'), 'utf8'))
     : null;
+  const dashboard = parseDashboardCsv(readFileSync(path('dashboard'), 'utf8'));
   const salesSheet = parseSalesCsv(readFileSync(path('sales'), 'utf8'));
 
   const db = drizzle(`file:${target.path.replaceAll('\\', '/')}`);
@@ -375,6 +391,7 @@ if (isMain(import.meta.url)) {
       {
         spesen: spesen.rows,
         staff: staff.staff,
+        team: dashboard.team,
         auswertung: auswertung?.weeks,
         salesByWeek: salesByWeekOf(salesSheet.sales),
       },
@@ -383,7 +400,7 @@ if (isMain(import.meta.url)) {
     console.log(`Zieldatenbank: ${target.path}`);
     console.log(dryRun ? 'Probelauf, nichts gespeichert.\n' : '');
     for (const line of lines) console.log(line);
-    const problems = [...spesen.problems, ...(auswertung?.problems ?? [])];
+    const problems = [...spesen.problems, ...dashboard.problems, ...(auswertung?.problems ?? [])];
     if (problems.length) {
       console.log(`\nHinweise: ${problems.length}`);
       for (const p of problems) console.log(`  Zeile ${p.line} „${p.name}“: ${p.reason}`);

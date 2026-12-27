@@ -43,6 +43,7 @@ import { parseBoerseCsv } from './boerse-sheet.js';
 import { type Problem, parseCsv, readCars } from './cars-sheet.js';
 import { isMain } from './cli.js';
 import { parseClientsCsv } from './clients-sheet.js';
+import { parseDashboardCsv } from './dashboard-sheet.js';
 import { runBoerse } from './import-boerse.js';
 import { runCars } from './import-cars.js';
 import { runSpesen, salesByWeekOf } from './import-spesen.js';
@@ -73,8 +74,9 @@ export const FILES = {
   orders: 'bestellungen.csv',
   spesen: 'spesen.csv',
   auswertung: 'auswertung.csv',
+  dashboard: 'dashboard.csv',
 } as const;
-export const OPTIONAL: (keyof typeof FILES)[] = ['makers', 'orders', 'spesen', 'auswertung'];
+export const OPTIONAL: (keyof typeof FILES)[] = ['makers', 'orders', 'spesen', 'auswertung', 'dashboard'];
 
 /** The tab each file comes from (scripts/export-sheet.py), for messages to people. */
 export const FILE_LABELS: Record<keyof typeof FILES, string> = {
@@ -90,6 +92,7 @@ export const FILE_LABELS: Record<keyof typeof FILES, string> = {
   orders: 'Bestellungen',
   spesen: 'Spesen',
   auswertung: 'Auswertung 2.0',
+  dashboard: 'Dashboard',
 };
 
 const samePath = (a: string, b: string) =>
@@ -164,6 +167,7 @@ export function readFolder(folder: string) {
   const ordersText = optional('orders');
   const spesenText = optional('spesen');
   const auswertungText = optional('auswertung');
+  const dashboardText = optional('dashboard');
   return {
     cars: readCars(parseCsv(text('cars'))),
     boerse: parseBoerseCsv(text('boerse')),
@@ -177,6 +181,7 @@ export function readFolder(folder: string) {
     orders: ordersText === null ? null : parseOrders(ordersText),
     spesen: spesenText === null ? null : parseSpesenCsv(spesenText),
     auswertung: auswertungText === null ? null : parseAuswertungCsv(auswertungText),
+    dashboard: dashboardText === null ? null : parseDashboardCsv(dashboardText),
   };
 }
 
@@ -198,6 +203,7 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   problemsOf(FILES.sales, sheet.sales.problems);
   problemsOf(FILES.wishes, sheet.wishes.problems);
   if (sheet.spesen) problemsOf(FILES.spesen, sheet.spesen.problems);
+  if (sheet.dashboard) problemsOf(FILES.dashboard, sheet.dashboard.problems);
   if (sheet.auswertung) problemsOf(FILES.auswertung, sheet.auswertung.problems);
 
   // 2. Cars, then Börse.
@@ -442,18 +448,22 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   const fulfilled = await fulfilWishes(db);
 
   // 10. Spesen and the past Grundgehalt (after staff and sales), when the sheet has the Spesen tab.
-  const spesenRun = sheet.spesen
-    ? await runSpesen(
-        db,
-        {
-          spesen: sheet.spesen.rows,
-          staff: sheet.staff.staff,
-          auswertung: sheet.auswertung?.weeks,
-          salesByWeek: salesByWeekOf(sheet.sales.sales),
-        },
-        { now },
-      )
-    : null;
+  const spesenRun =
+    sheet.spesen && !sheet.dashboard
+      ? { lines: ['dashboard.csv (Reiter „Dashboard“) fehlt, Spesen und Grundgehalt nicht importiert.'], mismatches: 0 }
+      : sheet.spesen
+        ? await runSpesen(
+            db,
+            {
+              spesen: sheet.spesen.rows,
+              staff: sheet.staff.staff,
+              team: sheet.dashboard!.team,
+              auswertung: sheet.auswertung?.weeks,
+              salesByWeek: salesByWeekOf(sheet.sales.sales),
+            },
+            { now },
+          )
+        : null;
 
   // Report input, read back from the database.
   const count = async (table: typeof sales | typeof customers | typeof wishes | typeof wishCars) =>
