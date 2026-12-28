@@ -214,6 +214,8 @@ export interface ShowroomUnit {
   tuning: Tuning;
   margin: number | null;
   usedPurchase: boolean;
+  /** Kept by management: shown, never sold. */
+  notForSale: boolean;
   listPrice: number;
   removable?: boolean;
 }
@@ -248,7 +250,10 @@ export interface CatalogCar {
   quota: number;
   quotaLeft: number;
   soldInWeek: number;
+  /** Free units that can be sold. */
   units: ShowroomUnit[];
+  /** Free units management keeps (not for sale): not sold, not counted as stock. */
+  heldUnits: ShowroomUnit[];
 }
 
 export interface Sale {

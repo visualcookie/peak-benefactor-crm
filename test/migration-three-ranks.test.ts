@@ -22,8 +22,10 @@ test('three_ranks maps removed ranks and deletes their salary settings', async (
   cpSync(join(process.cwd(), 'drizzle'), before, { recursive: true });
   const journalFile = join(before, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalFile, 'utf8'));
-  assert.match(journal.entries.at(-1).tag, /three_ranks$/, 'the last migration is three_ranks');
-  journal.entries = journal.entries.slice(0, -1);
+  // Everything before three_ranks; the full folder then runs it (and any later migration).
+  const at = journal.entries.findIndex((e: { tag: string }) => e.tag.endsWith('three_ranks'));
+  assert.ok(at > 0, 'there is a three_ranks migration');
+  journal.entries = journal.entries.slice(0, at);
   writeFileSync(journalFile, JSON.stringify(journal));
 
   const client = createClient({ url: `file:${join(temp, 'test.db')}` });

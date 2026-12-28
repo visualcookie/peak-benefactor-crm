@@ -295,6 +295,7 @@ export function CarEdit() {
                   Aussteller ×{car.units.length}
                 </Badge>
               )}
+              {car.heldUnits.length > 0 && <Badge tone="neutral">Nicht zum Verkauf ×{car.heldUnits.length}</Badge>}
             </div>
           )
         }
@@ -501,7 +502,9 @@ export function CarEdit() {
           <div className="flex flex-col gap-6">
             <PictureArea car={car} />
             {/* Vans are only ordered: no units to add (old ones can still be removed). */}
-            {(!orderOnly(car.category, car.van) || car.units.length > 0) && <ShowroomUnits car={car} />}
+            {(!orderOnly(car.category, car.van) || car.units.length + car.heldUnits.length > 0) && (
+              <ShowroomUnits car={car} />
+            )}
           </div>
         )}
       </div>

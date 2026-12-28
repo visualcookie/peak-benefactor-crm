@@ -38,6 +38,15 @@ export function AnkaufTag() {
   );
 }
 
+/** A unit management keeps: never sold; shaped like the Ankauf tag. */
+export function NotForSaleTag() {
+  return (
+    <span className="rounded-full border border-red-400/30 px-1.5 text-[10px] uppercase tracking-wider text-red-200/80">
+      Nicht zum Verkauf
+    </span>
+  );
+}
+
 /** A van sale "mit Panel" (Nur Gewerbe); shaped like the Ankauf tag. */
 export function PanelTag() {
   return (
@@ -54,6 +63,7 @@ export function UnitTags({ unit }: { unit: ShowroomUnit }) {
       <PlateTag plate={unit.plate} />
       <span className="text-xs text-white/60">{TUNING[unit.tuning]}</span>
       {unit.usedPurchase && <AnkaufTag />}
+      {unit.notForSale && <NotForSaleTag />}
     </span>
   );
 }
@@ -137,6 +147,8 @@ export interface UnitDraft {
   plate: string;
   tuning: Tuning;
   usedPurchase: boolean;
+  /** Kept by management, not to be sold. */
+  notForSale: boolean;
   /** Börse only: the unit's own margin in percent as typed (22.5). */
   margin: number | null;
 }
@@ -165,6 +177,7 @@ export const unitBody = (carId: number, d: UnitDraft, exchange: boolean) => ({
   tuning: d.tuning,
   margin: exchange ? Math.round(d.margin! * 10) : undefined,
   usedPurchase: d.usedPurchase,
+  notForSale: d.notForSale,
 });
 
 /**

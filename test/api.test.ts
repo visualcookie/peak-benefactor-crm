@@ -1443,7 +1443,11 @@ describe('car prices and settings', () => {
     const all = (await call(anna, 'GET', '/api/catalog')).body;
     assert.ok(all.every((c: any) => typeof c.costPrice === 'number' && typeof c.margin === 'number'));
     // Cars a salesman cannot sell are not sent at all (this one is on request).
-    assert.equal(await entry(anna, carId), undefined);
+    const sellerList = (await call(anna, 'GET', '/api/catalog')).body;
+    assert.equal(
+      sellerList.find((c: any) => c.id === carId),
+      undefined,
+    );
     const forSales = (await call(anna, 'GET', '/api/catalog')).body;
     assert.ok(forSales.length > 0);
     assert.ok(
@@ -2292,6 +2296,36 @@ describe('showroom unit details', () => {
     );
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal((await saleById(res.body.id)).costPrice, 30_000);
+  });
+
+  test('a unit marked not for sale is listed apart and cannot be sold until it is released', async () => {
+    const carId = await addCar({ name: 'Kept Car', category: 'special', costPrice: 20_000, margin: 250 });
+    assert.equal((await addUnit(carId, 30_000, { notForSale: true })).status, 204);
+    let car = await entry(admin, carId);
+    assert.deepEqual(car.units, []);
+    assert.equal(car.heldUnits.length, 1);
+    assert.equal(car.heldUnits[0].notForSale, true);
+    const unitId = car.heldUnits[0].id;
+    // Not a free unit: a salesman doesn't see the car, and in the week a unit-only car has nothing left.
+    const sellerList = (await call(anna, 'GET', '/api/catalog')).body;
+    assert.equal(
+      sellerList.find((c: any) => c.id === carId),
+      undefined,
+    );
+    assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, {})).status, 204);
+    assert.equal((await entry(admin, carId)).quotaLeft, 0);
+    const refused = await call(admin, 'POST', '/api/sales', sale(carId, { showroomUnitId: unitId, salePrice: 40_000 }));
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.message, 'Dieser Aussteller ist nicht zum Verkauf.');
+    // Only management changes it.
+    assert.equal((await call(anna, 'PATCH', `/api/showroom/${unitId}`, { notForSale: false })).status, 403);
+    assert.equal((await call(admin, 'PATCH', `/api/showroom/${unitId}`, { notForSale: false })).status, 204);
+    car = await entry(admin, carId);
+    assert.equal(car.units.length, 1);
+    assert.deepEqual(car.heldUnits, []);
+    assert.equal(car.quotaLeft, 1);
+    const sold = await call(anna, 'POST', '/api/sales', sale(carId, { showroomUnitId: unitId, salePrice: 40_000 }));
+    assert.equal(sold.status, 201, JSON.stringify(sold.body));
   });
 
   test('special and exchange are car categories; spawnName must be a short string', async () => {

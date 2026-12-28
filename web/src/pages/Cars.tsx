@@ -228,7 +228,10 @@ export function Cars() {
                           Aussteller ×{car.units.length}
                         </Badge>
                       )}
-                      {car.units.some((u) => u.usedPurchase) && <AnkaufTag />}
+                      {[...car.units, ...car.heldUnits].some((u) => u.usedPurchase) && <AnkaufTag />}
+                      {car.heldUnits.length > 0 && (
+                        <Badge tone="neutral">Nicht zum Verkauf ×{car.heldUnits.length}</Badge>
+                      )}
                     </div>
                   </td>
                   <td className={`${td} hidden text-white/70 xl:table-cell`}>{car.klass}</td>

@@ -23,6 +23,7 @@ function AuctionDialog({ car, onClose }: { car: CatalogCar; onClose: () => void 
     plate: '',
     tuning: 'stock',
     usedPurchase: false,
+    notForSale: false,
     margin: car.margin > 0 ? car.margin / 10 : null,
   });
   const [errors, setErrors] = useState<UnitErrors>({});
@@ -159,11 +160,11 @@ export function Boerse() {
                   <td className={`${td} font-mono text-xs text-white/70`}>{car.spawnName || '—'}</td>
                   <td className={`${td} text-right tabular-nums`}>{money(car.costPrice)}</td>
                   <td className={td}>
-                    {car.units.length === 0 ? (
+                    {car.units.length + car.heldUnits.length === 0 ? (
                       <span className="text-white/40">Keiner</span>
                     ) : (
                       <ul className="flex flex-col gap-1.5">
-                        {car.units.map((u) => (
+                        {[...car.units, ...car.heldUnits].map((u) => (
                           <li key={u.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                             <UnitTags unit={u} />
                             <span className="ml-auto tabular-nums text-white/60">Startgebot {money(u.costPrice)}</span>

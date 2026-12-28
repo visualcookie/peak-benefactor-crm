@@ -145,6 +145,8 @@ class UnitDto {
   /** Tenths of a percent; the unit's own margin, required for Börse cars. */
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
+  /** Kept by management, not to be sold. */
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() notForSale?: boolean;
 }
 /** Changes to a free showroom unit; only the fields sent change. */
 class UnitEditDto {
@@ -154,6 +156,8 @@ class UnitEditDto {
   /** Tenths of a percent; Börse units only, where it cannot be null. */
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsInt() @Min(0) @Max(10_000) margin?: number | null;
   @ValidateIf((_, v) => v !== undefined) @IsBoolean() usedPurchase?: boolean;
+  /** Kept by management, not to be sold. */
+  @ValidateIf((_, v) => v !== undefined) @IsBoolean() notForSale?: boolean;
 }
 
 /** The Kennzeichen as stored: trimmed, upper case, 1 to 12 characters. */
@@ -404,14 +408,16 @@ export class AdminController {
       tuning: body.tuning,
       margin: exchange ? body.margin : null,
       usedPurchase: body.usedPurchase ?? false,
+      notForSale: body.notForSale ?? false,
       boughtAt: new Date().toISOString(),
     });
     const tag = body.usedPurchase ? ' (Ankauf)' : exchange ? ' (Ersteigert)' : '';
-    await this.activity.log(this.db, user.id, 'unit.add', `Aussteller ${car.name} ${plate}${tag}`, '/fahrzeuge');
+    const kept = body.notForSale ? ', nicht zum Verkauf' : '';
+    await this.activity.log(this.db, user.id, 'unit.add', `Aussteller ${car.name} ${plate}${tag}${kept}`, '/fahrzeuge');
   }
 
   /**
-   * Edits a free showroom unit (Kennzeichen, Tuningstand, EK, Börse margin, Ankauf), with the rules of
+   * Edits a free showroom unit (Kennzeichen, Tuningstand, EK, Börse margin, Ankauf, not for sale), with the rules of
    * addUnit. A unit a sale refers to (also a rejected one) keeps what the sale was made with.
    */
   @Management()
@@ -438,6 +444,7 @@ export class AdminController {
       // Other units sell from the model's margin; theirs stays null.
       margin: exchange ? (body.margin ?? old.margin) : null,
       usedPurchase: body.usedPurchase ?? old.usedPurchase,
+      notForSale: body.notForSale ?? old.notForSale,
     };
     const changes = [
       next.plate !== old.plate && `Kennzeichen ${next.plate}`,
@@ -445,6 +452,7 @@ export class AdminController {
       next.costPrice !== old.costPrice && `EK ${moneyText(next.costPrice)}`,
       next.margin !== old.margin && next.margin !== null && `Marge ${percentText(next.margin)}`,
       next.usedPurchase !== old.usedPurchase && (next.usedPurchase ? 'Ankauf' : 'kein Ankauf'),
+      next.notForSale !== old.notForSale && (next.notForSale ? 'nicht zum Verkauf' : 'zum Verkauf'),
     ].filter((c): c is string => typeof c === 'string');
     // Nothing changed: nothing to save or log.
     if (changes.length === 0) return;

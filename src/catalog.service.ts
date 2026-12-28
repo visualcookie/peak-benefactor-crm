@@ -39,7 +39,10 @@ export interface CatalogEntry extends Omit<Car, 'image' | 'removedAt'> {
   quotaLeft: number;
   /** Sales from this week's quota (may exceed a lowered quota). */
   soldInWeek: number;
+  /** Free units that can be sold. */
   units: Unit[];
+  /** Free units management keeps (notForSale): never sold, not counted as stock to sell. */
+  heldUnits: Unit[];
 }
 
 export const imageUrl = (file: string | null) => (file ? `/media/cars/${file}` : null);
@@ -127,9 +130,11 @@ export class CatalogService {
         weekPrice: weekPrice(car.costPrice, car.margin),
         catalogPrice: catalogPrice(car.costPrice, car.category, markup),
       };
-      const own = units
+      const mine = units
         .filter((u) => u.carId === car.id)
         .map((u) => ({ ...u, listPrice: only ? unitPrice(u, car) : prices.weekPrice }));
+      // Units not for sale are listed apart; for selling, quota and restock they don't exist.
+      const own = mine.filter((u) => !u.notForSale);
       const sold = used.filter((u) => u.carId === car.id).length;
       // A unit-only car is never ordered: what is left in the week is its free units.
       const quotaLeft = !w || order ? 0 : only ? own.length : Math.max(0, w.quota - sold);
@@ -153,6 +158,7 @@ export class CatalogService {
         quotaLeft,
         soldInWeek: sold,
         units: own,
+        heldUnits: mine.filter((u) => u.notForSale),
       };
     });
   }
