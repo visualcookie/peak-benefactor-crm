@@ -105,6 +105,9 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   removed car can't come back as one it wasn't (API 409; use a new car with its own name). Changing away is allowed.
 - A car can't be removed while it has a unit no sale refers to (a unit of a rejected or expired sale stays with the
   sale), nor made a van while it has an unsold unit (no sale, or only a reservation / onHold one, also rejected).
+- "Nicht zum Verkauf" (`showroom_units.not_for_sale`, management, add/edit form of the unit): a unit we keep. The catalog
+  lists it in `heldUnits`, not `units`, so it is never sold (API 409), no Lagerfahrzeug, no free unit for quota, restock
+  or the Merkliste; it still is a unit (blocks removing the car or making it a van). Migration `0007_not_for_sale.sql`.
 - Selling a unit needs no approval; only a discount from 10 % does.
 - Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes over the unit's Kennzeichen.
 - Merkliste: status, budget (Börse only) and callback per car; any number of cars. Selling a car to the client takes it off

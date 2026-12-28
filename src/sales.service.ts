@@ -75,7 +75,12 @@ export class SalesService {
       const car = (await this.catalog.entries(week)).find((c) => c.id === input.carId);
       if (!car) throw new NotFoundException('Fahrzeug nicht gefunden.');
       const unit = input.showroomUnitId ? car.units.find((u) => u.id === input.showroomUnitId) : undefined;
-      if (input.showroomUnitId && !unit) throw new ConflictException('Aussteller ist nicht mehr verfügbar.');
+      if (input.showroomUnitId && !unit)
+        throw new ConflictException(
+          car.heldUnits.some((u) => u.id === input.showroomUnitId)
+            ? 'Dieser Aussteller ist nicht zum Verkauf.'
+            : 'Aussteller ist nicht mehr verfügbar.',
+        );
       const order = orderOnly(car.category, car.van);
       // The van customer always pays at the sale; only a pending Freigabe puts it on hold (Zurückgestellt),
       // and a rejection means paying the money back. Only vans go on hold.

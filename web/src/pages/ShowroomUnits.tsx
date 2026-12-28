@@ -21,7 +21,10 @@ const previewPrice = (car: CatalogCar, draft: UnitDraft) =>
       ? unitPrice({ costPrice: Math.round(draft.cost), margin: null }, car)
       : car.weekPrice;
 
-/** The car's free showroom units (Aussteller): add, edit and remove. Each has a Kennzeichen and a Tuningstand. */
+/**
+ * The car's free showroom units (Aussteller): add, edit and remove. Each has a Kennzeichen and a Tuningstand; one
+ * marked "Nicht zum Verkauf" stays listed but is never offered.
+ */
 export function ShowroomUnits({ car }: { car: CatalogCar }) {
   const { act, busy } = useAct();
   const confirm = useConfirm();
@@ -34,6 +37,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
     plate: '',
     tuning: 'stock',
     usedPurchase: false,
+    notForSale: false,
     margin: car.margin / 10,
   });
   const [adding, setAdding] = useState(false);
@@ -69,6 +73,8 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
   };
 
   const preview = previewPrice(car, draft);
+  /** Units kept by management are listed after the ones for sale. */
+  const all = [...car.units, ...car.heldUnits];
 
   return (
     <section className={`${panel} p-5`}>
@@ -112,6 +118,9 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
           <Checkbox checked={draft.usedPurchase} onCheckedChange={(c) => set('usedPurchase', c)} name="usedPurchase">
             Ankauf (gebraucht)
           </Checkbox>
+          <Checkbox checked={draft.notForSale} onCheckedChange={(c) => set('notForSale', c)} name="notForSale">
+            Nicht zum Verkauf (wird nicht angeboten)
+          </Checkbox>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAdding(false)} disabled={busy}>
               Abbrechen
@@ -123,11 +132,11 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
         </form>
       )}
 
-      {car.units.length === 0 ? (
+      {all.length === 0 ? (
         <Empty text="Kein freier Aussteller." icon={ShowroomIcon} />
       ) : (
         <ul className="divide-y divide-white/[0.06]">
-          {car.units.map((unit) => (
+          {all.map((unit) => (
             <li key={unit.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 text-sm">
               <span className="flex min-w-0 flex-col gap-1">
                 <UnitTags unit={unit} />
@@ -185,7 +194,7 @@ export function ShowroomUnits({ car }: { car: CatalogCar }) {
   );
 }
 
-/** Edits a free unit: Kennzeichen, Tuningstand, EK (Börse: Startgebot), the Börse margin, the Ankauf and Panel flags. */
+/** Edits a free unit: Kennzeichen, Tuningstand, EK (Börse: Startgebot), the Börse margin, the Ankauf and Panel flags, Nicht zum Verkauf. */
 function UnitEditDialog({
   car,
   unit,
@@ -205,6 +214,7 @@ function UnitEditDialog({
     plate: unit.plate,
     tuning: unit.tuning,
     usedPurchase: unit.usedPurchase,
+    notForSale: unit.notForSale,
     margin: (unit.margin ?? car.margin) / 10,
   }));
   const [errors, setErrors] = useState<UnitErrors>({});
@@ -260,6 +270,9 @@ function UnitEditDialog({
         />
         <Checkbox checked={draft.usedPurchase} onCheckedChange={(c) => set('usedPurchase', c)} name="usedPurchase">
           Ankauf (gebraucht)
+        </Checkbox>
+        <Checkbox checked={draft.notForSale} onCheckedChange={(c) => set('notForSale', c)} name="notForSale">
+          Nicht zum Verkauf (wird nicht angeboten)
         </Checkbox>
       </form>
     </Dialog>

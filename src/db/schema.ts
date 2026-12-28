@@ -194,6 +194,8 @@ export const showroomUnits = sqliteTable('showroom_units', {
   margin: integer('margin'),
   // Bought second-hand (Ankauf).
   usedPurchase: integer('used_purchase', { mode: 'boolean' }).notNull().default(false),
+  // Kept, not to be sold (management): not offered, no Lagerfahrzeug, not in the quota of unit-only cars.
+  notForSale: integer('not_for_sale', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** A customer. The name identifies them (on the server a character name is unique); nameKey is it trimmed and lower-case. */
