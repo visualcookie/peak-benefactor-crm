@@ -12,7 +12,9 @@ Drizzle stays on the stable 0.x line (the design rules out the 1.0 release candi
 Front end (`web/`): TanStack Router (code-based, `web/src/router.tsx`; search values stay plain strings, helpers in
 `web/src/lib/navigation.ts`) and TanStack Query (`web/src/lib/query.ts`, key `['api', path]`, `useAct` invalidates all after a
 change; the session is in `web/src/lib/session.ts`), Tailwind 4, Base UI; pages in `web/src/pages/`, shared parts in
-`web/src/ui/` and `web/src/lib/`. Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
+`web/src/ui/` and `web/src/lib/`. Time, user and Abmelden sit top right (`web/src/layout/UserBar.tsx`); the sidebar
+footer shows the build's commit (`__APP_VERSION__` from `web/vite.config.ts`: env `GIT_COMMIT`/`SOURCE_COMMIT`, else read
+from `.git`, which `.dockerignore` lets through for HEAD and refs). Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
 `src/users/` holds the user and profile routes, `src/activity/` the activity log (`ActivityModule`).
 Documents: `src/documents/` (`DocumentsModule`, imported after `AuthenticationModule`: its global `ApprovalGateGuard`
 needs the signed-in user), tables `documents` and `document_approvals`, the NDA seeded by migration `0001_nda.sql`.

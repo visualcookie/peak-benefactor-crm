@@ -9,12 +9,13 @@ import { Loading } from '../ui/display.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { MenuIcon } from '../ui/icons.ts';
 import { Sidebar, SidebarToggle } from './Sidebar.tsx';
+import { UserBar } from './UserBar.tsx';
 
 const SIDEBAR_KEY = 'sidebar';
 // Loaded only when needed, with the Markdown renderer.
 const ApprovalGate = lazy(async () => ({ default: (await import('../pages/ApprovalGate.tsx')).ApprovalGate }));
 
-/** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right. */
+/** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right, UserBar top right. */
 export function AppLayout() {
   const user = useUser();
   const location = useLocation();
@@ -76,11 +77,19 @@ export function AppLayout() {
           </Dialog.Portal>
         </Dialog.Root>
         <span className="font-display text-xl font-semibold tracking-[0.06em]">Benefactor</span>
+        <div className="ml-auto">
+          <UserBar compact />
+        </div>
       </div>
+
+      {/* Desktop: time and the signed-in member, top right above the page. */}
+      <header className="mx-auto hidden max-w-[2400px] justify-end px-[clamp(1rem,3vw,3rem)] pt-4 lg:flex">
+        <UserBar />
+      </header>
 
       {/* Fluid: the page uses the whole width; padding grows with the screen (16 px to 48 px).
           Only very wide screens get a cap, so lines and tables stay readable. */}
-      <main className="mx-auto max-w-[2400px] px-[clamp(1rem,3vw,3rem)] py-[clamp(1.5rem,3vw,2.5rem)]">
+      <main className="mx-auto max-w-[2400px] px-[clamp(1rem,3vw,3rem)] py-[clamp(1.5rem,3vw,2.5rem)] lg:pt-4">
         <Suspense fallback={<Loading />}>
           <Outlet />
         </Suspense>

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { unpaid } from '../../../src/domain/rules.ts';
 import { type Sale, type WishList } from '../lib/api.ts';
-import { ROLE } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
 import { dueCount } from '../lib/wishes.ts';
@@ -17,19 +16,18 @@ import {
   DocumentIcon,
   ExchangeIcon,
   ExpenseIcon,
-  LogoutIcon,
-  ProfileIcon,
   ReportIcon,
   SellIcon,
   TeamIcon,
   WeekIcon,
   WishIcon,
 } from '../ui/icons.ts';
-import { useAct } from '../ui/overlays.tsx';
 
 const RAIL_LINK =
   'h-10 justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70';
-const PROFILE_LINK = 'flex items-center gap-2 text-sm underline-offset-4 hover:text-gold hover:underline';
+// The commit the app was built from (web/vite.config.ts).
+const VERSION = __APP_VERSION__;
+const SHORT_VERSION = VERSION ? VERSION.slice(0, 7) : 'dev';
 
 interface Item {
   to: LinkProps['to'];
@@ -168,8 +166,7 @@ export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onT
  * narrow rail with the same links as icons (and their badges) fades in. SidebarToggle opens and closes it.
  */
 export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; collapsed?: boolean }) {
-  const { user, logout } = useSession();
-  const { act, busy } = useAct();
+  const { user } = useSession();
   const management = isManagement(user);
   // Management: requests to decide. Everyone: their own approved reservations (and vans on hold), to call the
   // customer about.
@@ -205,28 +202,12 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
         <Group title="Intern" items={INTERN} onNavigate={onNavigate} />
         {management && <Group title="Leitung" items={leitung} onNavigate={onNavigate} />}
       </nav>
-      <div className="border-t border-white/10 px-4 py-4">
-        <Link
-          to="/profil"
-          onClick={onNavigate}
-          title="Mein Profil"
-          activeProps={{ className: `${PROFILE_LINK} text-gold` }}
-          inactiveProps={{ className: `${PROFILE_LINK} text-white` }}
-        >
-          <Icon icon={ProfileIcon} size={18} />
-          <span className="truncate">{user.name}</span>
-        </Link>
-        <p className="pl-[26px] text-xs text-white/40">{ROLE[user.role]}</p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void act(logout)}
-          className="mt-3 inline-flex items-center gap-1.5 text-xs text-white/50 underline-offset-4 hover:text-white hover:underline"
-        >
-          <Icon icon={LogoutIcon} size={14} />
-          Abmelden
-        </button>
-      </div>
+      <p
+        className="border-t border-white/10 px-4 py-3 font-mono text-[11px] text-white/30"
+        title={VERSION ? `Version ${VERSION}` : undefined}
+      >
+        Version {SHORT_VERSION}
+      </p>
     </div>
   );
   if (collapsed === undefined) return full; // mobile drawer
@@ -257,17 +238,12 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
             </>
           )}
         </nav>
-        <div className="border-t border-white/10 py-3">
-          <Link
-            to="/profil"
-            title={`Mein Profil (${user.name})`}
-            aria-label="Mein Profil"
-            activeProps={{ className: `${itemClass(true)} ${RAIL_LINK}` }}
-            inactiveProps={{ className: `${itemClass(false)} ${RAIL_LINK}` }}
-          >
-            <Icon icon={ProfileIcon} size={18} />
-          </Link>
-        </div>
+        <p
+          className="border-t border-white/10 py-3 text-center font-mono text-[10px] text-white/30"
+          title={VERSION ? `Version ${VERSION}` : undefined}
+        >
+          {SHORT_VERSION}
+        </p>
       </div>
     </div>
   );
