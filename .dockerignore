@@ -4,6 +4,10 @@ web/dist
 data
 .env
 .git
+# Only what web/vite.config.ts reads for the version shown in the sidebar.
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 .agents
 .claude
 .superpowers
