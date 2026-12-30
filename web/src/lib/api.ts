@@ -1,4 +1,13 @@
-import type { Rank } from '../../../src/domain/rules.ts';
+import type {
+  ActivityArea,
+  ContactChannel,
+  ContactOutcome,
+  Rank,
+  SaleStatus,
+  SaleTo,
+  Tuning,
+  WishStatus,
+} from '../../../src/domain/rules.ts';
 import { isApprovalRequired } from './documents.ts';
 import { INSTALL_PATH, isInstallRequired } from './install.ts';
 
@@ -62,21 +71,6 @@ export async function uploadImage(carId: number, blob: Blob): Promise<{ imageUrl
 
 export type Role = 'sales' | 'management';
 export type Category = 'core' | 'upscale' | 'top' | 'none' | 'special' | 'exchange';
-export type { Tuning } from '../../../src/domain/rules.ts';
-
-import type { Tuning } from '../../../src/domain/rules.ts';
-
-export type { SaleStatus } from '../../../src/domain/rules.ts';
-
-import type { SaleStatus } from '../../../src/domain/rules.ts';
-
-export type { WishStatus } from '../../../src/domain/rules.ts';
-
-import type { WishStatus } from '../../../src/domain/rules.ts';
-
-export type { SaleTo } from '../../../src/domain/rules.ts';
-
-import type { SaleTo } from '../../../src/domain/rules.ts';
 export type Approval = 'none' | 'pending' | 'approved' | 'rejected';
 
 export interface User {
@@ -99,10 +93,6 @@ export interface Member {
   /** Management only. */
   rank?: Rank;
 }
-
-export type { ActivityArea } from '../../../src/domain/rules.ts';
-
-import type { ActivityArea } from '../../../src/domain/rules.ts';
 
 /** One line of a member's timeline. link is an app path, or null. */
 export interface Activity {
@@ -385,10 +375,6 @@ export interface CustomerDetail extends Customer {
   sales: Sale[];
   wish: Wish | null;
 }
-
-export type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
-
-import type { ContactChannel, ContactOutcome } from '../../../src/domain/rules.ts';
 
 /**
  * One wished car with its own state. A removed car keeps its name and is never available. budget only on
