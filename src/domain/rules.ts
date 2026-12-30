@@ -412,7 +412,7 @@ export const TICKET_PRIORITY_LABEL: Record<TicketPriority, string> = {
 /** The external IT firm that, in character, wrote the app. Members flagged IT-Firma speak under this name. */
 export const IT_FIRM_NAME = 'Benefactor IT-Consulting';
 
-export const ACTIVITY_AREAS = ['sales', 'merkliste', 'customers', 'cars', 'team'] as const;
+export const ACTIVITY_AREAS = ['sales', 'merkliste', 'customers', 'cars', 'team', 'support'] as const;
 export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
 
 const AREA_OF_PREFIX: Record<string, ActivityArea> = {
@@ -428,7 +428,7 @@ const AREA_OF_PREFIX: Record<string, ActivityArea> = {
   profile: 'team',
   document: 'team',
   expense: 'team',
-  ticket: 'team',
+  ticket: 'support',
 };
 /** The area of an activity kind is the part before the dot. */
 export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split('.')[0]] ?? 'team';

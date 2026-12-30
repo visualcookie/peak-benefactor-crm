@@ -5639,6 +5639,19 @@ describe('support', () => {
     assert.deepEqual(res.body.author, firm);
     for (const line of res.body.thread) assert.deepEqual(line.author, firm);
     assert.ok(!JSON.stringify(res.body).includes('Geheimer Name'));
+    // A document the firm writes shows the firm as its last editor, not the member's name.
+    const doc = await call(it, 'POST', '/api/documents', {
+      title: 'Release Notes',
+      body: 'Neu.',
+      requiresApproval: false,
+    });
+    assert.equal(doc.status, 201, JSON.stringify(doc.body));
+    const read = await call(anna, 'GET', `/api/documents/${doc.body.id}`);
+    assert.equal(read.body.updatedByName, 'Benefactor IT-Consulting');
+    assert.equal((await call(it, 'DELETE', `/api/documents/${doc.body.id}`)).status, 204);
+    // Its activity lines sit in the Support area of the timeline.
+    const lines = (await call(admin, 'GET', `/api/users/${itId}/activities?area=support`)).body;
+    assert.ok(lines.length >= 3 && lines.every((l: any) => l.area === 'support' && l.kind.startsWith('ticket.')));
     assert.ok(!JSON.stringify((await call(anna, 'GET', '/api/support')).body).includes('Geheimer Name'));
     assert.equal((await detail(it, id)).thread[0].mine, true);
   });

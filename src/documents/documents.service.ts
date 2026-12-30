@@ -5,7 +5,7 @@ import { ActivityService } from '../activity/activity.service.js';
 import type { SessionUser } from '../auth/session-user.js';
 import { Database } from '../db/database.js';
 import { documentApprovals, documents, users } from '../db/schema.js';
-import { fillPlaceholders } from '../domain/rules.js';
+import { fillPlaceholders, IT_FIRM_NAME } from '../domain/rules.js';
 
 export interface DocumentInput {
   title: string;
@@ -86,14 +86,18 @@ export class DocumentsService {
         createdAt: documents.createdAt,
         updatedAt: documents.updatedAt,
         updatedByName: users.name,
+        updatedByFirm: users.itFirm,
       })
       .from(documents)
       .leftJoin(users, eq(users.id, documents.updatedBy))
       .where(eq(documents.id, id));
     if (!doc) throw new NotFoundException(NOT_FOUND);
     const approval = (await this.latestApprovals(me.id, id)).get(id) ?? null;
+    const { updatedByFirm, ...rest } = doc;
     return {
-      ...doc,
+      ...rest,
+      // The external IT firm's members are never named; their edits show the firm.
+      updatedByName: updatedByFirm ? IT_FIRM_NAME : doc.updatedByName,
       body: fillPlaceholders(doc.body, me.name),
       ...(me.role === 'management' ? { source: doc.body } : {}),
       myApproval: approval,

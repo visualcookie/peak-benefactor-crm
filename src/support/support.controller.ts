@@ -29,7 +29,7 @@ class TicketChangesDto {
 
 class StatusDto {
   @IsIn(TICKET_STATUSES) status: TicketStatus;
-  @IsOptional() @IsString() @MaxLength(400) reason?: string;
+  @IsOptional() @IsString() @MaxLength(200) reason?: string;
 }
 
 class PriorityDto {

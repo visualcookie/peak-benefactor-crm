@@ -441,7 +441,7 @@ test('benefactorVan: the five Benefactor vans, case-insensitive maker, nothing e
 
 test('support tickets: activity area and labels', async () => {
   const rules = await import('../src/domain/rules.ts');
-  assert.equal(activityArea('ticket.create'), 'team');
+  assert.equal(activityArea('ticket.create'), 'support');
   for (const s of rules.TICKET_STATUSES) assert.ok(rules.TICKET_STATUS_LABEL[s], s);
   for (const t of rules.TICKET_TYPES) assert.ok(rules.TICKET_TYPE_LABEL[t], t);
   for (const p of rules.TICKET_PRIORITIES) assert.ok(rules.TICKET_PRIORITY_LABEL[p], p);
