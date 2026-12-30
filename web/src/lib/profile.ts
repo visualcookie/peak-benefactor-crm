@@ -7,6 +7,7 @@ export const AREA_LABEL: Record<ActivityArea, string> = {
   customers: 'Kunden',
   cars: 'Fahrzeuge',
   team: 'Team',
+  support: 'Support',
 };
 
 /** "24.12. 14:05" in Berlin time. */

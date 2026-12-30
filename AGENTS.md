@@ -139,11 +139,11 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   switch on asks everyone to approve (the version rises if the current one was approved before). Approving a version
   that is not the current one is refused (409). Deleting a document deletes its approvals. Approval in the app only.
 - Support (`/support`, in character the desk of the external IT firm that wrote the app): everyone reports tickets
-  (Fehler, Änderungswunsch, Idee), sees all and comments (no +1, dropped 2026-12-30). The author edits their ticket
+  (Fehler, Änderungswunsch, Idee), sees all and comments (no +1, dropped 2026-12-30); its log lines are area `support`. The author edits their ticket
   while Neu; management edits all, sets status (Neu, Angenommen, In Arbeit, Erledigt, Abgelehnt with a Grund) and
   priority, deletes. A status change writes a line into the thread. Comments: own or management; status lines never.
 - IT-Firma (`users.it_firm`, management sets it in the member profile): a Leitung account of the firm. On the board its
-  name is never sent; it shows as `IT_FIRM_NAME` with a badge. It is external, not staff: not in the Team list for
+  name is never sent (also not as a document's last editor); it shows as `IT_FIRM_NAME` with a badge. It is external, not staff: not in the Team list for
   salesmen, not in the weekly payout (no line accepted), no Grundgehalt in the Auswertung. It keeps every Leitung
   right and still approves required documents. Decided 2026-12-30 instead of a third role.
 - ESM: relative imports in `src/` end in `.js`.

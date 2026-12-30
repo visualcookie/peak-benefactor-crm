@@ -60,12 +60,12 @@ export function loginSearch(raw: Record<string, unknown>): { redirect?: string; 
   return clean({ redirect: text(raw.redirect), token: text(raw.token) });
 }
 
-/** Spesen filters: KW (the Monday, YYYY-MM-DD), Monat (YYYY-MM), Kategorie, Person (member id or "firma"), Status. */
 /** /support?ticket=<id> opens that ticket. */
 export function supportSearch(raw: Record<string, unknown>): { ticket?: string } {
   return clean({ ticket: text(raw.ticket) });
 }
 
+/** Spesen filters: KW (the Monday, YYYY-MM-DD), Monat (YYYY-MM), Kategorie, Person (member id or "firma"), Status. */
 export function expensesSearch(raw: Record<string, unknown>): {
   kw?: string;
   monat?: string;
