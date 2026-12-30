@@ -26,6 +26,7 @@ export {
   Clock01Icon as ExtendIcon,
   DashboardSquare01Icon as DashboardIcon,
   Delete02Icon as DeleteIcon,
+  Download04Icon as DownloadIcon,
   GitMergeIcon as MergeIcon,
   HourglassIcon as WaitingIcon,
   ImageUpload01Icon as ImageUploadIcon,

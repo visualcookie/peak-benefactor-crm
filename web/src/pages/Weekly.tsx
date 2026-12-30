@@ -9,6 +9,7 @@ import { SearchInput } from '../ui/fields.tsx';
 import { SearchIcon, WeekIcon } from '../ui/icons.ts';
 import { panel } from '../ui/styles.ts';
 import { AvailableRow, ChosenRow } from './WeeklyRow.tsx';
+import { WeekPosterPanel } from './WeekPoster.tsx';
 
 const byName = (a: CatalogCar, b: CatalogCar) => a.name.localeCompare(b.name, 'de');
 const list = 'max-h-[min(560px,60vh)] overflow-y-auto';
@@ -108,6 +109,7 @@ export function Weekly() {
           )}
         </section>
       </div>
+      <WeekPosterPanel cars={chosen} week={week} />
     </>
   );
 }

@@ -45,6 +45,9 @@ share one queue, `src/exclusive.ts`. Auswertung: `src/report/` (`ReportModule`, 
 maths in `src/domain/report.ts`; web `/auswertung` (`Report.tsx`, `ReportCharts.tsx` with Recharts, `ReportTable.tsx`).
 Ranks, employment dates and salary rates: `users.rank`, `employed_from`, `employed_until`, `settings` keys `salary.<rank>`.
 Helpers in `web/src/lib/expenses.ts`, `report.ts`, `payout.ts`. Migration `drizzle/0004_budget.sql`.
+Wochensortiment-Grafik: panel "Grafik" on `/wochensortiment` (`web/src/pages/WeekPoster.tsx`, layout maths in
+`web/src/lib/posterLayout.ts`), a 2000×1000 snapshot of the week's cars, exported as PNG in the browser (html-to-image);
+ported from the graphics studio benefactor-autohaus at half size. Spec `docs/superpowers/specs/2026-12-30-week-poster-design.md`.
 Start: `SYSTEM_START` (`src/domain/rules.ts`, Monday 2027-01-04 = KW 1/2027) is where the Auswertung, Spesen and Grundgehalt begin;
 KW 53/2026 and before were paid and booked in the sheet, nothing of it is imported. Migration `0005_fresh_start.sql` deleted the old Spesen and
 payouts once (payouts that settled sales stay); old sales stay. `systemStart()` (`src/domain/system-start.ts`) is the one reader: under
