@@ -29,7 +29,8 @@ export function Weekly() {
 
   const { available, chosen, matches } = useMemo(() => {
     const cars = data ?? [];
-    const available = cars.filter((c) => !c.inWeek).sort(byName);
+    // Börse cars are sold from the Börse page, never in the week.
+    const available = cars.filter((c) => !c.inWeek && c.category !== 'exchange').sort(byName);
     const q = query.trim().toLowerCase();
     const matches = q
       ? available.filter((c) => `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q))

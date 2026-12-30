@@ -100,8 +100,8 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
 - A showroom (Aussteller) sale never counts towards the week quota, unlike the sheet (decided 2026-12-25); the import report's quota
   differences on such cars are expected. Lagerfahrzeuge and Aussteller get no delivery date, only catalogue orders do.
 - Sondermodell (`special`, vans aside) and Börse (`exchange`) cars are sold only as showroom units, never ordered or restocked
-  (no quota, no catalogue order, also not by management). They may be in the week while a unit is free;
-  sold out a Sondermodell stays faded "Ausverkauft", a Börse car disappears from Verkaufen. Börse units are priced from their own EK and margin, other units from their own EK
+  (no quota, no catalogue order, also not by management). A Sondermodell may be in the week while a unit is free; a Börse
+  car never is (API 400, not offered on `/wochensortiment`, decided 2026-12-30); sold out a Sondermodell stays faded "Ausverkauft", a Börse car disappears from Verkaufen. Börse units are priced from their own EK and margin, other units from their own EK
   (Sondermodell: plus the model's margin; regular units sell at the model's VK Woche). No Gewerbepreis on Börse cars.
 - A car is Sondermodell or Börse from its creation: editing (category, or unticking Van) never makes a car one, and a
   removed car can't come back as one it wasn't (API 409; use a new car with its own name). Changing away is allowed.

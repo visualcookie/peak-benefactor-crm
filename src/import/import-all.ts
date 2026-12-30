@@ -239,14 +239,14 @@ export async function importSheet(db: Database, sheet: Sheet, now = new Date()):
   });
   const clientsFromTab = customerByKey.size;
 
-  // 5. This week: cars ticked "Woche", quota from Wochensortiment (else the category's default).
+  // 5. This week: cars ticked "Woche", quota from Wochensortiment (else the category's default). Never Börse cars.
   const listedCars = await db.select().from(cars).where(isNull(cars.removedAt));
   const listedByKey = new Map(listedCars.map((c) => [carKey(c.name), c]));
   const quotaByKey = new Map(sheet.week.week.map((w) => [carKey(w.name), w.quota]));
   const weekCarIds = new Set<number>();
   for (const row of sheet.cars.cars.filter((r) => r.inWeek)) {
     const car = listedByKey.get(carKey(row.name));
-    if (!car || weekCarIds.has(car.id)) continue;
+    if (!car || car.category === 'exchange' || weekCarIds.has(car.id)) continue;
     weekCarIds.add(car.id);
     await db.insert(weeklyCars).values({
       weekStart: currentWeek,

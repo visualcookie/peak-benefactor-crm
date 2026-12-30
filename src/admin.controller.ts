@@ -349,7 +349,8 @@ export class AdminController {
       .from(cars)
       .where(and(eq(cars.id, carId), listed));
     if (!car) throw new BadRequestException('Fahrzeug nicht gefunden.');
-    // Sondermodelle and Börse cars are never ordered: in the week only while one of them is here.
+    if (car.category === 'exchange') throw new BadRequestException('Börsenfahrzeuge kommen nicht ins Wochensortiment.');
+    // Sondermodelle are never ordered: in the week only while one of them is here.
     if (unitOnly(car.category, car.van) && !(await this.catalog.freeUnits()).some((u) => u.carId === carId)) {
       throw new BadRequestException('Kein freies Fahrzeug vorhanden.');
     }

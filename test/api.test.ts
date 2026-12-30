@@ -2479,14 +2479,23 @@ describe('showroom unit details', () => {
     assert.equal(order.body.message, 'Nur als Aussteller verfügbar.');
   });
 
-  test('a unit-only car goes into the week only with a free unit', async () => {
-    const carId = await addCar({ name: 'Empty Börse Car', category: 'exchange', costPrice: 10_000, margin: 0 });
+  test('a Sondermodell goes into the week only with a free unit', async () => {
+    const carId = await addCar({ name: 'Empty Special Car', category: 'special', costPrice: 10_000, margin: 0 });
     const res = await call(admin, 'PUT', `/api/weekly/${carId}`, {});
     assert.equal(res.status, 400);
     assert.equal(res.body.message, 'Kein freies Fahrzeug vorhanden.');
     assert.equal((await entry(admin, carId)).inWeek, false);
-    assert.equal((await addUnit(carId, 10_000, { margin: 100 })).status, 204);
+    assert.equal((await addUnit(carId, 10_000)).status, 204);
     assert.equal((await call(admin, 'PUT', `/api/weekly/${carId}`, {})).status, 204);
+  });
+
+  test('a Börse car never goes into the week, also not with a free unit', async () => {
+    const carId = await addCar({ name: 'Week Börse Car', category: 'exchange', costPrice: 10_000, margin: 0 });
+    assert.equal((await addUnit(carId, 10_000, { margin: 100 })).status, 204);
+    const res = await call(admin, 'PUT', `/api/weekly/${carId}`, {});
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, 'Börsenfahrzeuge kommen nicht ins Wochensortiment.');
+    assert.equal((await entry(admin, carId)).inWeek, false);
   });
 
   test('everyone sees the Börse list', async () => {
