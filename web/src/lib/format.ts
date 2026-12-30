@@ -1,5 +1,5 @@
-import { berlinDay as berlinDayOf, TUNING_LABEL } from '../../../src/domain/rules.ts';
-import type { Approval, Category, SaleStatus, Tuning } from './api.ts';
+import { berlinDay as berlinDayOf, type SaleStatus, TUNING_LABEL, type Tuning } from '../../../src/domain/rules.ts';
+import type { Approval, Category } from './api.ts';
 
 export const money = (n: number) => `${n.toLocaleString('de-DE')} $`;
 

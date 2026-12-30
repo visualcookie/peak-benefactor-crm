@@ -9,6 +9,7 @@ import { SearchInput } from '../ui/fields.tsx';
 import { SearchIcon, WeekIcon } from '../ui/icons.ts';
 import { panel } from '../ui/styles.ts';
 import { AvailableRow, ChosenRow } from './WeeklyRow.tsx';
+import { WeekPosterPanel } from './WeekPoster.tsx';
 
 const byName = (a: CatalogCar, b: CatalogCar) => a.name.localeCompare(b.name, 'de');
 const list = 'max-h-[min(560px,60vh)] overflow-y-auto';
@@ -29,7 +30,8 @@ export function Weekly() {
 
   const { available, chosen, matches } = useMemo(() => {
     const cars = data ?? [];
-    const available = cars.filter((c) => !c.inWeek).sort(byName);
+    // Börse cars are sold from the Börse page, never in the week.
+    const available = cars.filter((c) => !c.inWeek && c.category !== 'exchange').sort(byName);
     const q = query.trim().toLowerCase();
     const matches = q
       ? available.filter((c) => `${c.name} ${c.maker} ${c.spawnName}`.toLowerCase().includes(q))
@@ -107,6 +109,7 @@ export function Weekly() {
           )}
         </section>
       </div>
+      <WeekPosterPanel cars={chosen} week={week} />
     </>
   );
 }

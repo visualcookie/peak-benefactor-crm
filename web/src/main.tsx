@@ -1,4 +1,6 @@
 import '@fontsource-variable/cormorant-garamond';
+// Real italics for the poster's subtitle (otherwise the browser slants the upright face).
+import '@fontsource-variable/cormorant-garamond/wght-italic.css';
 import '@fontsource-variable/manrope';
 import './styles.css';
 import { QueryClientProvider } from '@tanstack/react-query';

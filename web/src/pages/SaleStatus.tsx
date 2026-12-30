@@ -1,7 +1,14 @@
 import { Popover } from '@base-ui/react/popover';
 import { type FormEvent, useState } from 'react';
-import { discountPercent, paidStatus, SALE_STATUSES, unitSaleStatus, unpaid } from '../../../src/domain/rules.ts';
-import { api, type Sale, type SaleStatus } from '../lib/api.ts';
+import {
+  discountPercent,
+  paidStatus,
+  SALE_STATUSES,
+  type SaleStatus,
+  unitSaleStatus,
+  unpaid,
+} from '../../../src/domain/rules.ts';
+import { api, type Sale } from '../lib/api.ts';
 import { dateTime, money, STATUS, STEP, timeLeft, VAN_REFUND } from '../lib/format.ts';
 import { useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';

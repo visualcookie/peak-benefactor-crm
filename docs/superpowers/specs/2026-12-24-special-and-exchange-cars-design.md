@@ -18,7 +18,8 @@ Management must see which models can come up at the Börse (the sheet tab "Autob
    them ("Sondermodell", "Börse" in the column Kategorie); today the import maps both to `none`.
 2. Cars of these categories are only sold as units we own (showroom units). They can never be
    ordered: no quota, no restock, no catalogue order, also not by management.
-3. They may be in the weekly catalogue while a free unit exists. Each sale takes a unit; when none
+3. A Sondermodell may be in the weekly catalogue while a free unit exists; a Börse car never is
+   (decided 2026-12-30: Börse cars are sold from the Börse page). Each sale takes a unit; when none
    is left the car shows as sold out, with no restock.
 4. **Every** showroom unit (any category) gets a Kennzeichen and a Tuningstand when it is added.
    A sale of a unit takes both over; nobody is asked for the Kennzeichen again.

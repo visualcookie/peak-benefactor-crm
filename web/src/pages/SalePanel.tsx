@@ -12,9 +12,10 @@ import {
   EXCEPTION_REASON_MAX,
   EXCEPTION_REASON_MISSING,
   orderOnly,
+  type SaleStatus,
   unitOnly,
 } from '../../../src/domain/rules.ts';
-import { api, type CatalogCar, type Customer, type SaleStatus, type ShowroomUnit } from '../lib/api.ts';
+import { api, type CatalogCar, type Customer, type ShowroomUnit } from '../lib/api.ts';
 import { date, money } from '../lib/format.ts';
 import { apiQuery } from '../lib/query.ts';
 import { isManagement, useSession } from '../lib/session.ts';
