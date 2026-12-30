@@ -48,6 +48,9 @@ Helpers in `web/src/lib/expenses.ts`, `report.ts`, `payout.ts`. Migration `drizz
 Wochensortiment-Grafik: panel "Grafik" on `/wochensortiment` (`web/src/pages/WeekPoster.tsx`, layout maths in
 `web/src/lib/posterLayout.ts`), a 2000×1000 snapshot of the week's cars, exported as PNG in the browser (html-to-image);
 ported from the graphics studio benefactor-autohaus at half size. Spec `docs/superpowers/specs/2026-12-30-week-poster-design.md`.
+Support: `src/support/` (`SupportModule`, `/api/support`), tables `tickets`, `ticket_comments` and
+`users.it_firm` (migration `0008_support.sql`); web `/support` (`Support.tsx`, `TicketView.tsx`, `TicketDialog.tsx`,
+`TicketParts.tsx`), helpers in `web/src/lib/support.ts`. Spec `docs/superpowers/specs/2026-12-30-support-board-design.md`.
 Start: `SYSTEM_START` (`src/domain/rules.ts`, Monday 2027-01-04 = KW 1/2027) is where the Auswertung, Spesen and Grundgehalt begin;
 KW 53/2026 and before were paid and booked in the sheet, nothing of it is imported. Migration `0005_fresh_start.sql` deleted the old Spesen and
 payouts once (payouts that settled sales stay); old sales stay. `systemStart()` (`src/domain/system-start.ts`) is the one reader: under
@@ -135,6 +138,14 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   Saving a changed text: "Korrektur" keeps the version, "Neue Fassung" raises it (everyone approves again). Turning the
   switch on asks everyone to approve (the version rises if the current one was approved before). Approving a version
   that is not the current one is refused (409). Deleting a document deletes its approvals. Approval in the app only.
+- Support (`/support`, in character the desk of the external IT firm that wrote the app): everyone reports tickets
+  (Fehler, Änderungswunsch, Idee), sees all and comments (no +1, dropped 2026-12-30). The author edits their ticket
+  while Neu; management edits all, sets status (Neu, Angenommen, In Arbeit, Erledigt, Abgelehnt with a Grund) and
+  priority, deletes. A status change writes a line into the thread. Comments: own or management; status lines never.
+- IT-Firma (`users.it_firm`, management sets it in the member profile): a Leitung account of the firm. On the board its
+  name is never sent; it shows as `IT_FIRM_NAME` with a badge. It is external, not staff: not in the Team list for
+  salesmen, not in the weekly payout (no line accepted), no Grundgehalt in the Auswertung. It keeps every Leitung
+  right and still approves required documents. Decided 2026-12-30 instead of a third role.
 - ESM: relative imports in `src/` end in `.js`.
 - No Prisma.
 - Sign-in: only existing, unlocked accounts get and can use a login link; unknown addresses get the same answer

@@ -9,6 +9,9 @@ import {
   RANKS,
   SALE_STATUSES,
   SALE_TO,
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  TICKET_TYPES,
   TUNINGS,
   WISH_STATUSES,
 } from '../domain/rules.js';
@@ -31,6 +34,8 @@ export const users = sqliteTable('users', {
   /** First and last day (YYYY-MM-DD) of the employment; null = not set. */
   employedFrom: text('employed_from'),
   employedUntil: text('employed_until'),
+  /** An account of the external IT firm: speaks as the firm on the support board; not staff (Team, payout, Grundgehalt). */
+  itFirm: integer('it_firm', { mode: 'boolean' }).notNull().default(false),
 });
 
 /** The log of every change, shown as a member's timeline. */
@@ -352,4 +357,40 @@ export const documentApprovals = sqliteTable(
     uniqueIndex('document_approvals_document_user_version_idx').on(t.documentId, t.userId, t.version),
     index('document_approvals_user_id_idx').on(t.userId),
   ],
+);
+
+/** Support tickets: reports of bugs, change requests and ideas for the external IT firm. */
+export const tickets = sqliteTable('tickets', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  type: text('type', { enum: TICKET_TYPES }).notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  status: text('status', { enum: TICKET_STATUSES }).notNull().default('new'),
+  priority: text('priority', { enum: TICKET_PRIORITIES }).notNull().default('normal'),
+  rejectReason: text('reject_reason').notNull().default(''),
+  createdBy: integer('created_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+  statusChangedAt: text('status_changed_at').notNull(),
+});
+
+/** The thread of a ticket: comments and one line per status change. */
+export const ticketComments = sqliteTable(
+  'ticket_comments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    ticketId: integer('ticket_id')
+      .notNull()
+      .references(() => tickets.id),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    kind: text('kind', { enum: ['comment', 'status'] }).notNull(),
+    body: text('body').notNull(),
+    createdAt: text('created_at').notNull(),
+    editedAt: text('edited_at'),
+  },
+  (t) => [index('ticket_comments_ticket_id_idx').on(t.ticketId)],
 );

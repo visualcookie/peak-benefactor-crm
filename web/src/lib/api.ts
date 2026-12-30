@@ -5,6 +5,9 @@ import type {
   Rank,
   SaleStatus,
   SaleTo,
+  TicketPriority,
+  TicketStatus,
+  TicketType,
   Tuning,
   WishStatus,
 } from '../../../src/domain/rules.ts';
@@ -92,6 +95,8 @@ export interface Member {
   iban?: string;
   /** Management only. */
   rank?: Rank;
+  /** Management only: an account of the external IT firm (not staff). */
+  itFirm?: boolean;
 }
 
 /** One line of a member's timeline. link is an app path, or null. */
@@ -128,6 +133,8 @@ export interface Profile {
     rank?: Rank;
     employedFrom?: string | null;
     employedUntil?: string | null;
+    /** An account of the external IT firm (not staff). */
+    itFirm?: boolean;
   };
   figures: { week: Figures; total: Figures };
   activities: Activity[];
@@ -448,6 +455,49 @@ export interface Expense {
   reimbursedAt: string | null;
   createdBy: number;
   mine: boolean;
+}
+
+/** Who wrote something on the support board; an IT-Firma member shows as the firm (id null). */
+export interface TicketAuthor {
+  id: number | null;
+  name: string;
+  firm: boolean;
+}
+
+/** GET /api/support: one ticket on the board. */
+export interface TicketSummary {
+  id: number;
+  type: TicketType;
+  title: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  author: TicketAuthor;
+  createdAt: string;
+  statusChangedAt: string;
+  comments: number;
+  mine: boolean;
+}
+
+export interface TicketComment {
+  id: number;
+  kind: 'comment' | 'status';
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  author: TicketAuthor;
+  mine: boolean;
+}
+
+/** GET /api/support/:id. */
+export interface TicketDetail extends TicketSummary {
+  body: string;
+  rejectReason: string;
+  thread: TicketComment[];
+}
+
+export interface SupportBoard {
+  firmName: string;
+  tickets: TicketSummary[];
 }
 
 /** GET /api/report?by=week|month (management): periods newest first. Mirrors `Report` in `src/domain/report.ts`. */

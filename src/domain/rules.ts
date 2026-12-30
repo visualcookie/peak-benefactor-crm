@@ -384,6 +384,34 @@ export function normalizeIban(raw: string): string | null {
   return /^(\d{5,6})?$/.test(s) ? s : null;
 }
 
+/** Support tickets (`/support`): the external IT firm's board. */
+export const TICKET_TYPES = ['bug', 'change', 'idea'] as const;
+export type TicketType = (typeof TICKET_TYPES)[number];
+export const TICKET_STATUSES = ['new', 'accepted', 'in_progress', 'done', 'rejected'] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export const TICKET_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
+export const TICKET_TYPE_LABEL: Record<TicketType, string> = {
+  bug: 'Fehler',
+  change: 'Änderungswunsch',
+  idea: 'Idee',
+};
+export const TICKET_STATUS_LABEL: Record<TicketStatus, string> = {
+  new: 'Neu',
+  accepted: 'Angenommen',
+  in_progress: 'In Arbeit',
+  done: 'Erledigt',
+  rejected: 'Abgelehnt',
+};
+export const TICKET_PRIORITY_LABEL: Record<TicketPriority, string> = {
+  low: 'Niedrig',
+  normal: 'Normal',
+  high: 'Hoch',
+  urgent: 'Dringend',
+};
+/** The external IT firm that, in character, wrote the app. Members flagged IT-Firma speak under this name. */
+export const IT_FIRM_NAME = 'Benefactor IT-Consulting';
+
 export const ACTIVITY_AREAS = ['sales', 'merkliste', 'customers', 'cars', 'team'] as const;
 export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
 
@@ -400,6 +428,7 @@ const AREA_OF_PREFIX: Record<string, ActivityArea> = {
   profile: 'team',
   document: 'team',
   expense: 'team',
+  ticket: 'team',
 };
 /** The area of an activity kind is the part before the dot. */
 export const activityArea = (kind: string): ActivityArea => AREA_OF_PREFIX[kind.split('.')[0]] ?? 'team';

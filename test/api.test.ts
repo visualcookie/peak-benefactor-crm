@@ -453,6 +453,9 @@ const MANAGEMENT_ROUTES: [string, string][] = [
   ['DELETE', '/api/sales/:id'],
   ['POST', '/api/payouts'],
   ['GET', '/api/report'],
+  ['DELETE', '/api/support/:id'],
+  ['POST', '/api/support/:id/status'],
+  ['POST', '/api/support/:id/priority'],
   ['POST', '/api/cars'],
   ['PUT', '/api/cars/:id'],
   ['PATCH', '/api/cars/:id'],
@@ -3882,6 +3885,58 @@ describe('team profiles', () => {
     assert.equal(again.iban, '65432');
     assert.equal((await call(anna, 'GET', '/api/provision')).body.sellers, undefined);
   });
+
+  test('an IT-Firma account is external: not in the Team for salesmen, the payout or the Grundgehalt', async () => {
+    const week = weekStart();
+    assert.equal(
+      (
+        await call(admin, 'POST', '/api/users', {
+          email: 'firma@example.test',
+          name: 'Firma Konto',
+          role: 'management',
+        })
+      ).status,
+      204,
+    );
+    const firm = ((await call(admin, 'GET', '/api/users')).body as any[]).find((u) => u.email === 'firma@example.test');
+    assert.equal(firm.itFirm, false);
+
+    assert.equal((await call(admin, 'PATCH', `/api/users/${firm.id}`, { itFirm: true })).status, 204);
+    const full = ((await call(admin, 'GET', '/api/users')).body as any[]).find((u) => u.id === firm.id);
+    assert.equal(full.itFirm, true, 'management still sees and edits it');
+    assert.ok(!((await call(anna, 'GET', '/api/users')).body as any[]).some((u) => u.id === firm.id));
+
+    const members = (await call(admin, 'GET', `/api/provision?week=${week}`)).body.members as any[];
+    assert.ok(!members.some((m) => m.userId === firm.id));
+    const pay = await call(
+      admin,
+      'POST',
+      '/api/payouts',
+      payoutBody(0, [{ userId: firm.id, kind: 'bonus', amount: 100, note: 'x' }], { payPool: false }),
+    );
+    assert.equal(pay.status, 400, JSON.stringify(pay.body));
+
+    // The Auswertung's Grundgehalt (estimate) leaves it out. Earlier tests paid this KW, so check the member list.
+    const { reportMembers } = await import('../dist/report/report.service.js');
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    const rows = (await client.execute('select * from users')).rows;
+    client.close();
+    const people = rows.map((r: any) => ({
+      ...r,
+      itFirm: Boolean(r.it_firm),
+      deletedAt: r.deleted_at,
+      employedFrom: r.employed_from,
+      employedUntil: r.employed_until,
+    }));
+    const only = (id: number) => reportMembers(people.filter((p: any) => p.id === id)).length;
+    assert.equal(only(firm.id), 0);
+    assert.equal(only(annaId), 1);
+
+    // A member cannot flag themselves through the profile.
+    assert.equal((await call(anna, 'PATCH', '/api/profile', { itFirm: true })).status, 204);
+    const annaNow = ((await call(admin, 'GET', '/api/users')).body as any[]).find((u) => u.id === annaId);
+    assert.equal(annaNow.itFirm, false);
+  });
 });
 
 describe('editing a showroom unit', () => {
@@ -5474,5 +5529,143 @@ describe('auswertung', () => {
     const { kpis } = await fetchReport();
     assert.equal(typeof kpis.tiedCapital, 'number');
     assert.equal(typeof kpis.unitsInStock, 'number');
+  });
+});
+
+describe('support', () => {
+  const ticket = (o: Record<string, unknown> = {}) => ({
+    type: 'bug',
+    title: 'Knopf geht nicht',
+    body: 'Beim Speichern passiert nichts.',
+    ...o,
+  });
+  const create = async (cookie: string, o: Record<string, unknown> = {}) => {
+    const res = await call(cookie, 'POST', '/api/support', ticket(o));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.id as number;
+  };
+  const board = async (cookie: string) => (await call(cookie, 'GET', '/api/support')).body;
+  const detail = async (cookie: string, id: number) => (await call(cookie, 'GET', `/api/support/${id}`)).body;
+  const ticketLines = async (userId: number) => {
+    const client = createClient({ url: process.env.DATABASE_URL! });
+    const rows = (
+      await client.execute({
+        sql: "select kind from activities where user_id = ? and kind like 'ticket.%' order by id",
+        args: [userId],
+      })
+    ).rows.map((r) => r.kind);
+    client.close();
+    return rows;
+  };
+
+  test('anyone reports a ticket; everyone sees it', async () => {
+    const before = (await ticketLines(annaId)).length;
+    const id = await create(anna);
+    const mine = (await board(anna)).tickets.find((t: any) => t.id === id);
+    assert.equal(mine.status, 'new');
+    assert.equal(mine.priority, 'normal');
+    assert.equal('votes' in mine, false, 'no +1');
+    assert.equal(mine.mine, true);
+    assert.equal('page' in mine, false);
+    assert.deepEqual(mine.author, { id: annaId, name: 'Anna', firm: false });
+    assert.equal((await board(ben)).tickets.find((t: any) => t.id === id).mine, false);
+    assert.equal((await board(ben)).firmName, 'Benefactor IT-Consulting');
+    assert.equal((await call(anna, 'POST', `/api/support/${id}/comments`, { body: 'Noch da.' })).status, 201);
+    assert.equal((await ticketLines(annaId)).length - before, 2, 'one line per write');
+  });
+
+  test('bad input is refused', async () => {
+    assert.equal((await call(anna, 'POST', '/api/support', ticket({ title: ' ' }))).status, 400);
+    assert.equal((await call(anna, 'POST', '/api/support', ticket({ title: 'x'.repeat(121) }))).status, 400);
+    assert.equal((await call(anna, 'POST', '/api/support', ticket({ type: 'wish' }))).status, 400);
+    assert.equal((await call(anna, 'POST', '/api/support', ticket({ body: '' }))).status, 400);
+    // There is no Seite field: the whitelist strips it.
+    const stripped = await call(anna, 'POST', '/api/support', ticket({ page: 'Spesen' }));
+    assert.equal(stripped.status, 201);
+    assert.equal('page' in (await call(anna, 'GET', `/api/support/${stripped.body.id}`)).body, false);
+  });
+
+  test('the author edits while Neu, management always; others never', async () => {
+    const id = await create(anna);
+    assert.equal((await call(ben, 'PATCH', `/api/support/${id}`, { title: 'Ben' })).status, 403);
+    assert.equal((await call(anna, 'PATCH', `/api/support/${id}`, { title: 'Neu formuliert' })).status, 204);
+    assert.equal((await detail(anna, id)).title, 'Neu formuliert');
+    assert.equal((await call(admin, 'POST', `/api/support/${id}/status`, { status: 'accepted' })).status, 204);
+    assert.equal((await call(anna, 'PATCH', `/api/support/${id}`, { title: 'Zu spät' })).status, 403);
+    assert.equal((await call(admin, 'PATCH', `/api/support/${id}`, { type: 'change' })).status, 204);
+    assert.equal((await detail(anna, id)).type, 'change');
+  });
+
+  test('salesmen cannot work the board', async () => {
+    const id = await create(anna);
+    assert.equal((await call(ben, 'POST', `/api/support/${id}/status`, { status: 'done' })).status, 403);
+    assert.equal((await call(anna, 'POST', `/api/support/${id}/priority`, { priority: 'urgent' })).status, 403);
+    assert.equal((await call(anna, 'DELETE', `/api/support/${id}`)).status, 403);
+    assert.equal((await call(admin, 'POST', `/api/support/${id}/priority`, { priority: 'urgent' })).status, 204);
+    assert.equal((await detail(anna, id)).priority, 'urgent');
+  });
+
+  test('rejecting needs a Grund; the status line tells it', async () => {
+    const id = await create(anna);
+    const reject = (reason?: string) =>
+      call(admin, 'POST', `/api/support/${id}/status`, { status: 'rejected', reason });
+    assert.equal((await reject()).status, 400);
+    assert.equal((await reject('   ')).status, 400);
+    assert.equal((await reject(' doppelt ')).status, 204);
+    const d = await detail(anna, id);
+    assert.equal(d.status, 'rejected');
+    assert.equal(d.rejectReason, 'doppelt');
+    assert.equal(d.thread.at(-1).kind, 'status');
+    assert.equal(d.thread.at(-1).body, 'Status: Abgelehnt – doppelt');
+    assert.equal((await reject('nochmal')).status, 409);
+    assert.equal((await call(admin, 'POST', `/api/support/${id}/status`, { status: 'new' })).status, 204);
+    assert.equal((await detail(anna, id)).rejectReason, '');
+  });
+
+  test('an IT-Firma member speaks as the firm; the real name never reaches the client', async () => {
+    assert.equal(
+      (await call(admin, 'POST', '/api/users', { email: 'it@example.test', name: 'Geheimer Name', role: 'management' }))
+        .status,
+      204,
+    );
+    const it = await signIn('it@example.test');
+    const itId = ((await call(admin, 'GET', '/api/users')).body as any[]).find((u) => u.email === 'it@example.test').id;
+    assert.equal((await call(admin, 'PATCH', `/api/users/${itId}`, { itFirm: true })).status, 204);
+    const id = await create(it, { title: 'Wartung' });
+    assert.equal((await call(it, 'POST', `/api/support/${id}/comments`, { body: 'Wir prüfen das.' })).status, 201);
+    assert.equal((await call(it, 'POST', `/api/support/${id}/status`, { status: 'in_progress' })).status, 204);
+    const res = await call(anna, 'GET', `/api/support/${id}`);
+    const firm = { id: null, name: 'Benefactor IT-Consulting', firm: true };
+    assert.deepEqual(res.body.author, firm);
+    for (const line of res.body.thread) assert.deepEqual(line.author, firm);
+    assert.ok(!JSON.stringify(res.body).includes('Geheimer Name'));
+    assert.ok(!JSON.stringify((await call(anna, 'GET', '/api/support')).body).includes('Geheimer Name'));
+    assert.equal((await detail(it, id)).thread[0].mine, true);
+  });
+
+  test('comments: own or management; status lines are not edited', async () => {
+    const id = await create(anna);
+    const c = await call(anna, 'POST', `/api/support/${id}/comments`, { body: 'Mehr Infos' });
+    assert.equal(c.status, 201);
+    const cid = c.body.id;
+    assert.equal((await call(ben, 'PATCH', `/api/support/comments/${cid}`, { body: 'Ben' })).status, 403);
+    assert.equal((await call(anna, 'PATCH', `/api/support/comments/${cid}`, { body: 'Noch mehr' })).status, 204);
+    const line = (await detail(ben, id)).thread.find((l: any) => l.id === cid);
+    assert.equal(line.body, 'Noch mehr');
+    assert.ok(line.editedAt);
+    assert.equal((await call(admin, 'POST', `/api/support/${id}/status`, { status: 'done' })).status, 204);
+    const status = (await detail(ben, id)).thread.find((l: any) => l.kind === 'status');
+    assert.equal((await call(admin, 'PATCH', `/api/support/comments/${status.id}`, { body: 'x' })).status, 409);
+    assert.equal((await call(ben, 'DELETE', `/api/support/comments/${cid}`)).status, 403);
+    assert.equal((await call(admin, 'DELETE', `/api/support/comments/${cid}`)).status, 204);
+    assert.equal((await detail(ben, id)).comments, 0);
+  });
+
+  test('management deletes a ticket with its comments', async () => {
+    const id = await create(anna);
+    assert.equal((await call(ben, 'POST', `/api/support/${id}/comments`, { body: 'Ich auch' })).status, 201);
+    assert.equal((await call(admin, 'DELETE', `/api/support/${id}`)).status, 204);
+    assert.equal((await call(anna, 'GET', `/api/support/${id}`)).status, 404);
+    assert.ok(!(await board(anna)).tickets.some((t: any) => t.id === id));
   });
 });
