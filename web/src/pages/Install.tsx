@@ -218,8 +218,13 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen px-[clamp(1rem,3vw,3rem)] py-[clamp(1.5rem,4vw,3rem)]">
       <div className="mx-auto max-w-3xl">
-        <p className="font-display text-2xl font-semibold tracking-[0.06em] text-white">Benefactor</p>
-        <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Einrichtung</p>
+        <div className="flex items-center gap-3">
+          <img src="/logo.png" alt="" className="h-10 w-auto" />
+          <div>
+            <p className="font-display text-2xl font-semibold tracking-[0.06em] text-white">Benefactor</p>
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">Einrichtung</p>
+          </div>
+        </div>
         <h1 className="mt-8 text-4xl">App einrichten</h1>
         <p className="mt-1 mb-8 text-sm text-white/50">
           Einmalig: prüft die Mail-Einstellungen, übernimmt die Daten aus der Tabelle und schickt den ersten

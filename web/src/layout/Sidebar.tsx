@@ -147,7 +147,7 @@ export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onT
       aria-label={label}
       title={label}
       aria-expanded={!collapsed}
-      className={`fixed top-[38px] z-30 hidden h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 shadow-lg shadow-black/40 transition-[left,color,border-color] duration-200 hover:border-gold/60 hover:text-gold focus-visible:outline-2 focus-visible:outline-gold lg:flex ${
+      className={`fixed top-[44px] z-30 hidden h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-ink text-white/60 shadow-lg shadow-black/40 transition-[left,color,border-color] duration-200 hover:border-gold/60 hover:text-gold focus-visible:outline-2 focus-visible:outline-gold lg:flex ${
         collapsed ? 'left-14' : 'left-64'
       }`}
     >
@@ -189,13 +189,16 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
 
   const full = (
     <div className="flex h-full w-64 flex-col">
-      <div className="px-4 pt-6 pb-8">
-        <p className="whitespace-nowrap font-display text-[28px] leading-none font-semibold tracking-[0.06em] text-white">
-          Benefactor
-        </p>
-        <p className="mt-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">
-          Cars · CRM
-        </p>
+      <div className="flex items-center gap-3 px-4 pt-6 pb-8">
+        <img src="/logo.png" alt="" className="h-10 w-auto shrink-0" />
+        <div>
+          <p className="whitespace-nowrap font-display text-[24px] leading-none font-semibold tracking-[0.06em] text-white">
+            Benefactor
+          </p>
+          <p className="mt-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.32em] text-gold">
+            Cars · CRM
+          </p>
+        </div>
       </div>
       <nav className="flex-1 space-y-7 overflow-y-auto" aria-label="Hauptnavigation">
         <Group title="Verkauf" items={verkauf} onNavigate={onNavigate} />
@@ -226,6 +229,7 @@ export function Sidebar({ onNavigate, collapsed }: { onNavigate?: () => void; co
           collapsed ? 'opacity-100 delay-100' : 'opacity-0'
         }`}
       >
+        <img src="/logo.png" alt="" className="absolute top-[44px] left-3 h-6 w-auto -translate-y-1/2" />
         {/* Room for the toggle on the border; the links start about where the full list does. */}
         <nav className="flex-1 space-y-4 overflow-y-auto pt-[84px]" aria-label="Hauptnavigation">
           <RailGroup items={verkauf} />

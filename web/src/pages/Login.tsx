@@ -72,6 +72,7 @@ export function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center px-6">
       <div className="w-full max-w-sm">
+        <img src="/logo.png" alt="" className="mx-auto mb-5 h-24 w-auto" />
         <p className="text-center font-display text-5xl font-semibold tracking-[0.06em] text-white">Benefactor</p>
         <p className="mt-2 mb-10 text-center text-[11px] font-semibold uppercase tracking-[0.32em] text-gold">
           Cars · CRM
