@@ -57,6 +57,13 @@
       "when": 1798478811760,
       "tag": "0007_not_for_sale",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798660929841,
+      "tag": "0008_support",
+      "breakpoints": true
     }
   ]
 }

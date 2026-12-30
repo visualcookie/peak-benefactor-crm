@@ -28,7 +28,8 @@ export function Dialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  /** Usually text; a node for a title that is edited in place. */
+  title: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   className?: string;

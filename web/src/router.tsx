@@ -17,6 +17,7 @@ import {
   reportSearch,
   sellSearch,
   stringifySearch,
+  supportSearch,
 } from './lib/navigation.ts';
 import { queryClient } from './lib/query.ts';
 import { isManagement, meQuery } from './lib/session.ts';
@@ -124,6 +125,13 @@ const expensesRoute = createRoute({
   component: lazyRouteComponent(() => import('./pages/Expenses.tsx'), 'Expenses'),
   validateSearch: expensesSearch,
 });
+// Support: the IT firm's board of bug reports, change requests and ideas; ?ticket=<id> opens one.
+const supportRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/support',
+  component: lazyRouteComponent(() => import('./pages/Support.tsx'), 'Support'),
+  validateSearch: supportSearch,
+});
 // Team is a phone list for salesmen; a profile is open to its member and to management.
 const teamRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -210,6 +218,7 @@ const routeTree = rootRoute.addChildren([
     documentRoute,
     teamRoute,
     expensesRoute,
+    supportRoute,
     memberRoute,
     profileRoute,
     managementRoute.addChildren([

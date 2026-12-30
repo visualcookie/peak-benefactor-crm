@@ -49,7 +49,9 @@ function checkWeek(day: unknown, what: string): string {
 }
 
 /** The stand-in account for former sellers (a deleted member's address is of the same domain, but they are paid). */
-const isFormerAccount = (p: { email: string; deletedAt: string | null }) => p.deletedAt === null && isStandIn(p.email);
+/** Not paid by the payout: the former sellers' stand-in account and the external IT firm's accounts. */
+const isFormerAccount = (p: { email: string; deletedAt: string | null; itFirm: boolean }) =>
+  p.itFirm || (p.deletedAt === null && isStandIn(p.email));
 
 /** The weekly payout (Grundgehalt, Provision, Bonus) and the pool it settles. */
 @Injectable()
@@ -184,6 +186,7 @@ export class PayoutsService {
           name: users.name,
           email: users.email,
           deletedAt: users.deletedAt,
+          itFirm: users.itFirm,
           employedFrom: users.employedFrom,
           employedUntil: users.employedUntil,
         })

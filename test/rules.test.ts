@@ -438,3 +438,12 @@ test('benefactorVan: the five Benefactor vans, case-insensitive maker, nothing e
   assert.equal(benefactorVan('Benefactor', 'Schafter'), false);
   assert.equal(benefactorVan('', 'Jogger'), false);
 });
+
+test('support tickets: activity area and labels', async () => {
+  const rules = await import('../src/domain/rules.ts');
+  assert.equal(activityArea('ticket.create'), 'team');
+  for (const s of rules.TICKET_STATUSES) assert.ok(rules.TICKET_STATUS_LABEL[s], s);
+  for (const t of rules.TICKET_TYPES) assert.ok(rules.TICKET_TYPE_LABEL[t], t);
+  for (const p of rules.TICKET_PRIORITIES) assert.ok(rules.TICKET_PRIORITY_LABEL[p], p);
+  assert.equal(rules.IT_FIRM_NAME, 'Benefactor IT-Consulting');
+});

@@ -24,6 +24,8 @@ export {
   CheckmarkBadge01Icon as ApprovalIcon,
   CheckmarkCircle02Icon as SuccessIcon,
   Clock01Icon as ExtendIcon,
+  Comment01Icon as CommentIcon,
+  CustomerSupportIcon as SupportIcon,
   DashboardSquare01Icon as DashboardIcon,
   Delete02Icon as DeleteIcon,
   Download04Icon as DownloadIcon,

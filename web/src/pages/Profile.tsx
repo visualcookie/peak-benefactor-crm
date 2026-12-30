@@ -19,7 +19,7 @@ import { AREA_LABEL, activityTime, deleteQuestion } from '../lib/profile.ts';
 import { apiQuery, queryClient, refresh } from '../lib/query.ts';
 import { isManagement, meQuery, useSession } from '../lib/session.ts';
 import { Button } from '../ui/Button.tsx';
-import { Badge, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
+import { Badge, Checkbox, Empty, ErrorState, Loading, PageHeader, Segmented } from '../ui/display.tsx';
 import { Select, TextField } from '../ui/fields.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { CheckIcon, DeleteIcon, IbanIcon, LockIcon, PhoneIcon, UnlockIcon } from '../ui/icons.ts';
@@ -68,6 +68,7 @@ export function Profile() {
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone={user.role === 'management' ? 'gold' : 'neutral'}>{ROLE[user.role]}</Badge>
             {!user.active && <Badge tone="red">Gesperrt</Badge>}
+            {user.itFirm && <Badge tone="gold">IT-Firma</Badge>}
             {own && <span>Mein Profil</span>}
           </span>
         }
@@ -78,7 +79,7 @@ export function Profile() {
           <h2 className="mb-4 font-display text-2xl">Angaben</h2>
           {/* Keyed on the saved values, so the form starts over after a reload. */}
           <Details
-            key={`${user.name}|${user.email}|${user.role}|${user.phone}|${user.iban}|${user.active}|${user.rank}|${user.employedFrom}|${user.employedUntil}`}
+            key={`${user.name}|${user.email}|${user.role}|${user.phone}|${user.iban}|${user.active}|${user.rank}|${user.employedFrom}|${user.employedUntil}|${user.itFirm}`}
             data={data}
             mode={management && !isStandIn(user.email) ? 'management' : own ? 'own' : 'read'}
             own={own}
@@ -112,6 +113,7 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
   const [rank, setRank] = useState<Rank>(user.rank ?? 'angestellt');
   const [employedFrom, setEmployedFrom] = useState(user.employedFrom ?? '');
   const [employedUntil, setEmployedUntil] = useState(user.employedUntil ?? '');
+  const [itFirm, setItFirm] = useState(Boolean(user.itFirm));
   const [phone, setPhone] = useState(user.phone);
   const [iban, setIban] = useState(user.iban);
   const [ibanError, setIbanError] = useState('');
@@ -143,7 +145,8 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
         role !== user.role ||
         rank !== user.rank ||
         employedFrom !== (user.employedFrom ?? '') ||
-        employedUntil !== (user.employedUntil ?? '')));
+        employedUntil !== (user.employedUntil ?? '') ||
+        itFirm !== Boolean(user.itFirm)));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -160,6 +163,7 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
           ...(own ? {} : { role, rank }),
           employedFrom: employedFrom || null,
           employedUntil: employedUntil || null,
+          itFirm,
         });
       } else {
         await api('profile', 'PATCH', { phone, iban });
@@ -261,6 +265,15 @@ function Details({ data, mode, own }: { data: ProfileData; mode: Mode; own: bool
               value={employedUntil}
               onChange={(e) => setEmployedUntil(e.target.value)}
             />
+          </div>
+          <div className="sm:col-span-2">
+            <Checkbox checked={itFirm} onCheckedChange={setItFirm}>
+              IT-Firma (externes Konto)
+            </Checkbox>
+            <p className="mt-1 text-xs text-white/45">
+              Spricht im Support als die IT-Firma. Nicht im Team für Verkäufer, nicht in der Auszahlung, kein
+              Grundgehalt.
+            </p>
           </div>
         </>
       )}

@@ -223,6 +223,11 @@ export function Switch({
   );
 }
 
+/** A grey bar standing in for text while it loads (give it a height and width). */
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div aria-hidden="true" className={`animate-pulse rounded-[3px] bg-white/[0.07] ${className}`} />;
+}
+
 /** A number with a label, for page summaries. */
 export function StatCard({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (

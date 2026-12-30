@@ -68,6 +68,7 @@ export interface UserChanges {
   phone?: string;
   iban?: string;
   rank?: Rank;
+  itFirm?: boolean;
   /** First and last day of the employment (YYYY-MM-DD); null clears it. */
   employedFrom?: string | null;
   employedUntil?: string | null;
@@ -124,11 +125,14 @@ export class UsersService {
     if (me.role === 'management') {
       return this.db.select(columns).from(users).where(isNull(users.deletedAt)).orderBy(users.name);
     }
-    return this.db
-      .select({ id: users.id, name: users.name, role: users.role, phone: users.phone, active: users.active })
-      .from(users)
-      .where(isNull(users.deletedAt))
-      .orderBy(users.name);
+    return (
+      this.db
+        .select({ id: users.id, name: users.name, role: users.role, phone: users.phone, active: users.active })
+        .from(users)
+        // The IT firm's accounts are external, not staff.
+        .where(and(isNull(users.deletedAt), eq(users.itFirm, false)))
+        .orderBy(users.name)
+    );
   }
 
   async invite(me: SessionUser, body: { email: string; name: string; role: Role }) {
@@ -155,7 +159,7 @@ export class UsersService {
     if (isStandIn(target.email)) {
       if (body.active === true) throw new BadRequestException('Dieses Konto kann nicht entsperrt werden.');
       const others = (
-        ['name', 'email', 'role', 'phone', 'iban', 'rank', 'employedFrom', 'employedUntil'] as const
+        ['name', 'email', 'role', 'phone', 'iban', 'rank', 'itFirm', 'employedFrom', 'employedUntil'] as const
       ).some((k) => body[k] !== undefined);
       if (others) throw new BadRequestException('Dieses Konto kann nicht bearbeitet werden.');
     }
@@ -193,6 +197,10 @@ export class UsersService {
     if (body.rank !== undefined && body.rank !== target.rank) {
       set.rank = body.rank;
       parts.push(`Rang ${RANK_LABEL[body.rank]}`);
+    }
+    if (body.itFirm !== undefined && body.itFirm !== target.itFirm) {
+      set.itFirm = body.itFirm;
+      parts.push(body.itFirm ? 'IT-Firma an' : 'IT-Firma aus');
     }
     const from = body.employedFrom === undefined ? target.employedFrom : dayOf(body.employedFrom, 'Eintritt');
     const until = body.employedUntil === undefined ? target.employedUntil : dayOf(body.employedUntil, 'Austritt');
@@ -355,6 +363,7 @@ export class UsersService {
         rank: users.rank,
         employedFrom: users.employedFrom,
         employedUntil: users.employedUntil,
+        itFirm: users.itFirm,
       })
       .from(users)
       .where(and(eq(users.id, id), isNull(users.deletedAt)));

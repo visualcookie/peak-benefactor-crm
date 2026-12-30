@@ -39,6 +39,8 @@ class UserChangesDto {
   @ValidateIf(given) @IsString() @MaxLength(30) phone?: string;
   @ValidateIf(given) @IsString() @MaxLength(30) iban?: string;
   @ValidateIf(given) @IsIn(RANKS) rank?: Rank;
+  /** An account of the external IT firm (support board voice; not staff). */
+  @ValidateIf(given) @IsBoolean() itFirm?: boolean;
   /** YYYY-MM-DD, or null to clear; real days are checked by the service. */
   @IsOptional() @Matches(DAY, { message: 'Bitte ein gültiges Datum angeben.' }) employedFrom?: string | null;
   @IsOptional() @Matches(DAY, { message: 'Bitte ein gültiges Datum angeben.' }) employedUntil?: string | null;

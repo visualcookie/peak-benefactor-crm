@@ -29,6 +29,7 @@ import { ReportModule } from './report/report.module.js';
 import { SalesController } from './sales.controller.js';
 import { SalesService } from './sales.service.js';
 import { SettingsService } from './settings.service.js';
+import { SupportModule } from './support/support.module.js';
 import { UsersController } from './users/users.controller.js';
 import { UsersService } from './users/users.service.js';
 import { WishesController } from './wishes/wishes.controller.js';
@@ -90,6 +91,7 @@ const noEmail = (context: ExecutionContext) => !accountEmail(context.switchToHtt
     ExpensesModule,
     PayoutsModule,
     ReportModule,
+    SupportModule,
   ],
   controllers: [
     AuthController,
