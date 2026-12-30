@@ -76,7 +76,10 @@ export function AppLayout() {
             </Dialog.Popup>
           </Dialog.Portal>
         </Dialog.Root>
-        <span className="font-display text-xl font-semibold tracking-[0.06em]">Benefactor</span>
+        <span className="flex items-center gap-2 font-display text-xl font-semibold tracking-[0.06em]">
+          <img src="/logo.png" alt="" className="h-7 w-auto" />
+          Benefactor
+        </span>
         <div className="ml-auto">
           <UserBar compact />
         </div>
