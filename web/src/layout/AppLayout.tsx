@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { useQuery } from '@tanstack/react-query';
-import { Navigate, Outlet, useLocation } from '@tanstack/react-router';
+import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { APPROVAL_REQUIRED, type OpenDocument } from '../lib/api.ts';
 import { apiQuery, queryClient } from '../lib/query.ts';
@@ -18,7 +18,10 @@ const ApprovalGate = lazy(async () => ({ default: (await import('../pages/Approv
 /** Signed-in frame: sidebar on the left (a drawer below 1024 px), page on the right, UserBar top right. */
 export function AppLayout() {
   const user = useUser();
-  const location = useLocation();
+  const navigate = useNavigate();
+  // The page on screen, not a pending navigation: while the move to /anmelden is pending, the router's location is
+  // already /anmelden, and sending that as `redirect` nested it again on every render until the tab ran out of memory.
+  const shownHref = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).href });
   const [menuOpen, setMenuOpen] = useState(false);
   // Desktop only: the sidebar collapsed to a narrow rail, remembered in this browser.
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === 'collapsed');
@@ -30,6 +33,11 @@ export function AppLayout() {
   // Documents waiting for the member's approval: until they are approved, only the approval screen. Loaded again
   // when the API refuses with approval_required (a new version came out while the app was open).
   const open = useQuery(apiQuery<OpenDocument[]>(user ? 'documents/open' : null));
+  // Signed out (Abmelden, a 401 anywhere): once to sign-in, back to this page afterwards.
+  const signedOut = user === null;
+  useEffect(() => {
+    if (signedOut) void navigate({ to: '/anmelden', search: { redirect: shownHref }, replace: true });
+  }, [signedOut, navigate, shownHref]);
   useEffect(() => {
     const reloadOpen = () => void queryClient.invalidateQueries({ queryKey: apiQuery('documents/open').queryKey });
     window.addEventListener(APPROVAL_REQUIRED, reloadOpen);
@@ -37,7 +45,7 @@ export function AppLayout() {
   }, []);
 
   if (user === undefined) return <Loading />;
-  if (user === null) return <Navigate to="/anmelden" search={{ redirect: location.href }} replace />;
+  if (user === null) return null;
   // On an error the app shows: the API still refuses everything else, and its refusal loads the list again.
   if (open.data === undefined && !open.error) return <Loading />;
   if (open.data?.length) {
