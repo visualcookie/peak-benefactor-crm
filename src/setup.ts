@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import helmet from 'helmet';
 import type { Database } from './db/database.js';
 import { carImagesDir } from './images/storage.js';
 import { installGate } from './install/install-gate.js';
@@ -20,6 +21,33 @@ export async function configureApp(app: NestExpressApplication, appUrl: string) 
   // X-Forwarded-For, for the rate limits. Never without a proxy: anyone could then pick their IP.
   const trustProxy = process.env.TRUST_PROXY?.trim();
   if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+  // Security headers (helmet): HSTS, nosniff, Referrer-Policy, X-Frame-Options DENY, and no X-Powered-By.
+  // The CSP keeps scripts strict ('self', no inline) — the real XSS defence — while allowing inline styles and
+  // data:/blob: images, which the app needs at runtime: Base UI / Recharts set element styles, and the
+  // Wochensortiment poster export (html-to-image) builds a data/blob image in the browser. frame-ancestors 'none'
+  // also closes clickjacking. The Vite build has no inline <script>, so 'self' does not break the SPA.
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          fontSrc: ["'self'"],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'self'"],
+        },
+      },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      // Legacy header to match CSP frame-ancestors 'none' (both forbid framing) for older browsers.
+      frameguard: { action: 'deny' },
+    }),
+  );
   // Refuse state-changing requests from other sites (Fetch Metadata, else Origin against Host): before any
   // middleware below. Allowed: the app's own address (npm start serves the web app on the API's port) and APP_URL
   // (the Vite dev server, which proxies /api). The session cookie follows the same rule (session.trustedOrigins).
