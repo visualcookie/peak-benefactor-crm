@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { memo, useMemo, useState } from 'react';
 import { berlinDay } from '../../../src/domain/rules.ts';
 import { type Wish, type WishCar, type WishList } from '../lib/api.ts';
@@ -226,7 +225,7 @@ export function Merkliste() {
               <Empty text="Noch keine offenen Wünsche." icon={WishIcon} />
             ) : (
               <ol className={`${panel} divide-y divide-white/[0.06]`}>
-                {data.mostWanted.slice(0, 10).map((m) => (
+                {data.mostWanted.slice(0, 3).map((m) => (
                   <li key={m.carId} className="px-4 py-2 text-sm text-white/85">
                     {m.name} <span className="text-white/35">·</span>{' '}
                     <span className="tabular-nums text-gold">{m.count}</span>
@@ -234,12 +233,6 @@ export function Merkliste() {
                 ))}
               </ol>
             )}
-            <p className="mt-2 text-xs text-white/40">
-              Offene Wünsche je Fahrzeug.{' '}
-              <Link to="/boerse" className="hover:text-gold">
-                Zur Börse
-              </Link>
-            </p>
           </aside>
         </div>
       )}
