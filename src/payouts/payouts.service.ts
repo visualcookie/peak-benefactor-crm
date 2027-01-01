@@ -14,6 +14,7 @@ import {
   isDay,
   moneyText,
   type PayoutLineKind,
+  provisionRateFor,
 } from '../domain/rules.js';
 import { systemStart } from '../domain/system-start.js';
 import { exclusive } from '../exclusive.js';
@@ -68,11 +69,14 @@ export class PayoutsService {
 
   /** The pool for everyone; for management also the sellers, the members with their due Grundgehalt and the history. */
   async provision(user: SessionUser, weekQuery?: string) {
-    const open = await this.openSales();
-    const { pool, sellerIds, equalShare } = computePool(open);
+    const [open, provisionRates] = await Promise.all([this.openSales(), this.settings.provisionRates()]);
+    const { pool, sellerIds, equalShare } = computePool(open, provisionRates);
+    // Salesmen see the pool and their share, never the Provision rate (management only).
     if (user.role !== 'management') {
       return { pool, eligible: sellerIds.length, myShare: sellerIds.includes(user.id) ? equalShare : 0 };
     }
+    /** The rate of the running KW (past KW keep their own). */
+    const rate = provisionRateFor(currentWeekStart(), provisionRates);
     const week = weekQuery === undefined || weekQuery === '' ? currentWeekStart() : checkWeek(weekQuery, 'Woche');
     const [people, rates, lines, history] = await Promise.all([
       this.db.select().from(users),
@@ -126,6 +130,7 @@ export class PayoutsService {
       .map(({ inPool: _, employed: __, ...m }) => m);
     return {
       pool,
+      rate,
       eligible: sellerIds.length,
       weekStart: week,
       rates,
@@ -214,8 +219,8 @@ export class PayoutsService {
         }
       }
 
-      const open = await this.openSales();
-      const { pool, sellerIds } = computePool(open);
+      const [open, provisionRates] = await Promise.all([this.openSales(), this.settings.provisionRates()]);
+      const { pool, sellerIds } = computePool(open, provisionRates);
       if (input.payPool) {
         if (pool !== input.pool) throw new ConflictException('Der Topf hat sich geändert. Bitte neu laden.');
         if (provisionLines.some((l) => !sellerIds.includes(l.userId))) {

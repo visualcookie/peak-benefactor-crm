@@ -933,6 +933,43 @@ describe('approval and payout', () => {
     assert.equal((await call(ben, 'PATCH', `/api/sales/${next.body.id}/status`, { status: 'delivered' })).status, 204);
     assert.equal((await provision(ben)).pool, 2_500);
   });
+
+  test('the Provision rate: management sets it for the running KW on, earlier KW keep theirs', async () => {
+    // The sale above (profit 10 000) is paid this KW; this one was paid two weeks ago.
+    const old = await call(ben, 'POST', '/api/sales', sale(carId, { salePrice: 20_000, status: 'delivered' }));
+    assert.equal(old.status, 201);
+    const db = createClient({ url: process.env.DATABASE_URL! });
+    await db.execute({
+      sql: 'UPDATE sales SET paid_at = ? WHERE id = ?',
+      args: [new Date(Date.now() - 14 * 86_400_000).toISOString(), old.body.id],
+    });
+    db.close();
+    const thisWeek = weekStart();
+    assert.deepEqual((await call(admin, 'GET', '/api/settings')).body.provisionRate, { rate: 250, from: null });
+    assert.equal((await provision(ben)).pool, 5_000);
+    assert.equal((await provision(admin)).rate, 250);
+
+    assert.equal((await call(anna, 'PUT', '/api/settings', { provisionRate: 300 })).status, 403);
+    for (const provisionRate of [-1, 1001, 27.5, '300']) {
+      assert.equal((await call(admin, 'PUT', '/api/settings', { provisionRate })).status, 400, String(provisionRate));
+    }
+    assert.equal((await call(admin, 'PUT', '/api/settings', { provisionRate: 300 })).status, 204);
+    assert.deepEqual((await call(admin, 'GET', '/api/settings')).body.provisionRate, { rate: 300, from: thisWeek });
+    // 30 % of this KW's sale, 25 % of the earlier one.
+    // A salesman sees the pool and his share, not the rate.
+    assert.deepEqual(await provision(ben), { pool: 5_500, eligible: 1, myShare: 5_500 });
+    assert.equal((await provision(admin)).rate, 300);
+    const logDb = createClient({ url: process.env.DATABASE_URL! });
+    const [line] = (await logDb.execute('SELECT kind, text FROM activities ORDER BY id DESC LIMIT 1')).rows;
+    logDb.close();
+    const { isoWeek } = await import('../dist/domain/report.js');
+    assert.deepEqual([line.kind, line.text], ['settings', `Provisionssatz 30 % ab ${isoWeek(thisWeek).label}`]);
+
+    // A second change in the same KW replaces the first (back to 25 % for the tests after this one).
+    assert.equal((await call(admin, 'PUT', '/api/settings', { provisionRate: 250 })).status, 204);
+    assert.deepEqual((await call(admin, 'GET', '/api/settings')).body.provisionRate, { rate: 250, from: thisWeek });
+    assert.equal((await provision(ben)).pool, 5_000);
+  });
 });
 
 describe('weekly payout, ranks and rates', () => {

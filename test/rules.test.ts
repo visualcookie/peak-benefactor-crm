@@ -14,6 +14,7 @@ import {
   computePool,
   contactEffect,
   DEFAULT_CATALOG_MARKUP,
+  DEFAULT_PROVISION_RATE,
   discountedPrice,
   discountPercent,
   exceptionReasonOf,
@@ -25,10 +26,12 @@ import {
   orderOnly,
   type PoolSale,
   phoneLooksWrong,
+  provisionRateFor,
   reservationExpired,
   restockShare,
   SALE_STATUS_LABEL,
   type SaleCheck,
+  saleWeek,
   smsExpired,
   unitOnly,
   unitPrice,
@@ -46,7 +49,43 @@ const sale = (o: Partial<PoolSale>): PoolSale => ({
   status: 'delivered',
   approval: 'none',
   payoutId: null,
+  paidAt: null,
+  createdAt: '2026-12-22T12:00:00.000Z',
   ...o,
+});
+
+test('provision rate of a KW: the latest change in or before it, else 25 %', () => {
+  const rates = [
+    { weekStart: '2027-01-11', rate: 300 },
+    { weekStart: '2027-01-25', rate: 275 },
+  ];
+  assert.equal(DEFAULT_PROVISION_RATE, 250);
+  assert.equal(provisionRateFor('2027-01-04', rates), 250);
+  assert.equal(provisionRateFor('2027-01-11', rates), 300);
+  assert.equal(provisionRateFor('2027-01-18', rates), 300);
+  assert.equal(provisionRateFor('2027-02-01', rates), 275);
+  assert.equal(provisionRateFor('2027-02-01', []), 250);
+});
+
+test('the KW of a sale: paid, else created (Berlin time)', () => {
+  assert.equal(saleWeek({ paidAt: '2027-01-11T10:00:00.000Z', createdAt: '2027-01-05T10:00:00.000Z' }), '2027-01-11');
+  assert.equal(saleWeek({ paidAt: null, createdAt: '2027-01-05T10:00:00.000Z' }), '2027-01-04');
+  // 23:30 UTC on Sunday is already Monday in Berlin.
+  assert.equal(saleWeek({ paidAt: '2027-01-10T23:30:00.000Z', createdAt: '2027-01-01T10:00:00.000Z' }), '2027-01-11');
+});
+
+test('pool: each sale at the rate of its own KW, rounded down once', () => {
+  const rates = [{ weekStart: '2027-01-11', rate: 300 }];
+  const r = computePool(
+    [
+      // paid in KW 1 (before the change), delivered later: still 25 % of 2 000
+      sale({ paidAt: '2027-01-06T12:00:00.000Z' }),
+      // paid in KW 2: 30 % of 2 000
+      sale({ sellerId: 2, paidAt: '2027-01-12T12:00:00.000Z' }),
+    ],
+    rates,
+  );
+  assert.equal(r.pool, 1_100);
 });
 
 test('pool is 25 % of profit, rounded down, split equally', () => {

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { weekStart } from '../../../src/domain/rules.ts';
+import { percentText, weekStart } from '../../../src/domain/rules.ts';
 import type { Provision as ProvisionData, Settings } from '../lib/api.ts';
 import { kwLabel } from '../lib/expenses.ts';
 import { apiQuery } from '../lib/query.ts';
@@ -11,6 +11,7 @@ import { Select } from '../ui/fields.tsx';
 import { EditIcon } from '../ui/icons.ts';
 import { PayoutHistory } from './PayoutHistory.tsx';
 import { PayoutTable } from './PayoutTable.tsx';
+import { ProvisionRateDialog } from './ProvisionRateDialog.tsx';
 import { SalaryRatesDialog } from './SalaryRatesDialog.tsx';
 
 /** How many past KW the picker offers besides the current one. */
@@ -24,6 +25,7 @@ export function Accounting() {
   const current = weekStart();
   const [week, setWeek] = useState(current);
   const [ratesOpen, setRatesOpen] = useState(false);
+  const [provisionOpen, setProvisionOpen] = useState(false);
   // No placeholder data: after a KW switch the old week's amounts must not stay on screen (and payable).
   const { data, error, isLoading } = useQuery(apiQuery<ProvisionData>(`provision?week=${week}`));
   const { data: settings } = useQuery(apiQuery<Settings>('settings'));
@@ -34,9 +36,14 @@ export function Accounting() {
         title="Buchhaltung"
         subtitle="Grundgehalt, Provision und Bonus auszahlen"
         actions={
-          <Button variant="outline" icon={EditIcon} disabled={!settings} onClick={() => setRatesOpen(true)}>
-            Gehälter
-          </Button>
+          <>
+            <Button variant="outline" icon={EditIcon} disabled={!settings} onClick={() => setProvisionOpen(true)}>
+              Provision{settings ? ` ${percentText(settings.provisionRate.rate)}` : ''}
+            </Button>
+            <Button variant="outline" icon={EditIcon} disabled={!settings} onClick={() => setRatesOpen(true)}>
+              Gehälter
+            </Button>
+          </>
         }
       />
       {error ? (
@@ -58,6 +65,9 @@ export function Accounting() {
         </>
       )}
       {settings && <SalaryRatesDialog open={ratesOpen} onOpenChange={setRatesOpen} rates={settings.salaryRates} />}
+      {settings && (
+        <ProvisionRateDialog open={provisionOpen} onOpenChange={setProvisionOpen} rate={settings.provisionRate.rate} />
+      )}
     </>
   );
 }

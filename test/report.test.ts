@@ -137,6 +137,17 @@ test('provision: a payout with provision lines is split by Rohertrag, others get
   assert.equal(map.get(104), 300);
 });
 
+test('provision: an open sale costs the rate of its own KW', () => {
+  const rates = [{ weekStart: '2026-12-21', rate: 300 }];
+  const before = sale({ id: 111, createdAt: '2026-12-15T12:00:00.000Z' }); // KW 51: 25 % of 1000
+  const after = sale({ id: 112, createdAt: '2026-12-22T12:00:00.000Z' }); // KW 52: 30 % of 1000
+  const map = provisionBySale([before, after], [], rates);
+  assert.equal(map.get(111), 250);
+  assert.equal(map.get(112), 300);
+  const r = buildReport(input({ sales: [after, sale()], provisionRates: rates }), 'week', '2026-12-23');
+  assert.equal(period(r, '2026-12-21').provision, 600);
+});
+
 test('provision split sums exactly (largest remainder)', () => {
   const sales = [101, 102, 103].map((id) => sale({ id, payoutId: 1, salePrice: 4100, costPrice: 4000 }));
   const payouts = [

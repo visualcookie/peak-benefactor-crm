@@ -37,8 +37,10 @@ import { CatalogService, listed, sellableBySalesman, unsoldUnit } from './catalo
 import { Database } from './db/database.js';
 import { isUniqueViolation } from './db/errors.js';
 import { cars, sales, showroomUnits, weeklyCars } from './db/schema.js';
+import { isoWeek } from './domain/report.js';
 import {
   type Category,
+  DEFAULT_PROVISION_RATE,
   moneyText,
   orderOnly,
   percentText,
@@ -56,7 +58,7 @@ import {
   weekStart,
 } from './domain/rules.js';
 import { SalesService } from './sales.service.js';
-import { SALARY_MAX, SettingsService } from './settings.service.js';
+import { PROVISION_RATE_MAX, SALARY_MAX, SettingsService } from './settings.service.js';
 import { MaxMoney } from './validation.js';
 
 const given = (_: unknown, v: unknown) => v !== undefined;
@@ -93,6 +95,8 @@ class SettingsDto {
   @ValidateIf(given) @IsInt() @Min(0) @Max(10_000) catalogMarkup?: number;
   /** The weekly Grundgehalt per rank (a rank left out keeps its rate); checked in the handler. */
   @ValidateIf(given) @IsObject() salaryRates?: Record<string, unknown>;
+  /** Provision rate in tenths of a percent; always for the running KW (and the later ones), never a past one. */
+  @ValidateIf(given) @IsInt() @Min(0) @Max(PROVISION_RATE_MAX) provisionRate?: number;
 }
 
 type CarKind = { category: Category; van: boolean };
@@ -312,7 +316,15 @@ export class AdminController {
     return {
       catalogMarkup: await this.settings.catalogMarkup(),
       salaryRates: await this.settings.salaryRates(),
+      provisionRate: await this.provisionRateNow(),
     };
+  }
+
+  /** The rate of the running KW and the Monday of the change it comes from (null: the default, never changed). */
+  private async provisionRateNow() {
+    const week = weekStart();
+    const change = (await this.settings.provisionRates()).filter((r) => r.weekStart <= week).at(-1);
+    return { rate: change?.rate ?? DEFAULT_PROVISION_RATE, from: change?.weekStart ?? null };
   }
 
   @Management()
@@ -326,12 +338,19 @@ export class AdminController {
         throw new BadRequestException(`Gehalt für ${RANK_LABEL[rank as Rank]}: ganze Zahl von 0 bis 1.000.000.`);
       }
     }
-    if (body.catalogMarkup === undefined && !rates.length)
+    if (body.catalogMarkup === undefined && !rates.length && body.provisionRate === undefined)
       throw new BadRequestException('Keine Einstellung angegeben.');
     await this.db.transaction(async (tx) => {
       if (body.catalogMarkup !== undefined) await this.settings.setCatalogMarkup(body.catalogMarkup, tx);
       for (const [rank, value] of rates) await this.settings.setSalaryRate(rank as Rank, value as number, tx);
-      await this.activity.log(tx, user.id, 'settings', 'Einstellungen geändert');
+      // One log line per save; a Provision rate change names the rate and the KW it holds from.
+      const texts = body.catalogMarkup !== undefined || rates.length ? ['Einstellungen geändert'] : [];
+      if (body.provisionRate !== undefined) {
+        const week = weekStart();
+        await this.settings.setProvisionRate(week, body.provisionRate, tx);
+        texts.push(`Provisionssatz ${percentText(body.provisionRate)} ab ${isoWeek(week).label}`);
+      }
+      await this.activity.log(tx, user.id, 'settings', texts.join(', '));
     });
   }
 
