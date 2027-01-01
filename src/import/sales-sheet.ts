@@ -21,21 +21,27 @@ export interface SaleRow {
   showroomSale: boolean; // the note mentions Aussteller or Lagerfahrzeug
 }
 
+/** The parts of a status cell, without Finanzierung, in a fixed order: "Bezahlt, Bestellt" = "Bestellt, Bezahlt". */
+const statusKey = (cell: string) =>
+  [
+    ...new Set(
+      cell
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p && p !== 'Finanzierung'),
+    ),
+  ]
+    .sort()
+    .join(', ');
+
 const STATUSES: Record<string, SaleStatus> = {
-  Ausgeliefert: 'delivered',
-  'Bestellt, Bezahlt': 'ordered',
-  Bezahlt: 'paid',
+  [statusKey('Ausgeliefert')]: 'delivered',
+  [statusKey('Bestellt, Bezahlt')]: 'ordered',
+  [statusKey('Bezahlt')]: 'paid',
 };
 
-/** "Ausgeliefert, Finanzierung" → "Ausgeliefert": the Finanzierung part is dropped. */
-const statusOf = (cell: string) =>
-  STATUSES[
-    cell
-      .split(',')
-      .map((p) => p.trim())
-      .filter((p) => p && p !== 'Finanzierung')
-      .join(', ')
-  ];
+/** "Ausgeliefert, Finanzierung" → "Ausgeliefert": the Finanzierung part is dropped; the order of the parts is free. */
+const statusOf = (cell: string) => STATUSES[statusKey(cell)];
 
 export function parseSalesCsv(text: string): { sales: SaleRow[]; problems: Problem[] } {
   const table = parseCsv(text);
