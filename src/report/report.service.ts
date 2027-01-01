@@ -30,13 +30,14 @@ export class ReportService {
   ) {}
 
   async build(by: 'week' | 'month'): Promise<Report> {
-    const [saleRows, payoutRows, lineRows, expenseRows, people, rates, free] = await Promise.all([
+    const [saleRows, payoutRows, lineRows, expenseRows, people, rates, provisionRates, free] = await Promise.all([
       this.db.select().from(sales),
       this.db.select().from(payouts),
       this.db.select().from(payoutLines),
       this.db.select().from(expenses),
       this.db.select().from(users),
       this.settings.salaryRates(),
+      this.settings.provisionRates(),
       this.catalog.freeUnits(),
     ]);
     const names = new Map(people.map((p) => [p.id, p.name]));
@@ -63,6 +64,7 @@ export class ReportService {
         expenses: expenseRows.map((e) => ({ day: e.day, category: e.category, amount: e.amount, status: e.status })),
         members: reportMembers(people),
         rates,
+        provisionRates,
         from: systemStart(),
         freeUnits: free.map((u) => ({ costPrice: u.costPrice })),
       },

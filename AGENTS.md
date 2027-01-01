@@ -73,8 +73,11 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   Vans are no catalogue order and get no delivery date.
 - "mit Panel" is on the sale (`sales.panel`), offered for cars with `panelOption` (vans; Läufer): Nur Gewerbe,
   Privat only as the approved exception with a Grund.
-- Pool: 25 % of profit on approved, unsettled, delivered sales (Ausgeliefert only; paid alone is not enough, decided
-  2026-12-27); rounded down to 100. The pool is paid out by the weekly payout (Buchhaltung), see the payout rules below.
+- Pool: the Provision rate (25 % unless changed) of profit on approved, unsettled, delivered sales (Ausgeliefert only;
+  paid alone is not enough, decided 2026-12-27); rounded down to 100 once. Each sale takes the rate of its KW (`paidAt`,
+  else `createdAt`). Management sets the rate in Buchhaltung, only for the running KW: it holds for it and later KW,
+  earlier KW keep theirs (`settings` keys `provision.<Monday>`, tenths of a percent; decided 2027-01-01). Salesmen never
+  see the rate (only the pool and their share); `GET /api/settings` is management only. The pool is paid out by the weekly payout (Buchhaltung), see the payout rules below.
 - Spesen (`/spesen`): everyone sees all entries and enters only "paid by me"; Firmenkasse is management only. Statuses:
   Firmenkasse (settled), Offen (paid by a member, to be paid back, already a cost), Erstattet (management marks one or
   several; stores when and by whom; locked for the member), Abgelehnt (management, with a Grund; not a cost; reopen to Offen).
@@ -96,7 +99,7 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   Abgelehnt) = Betriebsergebnis. Counted sales: status paid, ordered, port, dealer or delivered, approval none or approved
   (not reserved, onHold, rejected, expired or deleted). A sale counts in the period of `paidAt`, else `createdAt`, and only once (Berlin time; KW = ISO week Monday to Sunday, 2026 has a KW 53; a period's Provision is rounded down to 100).
   Provision of a sale settled by a payout with Provision lines is that payout's share in proportion to Rohertrag; any other
-  sale (open, or the import's "Altdaten" payout with pool 0) counts 25 % of its Rohertrag. Grundgehalt counts in its KW,
+  sale (open, or the import's "Altdaten" payout with pool 0) counts the rate of its KW (25 % unless changed) of its Rohertrag. Grundgehalt counts in its KW,
   Bonus in the KW of the payout, Spesen in their date. Monat is the calendar month (Bonus: the month of the KW's Thursday).
   The running KW without a payout shows the expected Grundgehalt as "geschätzt".
   The Auswertung starts at `SYSTEM_START` (no setting); nothing before it counts, also not in the month view. Spesen can't be dated before it.

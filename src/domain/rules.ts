@@ -142,7 +142,34 @@ export const paidStatus = (sellsShowroomUnit: boolean): SaleStatus => (sellsShow
 /** The steps a showroom unit sale can be set to: it is already at the dealership, never ordered or at the port. */
 export const unitSaleStatus = (status: SaleStatus) => status !== 'paid' && status !== 'ordered' && status !== 'port';
 
-export const PROVISION_RATE = 0.25;
+/** The Provision rate until management changes it: 25 %, in tenths of a percent. */
+export const DEFAULT_PROVISION_RATE = 250;
+
+/** Provision rate changes, each holding from its KW (Monday) on; tenths of a percent. */
+export type ProvisionRates = { weekStart: string; rate: number }[];
+
+/** The rate of the KW starting `week`: the latest change in it or before, else the default (past KW keep theirs). */
+export function provisionRateFor(week: string, rates: ProvisionRates): number {
+  let rate = DEFAULT_PROVISION_RATE;
+  let from = '';
+  for (const r of rates) {
+    if (r.weekStart <= week && r.weekStart > from) {
+      rate = r.rate;
+      from = r.weekStart;
+    }
+  }
+  return rate;
+}
+
+/** The KW (Monday) a sale belongs to, as in the Auswertung: when it was paid, else when it was made (Berlin time). */
+export const saleWeek = (s: { paidAt: string | null; createdAt: string }): string =>
+  weekStart(new Date(s.paidAt ?? s.createdAt));
+
+/** The Provision of a sale's Rohertrag at the rate of its KW, unrounded. */
+export const saleProvision = (
+  s: { salePrice: number; costPrice: number; paidAt: string | null; createdAt: string },
+  rates: ProvisionRates,
+) => ((s.salePrice - s.costPrice) * provisionRateFor(saleWeek(s), rates)) / 1000;
 
 /** Ranks of the team, in this order. They set the default weekly salary (Grundgehalt). */
 export const RANKS = ['leitung', 'angestellt', 'praktikant'] as const;
@@ -226,16 +253,19 @@ export interface PoolSale {
   status: SaleStatus;
   approval: Approval;
   payoutId: number | null;
+  paidAt: string | null;
+  createdAt: string;
 }
 
 /** Only a car delivered to the customer counts (decided 2026-12-27); paid alone is not enough. */
 export const countsForPool = (s: PoolSale) =>
   s.payoutId === null && s.status === 'delivered' && (s.approval === 'none' || s.approval === 'approved');
 
-export function computePool(sales: PoolSale[]) {
+/** 25 % (or the rate of each sale's KW) of the counting sales' profit, rounded down to 100 once. */
+export function computePool(sales: PoolSale[], rates: ProvisionRates = []) {
   const counting = sales.filter(countsForPool);
-  const profit = counting.reduce((sum, s) => sum + s.salePrice - s.costPrice, 0);
-  const pool = Math.max(0, floor100(profit * PROVISION_RATE));
+  const provision = counting.reduce((sum, s) => sum + saleProvision(s, rates), 0);
+  const pool = Math.max(0, floor100(provision));
   const sellerIds = [...new Set(counting.map((s) => s.sellerId))].sort((a, b) => a - b);
   const equalShare = sellerIds.length ? floor100(pool / sellerIds.length) : 0;
   return { pool, sellerIds, equalShare };

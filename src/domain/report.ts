@@ -6,9 +6,10 @@ import {
   type ExpenseStatus,
   floor100,
   type PayoutLineKind,
-  PROVISION_RATE,
+  type ProvisionRates,
   type Rank,
   type SaleStatus,
+  saleProvision,
 } from './rules.js';
 
 /** The earliest KW the Auswertung (and Grundgehalt history) may start at: Monday 2026-11-09 (KW 46/2026). */
@@ -42,6 +43,8 @@ export type ReportInput = {
   expenses: ReportExpense[];
   members: ReportMember[];
   rates: Record<Rank, number>;
+  /** Provision rate changes per KW; none = 25 % throughout. */
+  provisionRates?: ProvisionRates;
   /** Monday the Auswertung starts at (SYSTEM_START): nothing before it counts. */
   from: string;
   /** Showroom units no sale refers to (today). */
@@ -136,10 +139,15 @@ function spread(total: number, weights: number[]): number[] {
 /**
  * Provision of every counted sale. A sale settled by a payout that has Provision lines gets its share of that
  * payout's Provision total, by Rohertrag (what was not handed out of the pool is not a cost). Any other sale
- * (open, or settled by an import payout without Provision lines) costs 25 % of its Rohertrag, unrounded.
+ * (open, or settled by an import payout without Provision lines) costs the rate of its KW (25 % unless changed)
+ * of its Rohertrag, unrounded.
  * The map holds counted sales only.
  */
-export function provisionBySale(sales: ReportSale[], payouts: ReportPayout[]): Map<number, number> {
+export function provisionBySale(
+  sales: ReportSale[],
+  payouts: ReportPayout[],
+  rates: ProvisionRates = [],
+): Map<number, number> {
   const handedOut = new Map<number, number>();
   for (const p of payouts) {
     const lines = p.lines.filter((l) => l.kind === 'provision');
@@ -155,7 +163,7 @@ export function provisionBySale(sales: ReportSale[], payouts: ReportPayout[]): M
     if (s.payoutId !== null && handedOut.has(s.payoutId)) {
       settled.set(s.payoutId, [...(settled.get(s.payoutId) ?? []), s]);
     } else {
-      result.set(s.id, rohertrag(s) * PROVISION_RATE);
+      result.set(s.id, saleProvision(s, rates));
     }
   }
   for (const [payoutId, group] of settled) {
@@ -258,7 +266,7 @@ type Totals = {
 
 /** Money figures of the given KW starts only (no history limit), used by the Kennzahlen. */
 function weekTotals(input: ReportInput, weeks: Set<string>): Totals {
-  const provisions = provisionBySale(input.sales, input.payouts);
+  const provisions = provisionBySale(input.sales, input.payouts, input.provisionRates);
   const t: Totals = { revenue: 0, cost: 0, sales: 0, provision: 0, base: 0, bonus: 0, expenses: 0 };
   for (const s of input.sales) {
     if (!saleCounts(s) || !weeks.has(mondayOf(saleDay(s)))) continue;
@@ -348,7 +356,7 @@ export function buildReport(input: ReportInput, by: 'week' | 'month', today: str
     ]),
   );
 
-  const provisions = provisionBySale(input.sales, input.payouts);
+  const provisions = provisionBySale(input.sales, input.payouts, input.provisionRates);
   for (const s of input.sales) {
     if (!saleCounts(s) || saleDay(s) < from) continue;
     const a = acc.get(scheme.keyOfDay(saleDay(s)));

@@ -55,6 +55,9 @@ test('maps the status, drops Finanzierung, reads OFFEN', () => {
       'C,X,,,,"Finanzierung, Ausgeliefert",Brian,1000,FALSE,,,ERFOLGT,1,,900,,',
       'D,X,,,,"Bestellt, Bezahlt",Gerd,2000,FALSE,,,OFFEN,1,,1500,,',
       'E,X,,,,Bezahlt,Gerd,2000,FALSE,,,OFFEN,1,,1500,,',
+      // The order of the parts does not matter (the sheet has both).
+      'F,X,,,,"Bezahlt, Bestellt",Steve,2000,FALSE,,,OFFEN,1,,1500,,',
+      'G,X,,,,"Bezahlt, Finanzierung, Bestellt",Steve,2000,FALSE,,,OFFEN,1,,1500,,',
     ),
   );
   assert.deepEqual(problems, []);
@@ -66,6 +69,8 @@ test('maps the status, drops Finanzierung, reads OFFEN', () => {
       ['delivered', true],
       ['ordered', false],
       ['paid', false],
+      ['ordered', false],
+      ['ordered', false],
     ],
   );
 });

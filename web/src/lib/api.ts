@@ -302,6 +302,8 @@ export type PayoutKind = 'base' | 'provision' | 'bonus';
 /** GET /api/provision. Everyone gets pool, eligible and myShare; the rest is management only. */
 export interface Provision {
   pool: number;
+  /** Provision rate of the running KW, tenths of a percent (management only). */
+  rate?: number;
   eligible: number;
   myShare?: number;
   /** The KW (Monday) the due Grundgehalt was calculated for. */
@@ -439,6 +441,8 @@ export interface WishList {
 export interface Settings {
   catalogMarkup: number;
   salaryRates: Record<Rank, number>;
+  /** The running KW's Provision rate (tenths of a percent) and the Monday it was set for (null: never changed, 25 %). */
+  provisionRate: { rate: number; from: string | null };
 }
 
 /** GET /api/expenses: one Spesen entry. `paidBy` is null for the Firmenkasse; its `iban` only for management and the payer. */
