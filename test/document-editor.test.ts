@@ -40,11 +40,11 @@ before(async () => {
 });
 after(() => dom.window.close());
 
-/** The NDA as migration 0001 seeds it. */
+/** The NDA as the init migration seeds it. */
 function seededNda(): string {
-  const sql = readFileSync(new URL('../drizzle/0001_nda.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../drizzle/0000_init.sql', import.meta.url), 'utf8');
   const match = sql.match(/replace\('((?:[^']|'')*)', char\(13\)/);
-  assert.ok(match, 'NDA text in 0001_nda.sql');
+  assert.ok(match, 'NDA text in 0000_init.sql');
   return match[1].replaceAll("''", "'").replace(/\r/g, '');
 }
 

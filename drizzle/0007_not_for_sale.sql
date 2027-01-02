@@ -1,1 +1,0 @@
-ALTER TABLE `showroom_units` ADD `not_for_sale` integer DEFAULT false NOT NULL;

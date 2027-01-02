@@ -1,18 +1,15 @@
 // The install wizard's state, gate and code, against the compiled app (dist/) on a fresh, empty database.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { promisify } from 'node:util';
-import { createClient } from '@libsql/client';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import { InMemoryMailTransport } from '@nestjs/mail';
 import { sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/libsql';
-import { migrate } from 'drizzle-orm/libsql/migrator';
 
 const mailbox = new InMemoryMailTransport();
 const APP_URL = 'http://localhost:5173';
@@ -101,39 +98,6 @@ test('the code is 16 characters from the alphabet', () => {
   assert.match(a, /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/);
   assert.match(b, /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/);
   assert.notEqual(a, b);
-});
-
-test('a database with users counts as installed', async () => {
-  // drizzle/ as it was before install_done: the migrations folder and a journal that end before it (later
-  // migrations are left out too, or the migrator would count install_done as older than the last one applied).
-  const beforeInstallDone = join(dir, 'drizzle-before-install-done');
-  const journalOf = (folder: string) => JSON.parse(readFileSync(join(folder, 'meta', '_journal.json'), 'utf8'));
-  const entries: { idx: number; tag: string }[] = journalOf(join(process.cwd(), 'drizzle')).entries;
-  const cut = entries.find((e) => e.tag.endsWith('_install_done'))!.idx;
-  const later = new Set(entries.filter((e) => e.idx >= cut).map((e) => e.tag));
-  cpSync(join(process.cwd(), 'drizzle'), beforeInstallDone, {
-    recursive: true,
-    filter: (src) => ![...later].some((tag) => new RegExp(`[\\\\/]${tag}\\.sql$`).test(src)),
-  });
-  const journalPath = join(beforeInstallDone, 'meta', '_journal.json');
-  const journal = journalOf(beforeInstallDone);
-  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx < cut);
-  writeFileSync(journalPath, JSON.stringify(journal));
-
-  const client = createClient({ url: fileUrl(join(dir, 'existing.db')) });
-  try {
-    const db = drizzle(client);
-    await migrate(db, { migrationsFolder: beforeInstallDone });
-    await client.execute("INSERT INTO users (email, name, role) VALUES ('chef@example.test', 'Chef', 'management')");
-    await migrate(db, { migrationsFolder: join(process.cwd(), 'drizzle') });
-    const { rows } = await client.execute("SELECT value FROM settings WHERE key = 'installDone'");
-    assert.deepEqual(
-      rows.map((r) => Number(r.value)),
-      [1],
-    );
-  } finally {
-    client.close();
-  }
 });
 
 const withCode = () => ({ 'x-install-code': app.get(InstallState).code as string });

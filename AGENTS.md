@@ -17,7 +17,7 @@ footer shows the build's commit (`__APP_VERSION__` from `web/vite.config.ts`: en
 from `.git`, which `.dockerignore` lets through for HEAD and refs). Design: `docs/superpowers/specs/2026-12-24-ui-redesign-design.md`.
 `src/users/` holds the user and profile routes, `src/activity/` the activity log (`ActivityModule`).
 Documents: `src/documents/` (`DocumentsModule`, imported after `AuthenticationModule`: its global `ApprovalGateGuard`
-needs the signed-in user), tables `documents` and `document_approvals`, the NDA seeded by migration `0001_nda.sql`.
+needs the signed-in user), tables `documents` and `document_approvals`, the NDA seeded by the init migration (`drizzle/0000_init.sql`).
 Web: `web/src/pages/Documents.tsx`, `DocumentView.tsx`, `DocumentEdit.tsx`, `ApprovalGate.tsx` (shown by `AppLayout`),
 `web/src/ui/Markdown.tsx` (react-markdown), helpers in `web/src/lib/documents.ts`. API tests sign in with `signIn`,
 which approves the open documents; `signInOnly` does not (the gate tests).
@@ -44,16 +44,15 @@ web Buchhaltung (`Accounting.tsx`, `PayoutTable.tsx`, `PayoutHistory.tsx`, `Sala
 share one queue, `src/exclusive.ts`. Auswertung: `src/report/` (`ReportModule`, `GET /api/report?by=week|month`) with the pure
 maths in `src/domain/report.ts`; web `/auswertung` (`Report.tsx`, `ReportCharts.tsx` with Recharts, `ReportTable.tsx`).
 Ranks, employment dates and salary rates: `users.rank`, `employed_from`, `employed_until`, `settings` keys `salary.<rank>`.
-Helpers in `web/src/lib/expenses.ts`, `report.ts`, `payout.ts`. Migration `drizzle/0004_budget.sql`.
+Helpers in `web/src/lib/expenses.ts`, `report.ts`, `payout.ts`.
 Wochensortiment-Grafik: panel "Grafik" on `/wochensortiment` (`web/src/pages/WeekPoster.tsx`, layout maths in
 `web/src/lib/posterLayout.ts`), a 2000×1000 snapshot of the week's cars, exported as PNG in the browser (html-to-image);
 ported from the graphics studio benefactor-autohaus at half size. Spec `docs/superpowers/specs/2026-12-30-week-poster-design.md`.
 Support: `src/support/` (`SupportModule`, `/api/support`), tables `tickets`, `ticket_comments` and
-`users.it_firm` (migration `0008_support.sql`); web `/support` (`Support.tsx`, `TicketView.tsx`, `TicketDialog.tsx`,
+`users.it_firm`; web `/support` (`Support.tsx`, `TicketView.tsx`, `TicketDialog.tsx`,
 `TicketParts.tsx`), helpers in `web/src/lib/support.ts`. Spec `docs/superpowers/specs/2026-12-30-support-board-design.md`.
 Start: `SYSTEM_START` (`src/domain/rules.ts`, Monday 2027-01-04 = KW 1/2027) is where the Auswertung, Spesen and Grundgehalt begin;
-KW 53/2026 and before were paid and booked in the sheet, nothing of it is imported. Migration `0005_fresh_start.sql` deleted the old Spesen and
-payouts once (payouts that settled sales stay); old sales stay. `systemStart()` (`src/domain/system-start.ts`) is the one reader: under
+KW 53/2026 and before were paid and booked in the sheet, nothing of it is imported; old sales stay. `systemStart()` (`src/domain/system-start.ts`) is the one reader: under
 `NODE_ENV=test` the env `SYSTEM_START` (a Monday) moves it. The payout KW itself may be earlier (from KW 46/2026), so the pool of KW 53 can be settled.
 
 ## Rules that must hold
@@ -89,9 +88,9 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   A payout may cover several KW; a second payout for a KW is allowed but warned about. "Topf auszahlen" off: the payout
   settles no sales and has no Provision lines (e.g. a late bonus for a past KW).
 - Saved payouts never change: past lines, rates and ranks stay as paid. Salary rates (`settings`, `salary.<rank>`) and
-  the rank only prefill new payouts. Ranks: Leitung, Angestellt, Praktikant (CEO, Stellv. Leitung and IT were dropped 2026-12-27; migration maps them to Leitung / Angestellt); default from the
+  the rank only prefill new payouts. Ranks: Leitung, Angestellt, Praktikant (CEO, Stellv. Leitung and IT were dropped 2026-12-27); default from the
   role (management → Leitung, sales → Angestellt). Management edits rank and dates in the member profile, not their own rank.
-  Deleting a member sets `employed_until` if it is empty (migration 0004 did so for those deleted before); locking does
+  Deleting a member sets `employed_until` if it is empty; locking does
   not stop the Grundgehalt. An invited member's `employed_from` is the invite day. Grundgehalt is offered and accepted
   from `SYSTEM_START` (KW 1/2027, `src/domain/rules.ts`; older KW were paid in the sheet); the payout list also
   shows everyone employed in the chosen KW, so a late bonus can be entered. Payouts without lines are hidden.
@@ -118,7 +117,7 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
   sale), nor made a van while it has an unsold unit (no sale, or only a reservation / onHold one, also rejected).
 - "Nicht zum Verkauf" (`showroom_units.not_for_sale`, management, add/edit form of the unit): a unit we keep. The catalog
   lists it in `heldUnits`, not `units`, so it is never sold (API 409), no Lagerfahrzeug, no free unit for quota, restock
-  or the Merkliste; it still is a unit (blocks removing the car or making it a van). Migration `0007_not_for_sale.sql`.
+  or the Merkliste; it still is a unit (blocks removing the car or making it a van).
 - Selling a unit needs no approval; only a discount from 10 % does.
 - Every unit has a Kennzeichen (required, upper case) and a Tuningstand (Serie, Stufe 1-4); the sale takes over the unit's Kennzeichen.
 - Merkliste: status, budget (Börse only) and callback per car; any number of cars. Selling a car to the client takes it off
@@ -158,8 +157,8 @@ payouts once (payouts that settled sales stay); old sales stay. `systemStart()` 
 ## Tasks, in order
 1. Done: install, typecheck, build, startup.
 2. Commit `package-lock.json` (the folder is not a git repository yet). The Dockerfile uses `npm ci`.
-3. Done: `drizzle/` is generated by drizzle-kit. Squashed before the first release (2026-12-27) into `0000_init`
-   (schema), `0001_nda` and `0002_install_done`; from now on every change is a new migration.
+3. Done: `drizzle/` is generated by drizzle-kit. Squashed before the first production run (2027-01-02) into one
+   migration, `0000_init` (the schema plus the NDA seed); from now on every change is a new migration.
 4. Done: API tests for permissions, quota, approval and payout (`test/api.test.ts`).
 5. Import script for a CSV export of the sheet (see "Data import" in the design).
    Cars done: `npm run import:cars -- <Gesamtsortiment 2.0.csv> [--dry-run]` (`src/import/`).

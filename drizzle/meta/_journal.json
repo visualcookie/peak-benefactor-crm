@@ -5,64 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1798386253464,
+      "when": 1798904919214,
       "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1798386261812,
-      "tag": "0001_nda",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1798386274703,
-      "tag": "0002_install_done",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1798391618945,
-      "tag": "0003_user_deleted",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1798396901267,
-      "tag": "0004_budget",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1798402814659,
-      "tag": "0005_fresh_start",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1798405968730,
-      "tag": "0006_three_ranks",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "6",
-      "when": 1798478811760,
-      "tag": "0007_not_for_sale",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "6",
-      "when": 1798660929841,
-      "tag": "0008_support",
       "breakpoints": true
     }
   ]
